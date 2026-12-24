@@ -15,6 +15,7 @@
 |C/E · ea86cda|[Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51582235692/job/159426884852) / [Apple](https://github.com/Darkspace-As/lanfetch/actions/runs/51582235692/job/159426884231)|649 项通过。Apple 编译中 AES 与包内同名类型冲突，3681563 明确使用 CryptoKit.AES.GCM 后重新验证|
 |C/E · 3681563|[Linux Swift 6.4.3](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770/job/159428051366)|651 项通过、0 失败。包含 Dropbox 独立回调、模拟插件完整文件链路、版本切换和回滚。测试桩有 Linux URLProtocol 的 Sendable 警告|
 |C/E · 3681563|[Apple 专项](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770/job/159428050806)|RulePluginTests 和 ArchiveTests 步骤通过，含 Apple Deflate 读取和 CryptoKit 迁移、篡改检测及备份回退|
+|C/E · 6c6b3a6|[Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51583836222/job/159432206966) · [逐类索引](CORE_TESTS.md)|653 项通过、0 失败，含同名拒绝与重新编号、原件字节保留、外部目录复制、拒绝目录链接。|
 
 ## 样本与验收方法
 
