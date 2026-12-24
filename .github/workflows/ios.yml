@@ -1,0 +1,24 @@
+name: LanFetch iOS
+on:
+  push:
+    branches: [codex/ios-cloudn-foundation]
+    paths-ignore: ['**.md', 'docs/**']
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: bash scripts/test-core.sh
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: bash scripts/simulator.sh
