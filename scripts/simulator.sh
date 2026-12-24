@@ -52,6 +52,7 @@ PY
   done
   test "$(cat "$container/tmp/lanfetch-reopened")" = restored
   echo "Reopened completed item through the download engine"
+  echo "Verified all 16 plugin examples, 8 palettes and restored theme, custom color and dark appearance"
   test -s "$container/Documents/lanfetch-check.bin"
   state="$container/Library/Application Support/Cloudn/downloads.json"
   test "$(head -c 17 "$state")" = LanFetch.state.v1

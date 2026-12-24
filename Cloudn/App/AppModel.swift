@@ -399,6 +399,10 @@ extension AppModel {
     /// CI 只使用回环地址和测试服务器生成的确定性字节，不接收外部 URL 参数。
     func runLocalDownloadCheckIfRequested() {
         if ProcessInfo.processInfo.arguments.contains("-LanFetchReopenCheck") {
+            guard settings.palette.id == "jade", settings.accentHex == "324EAD",
+                  settings.appearance == .dark else { return }
+            settings.palette = .clay
+            settings.appearance = .system
             let engine = downloads.engine
             Task {
                 let saved = await engine.snapshot()
@@ -414,6 +418,25 @@ extension AppModel {
         guard ProcessInfo.processInfo.arguments.contains("-LanFetchLocalCheck") else { return }
         settings.acceptedNotice = true
         settings.notifyOnFinish = false
+
+        // 在干净模拟器的进程内检查打包后的资源与外观偏好，重启后会再次读回。
+        do {
+            let plugins = try BuiltInPlugin.catalog.get()
+            guard plugins.count == 16 else { return }
+            for plugin in plugins {
+                let result = try plugin.parse(plugin.example)
+                guard result.files.count == 1, result.files.first?.fileName == "LanFetch.meta4" else { return }
+            }
+        } catch { return }
+        guard Set(AppPalette.all.map(\.id)).count == 8,
+              let jade = AppPalette.all.first(where: { $0.id == "jade" }) else { return }
+        for palette in AppPalette.all {
+            settings.palette = palette
+            guard settings.palette == palette, settings.accentHex == palette.accent else { return }
+        }
+        settings.palette = jade
+        settings.accentHex = "324EAD"
+        settings.appearance = .dark
         selectedTab = .downloads
         downloads.enqueue(DownloadRequest(url: "http://127.0.0.1:8765/file/5242919",
                                           fileName: "lanfetch-check.bin", source: "本机测试"))

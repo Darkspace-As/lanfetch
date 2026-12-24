@@ -98,7 +98,7 @@ final class AppSettings {
             if githubToken.isEmpty { Keychain.delete("github.token") } else { Keychain.write("github.token", Data(githubToken.utf8)) }
         }
     }
-    /// 主题色（十六进制 RRGGBB，空串为默认蓝）
+    /// 主题色（十六进制 RRGGBB，空串为默认陶土色）
     var accentHex: String {
         didSet { defaults.set(accentHex, forKey: "accentHex") }
     }
