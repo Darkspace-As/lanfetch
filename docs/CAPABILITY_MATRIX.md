@@ -102,7 +102,7 @@
 |首页口令|QuarkKouling、XunleiKouling|分别测试本地识别、拒绝外部服务和超时，第三方服务需自有配置及同意|外部阻塞|QuarkKouling、XunleiKouling，服务待配|
 |首页批量、收藏、最近|BatchView、BatchJob、BookmarksView、BookmarkStore|重复、无效、部分失败，重启核对记录|已实现待测|ResolveFlow，持久化界面待测|
 |结果选择与多条展开|VideoResultView、BilibiliCollections、ProfileCollections|选择实际格式、清晰度、分 P、主页、字幕与图集，核对分页去重|已实现待测|DomesticVariants、OverseasVariants、CollectionsSubtitles、ProfileCollections|
-|任务 → HTTP 下载|DownloadStore、DownloadEngine、RangeTransfer|调试入口用回环下载 5,242,919 字节，校验 Documents，重启再检查文件|实测通过|[0679322 双模拟器](https://github.com/Darkspace-As/lanfetch/actions/runs/51578696003/job/159415041882)，不含手动点按|
+|任务 → HTTP 下载|DownloadStore、DownloadEngine、RangeTransfer|调试入口用回环下载 5,242,919 字节，校验 Documents，重启再检查文件|实测通过|[e7cb24f 双模拟器](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337962)，不含手动点按|
 |任务 → 暂停、继续、重试、过期刷新|DownloadEngine、DownloadStore、RetryPolicy|HTTPS、未知长度、零字节、200/206/416、URL 失效、账号过期、同长度换源。无有效验证器重下|已实现待测|DownloadEngine、RangePlan、DownloadResilience、CredentialRenewal，真实过期未测|
 |任务 → 分组、多选与来源|DownloadsView、DownloadModels、RangeTransfer|按组批量暂停、删除和重试，强校验下多来源缺一路不拼错片|已实现待测|ChunkScheduler、DownloadEngine，跨站样例待测|
 |设置 → 下载与代理|DownloadSettingsViews、NetworkProxyView、RateLimiter、WebProxy|对 HTTP、WebKit 分别测代理和速度，不推及后台与 BT|已实现待测|DownloadSettings，流量实测待做|
@@ -147,4 +147,5 @@
 |LanFetch 39b82c7|临时转存后 → TransferReceipt|记录丢失或目录不符禁止删除，可能留空目录或副本|已实现待测|TransferReceipt，未用用户网盘|
 |LanFetch 73bc93d|启动与任务更新 → DownloadArchive、Keychain|旧任务表和备份迁移、损坏回退、密钥锁定时保护原数据|已实现待测|3681563 · ArchiveTests，Apple 与 Linux 分开计|
 |澜取公开样例 e7cb24f|固定源 → 获取规则 → 解析 → 下载 .meta4 → 按清单下载自制包|仅限本项目固定 HTTPS 路径，检查最终字节与标识|实测通过|[Linux Swift 原队列联网测试](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337553)，界面未自动点按|
+|澜取 e7cb24f|AppModel → DownloadEngine → DownloadArchive|本地下载完成后杀进程，重开核对状态、路径、字节数和存档外层|实测通过|iPhone 17 Pro、iPad Pro 13-inch (M5) 模拟器，见 [日志时间](TEST_REPORT.md)。真机待测|
 |[扩展清单](OPEN_SOURCE.md)|FTP/FTPS/SFTP、媒体扩展、BT 兼容与存储|每批先跑本地样例与构建成本评估|待实现|无嵌入外部引擎的结果|

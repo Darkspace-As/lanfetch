@@ -4,6 +4,8 @@ LanFetch — 原生多来源下载、网盘管理与插件扩展工具
 
 当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.1.0 (1)，尚未签名发行。开发分支 [codex/ios-cloudn-foundation](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) 保留原工程与 scheme 名称 Cloudn。
 
+[已验证的代码 e7cb24f](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978) 通过 Swift 核心测试和 Xcode 26.3 构建。在 iPhone 与 iPad 模拟器完成回环下载、文件核对和重启后任务读取。真机与后台未验收，具体设备、用例及未覆盖部分见 [测试报告](docs/TEST_REPORT.md)。
+
 ## 在模拟器运行
 
 在有 Xcode 26 和 iOS 模拟器的 Mac 上执行以下命令。真机须先配置自己的开发团队、应用组和标识。构建无需接入网盘或第三方账号。

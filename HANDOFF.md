@@ -12,6 +12,9 @@
 
 ## 已核验的里程碑
 
+最新代码 [e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c](https://github.com/Darkspace-As/lanfetch/commit/e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c) [完整 CI 通过](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978)。Apple 专项 10 项通过，独立联网项由 Linux 运行。Xcode 26.3 检查主应用与两个嵌入式扩展，双模拟器回环下载后重新启动，已确认引擎可读回完成记录。后续仅说明文档有变化，继续开发前以远端分支为准。
+
+
 - [3681563 全工作流](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770) 通过。Xcode 26.3、两个扩展、iPhone 与 iPad 模拟器回环下载、重启和归档保护检查通过。
 - [e7cb24f Swift 核心](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337553) 通过 655 个离线用例与 1 个独立联网用例。自有样本清单与规则包在 docs/examples 目录。
 

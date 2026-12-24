@@ -2,6 +2,19 @@
 
 [开发分支](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) · [Actions](https://github.com/Darkspace-As/lanfetch/actions/workflows/ios.yml)。当前工作站是 Windows，未安装 Xcode 或 Swift。核心测试实际由 GitHub 托管的 Swift 工具链执行，iOS 构建与启动由托管 Mac 执行。下表按 job 记录，个别绿色 job 所在的总工作流未通过，不能混用不同版本的结论。
 
+## 当前代码结论
+
+[e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c](https://github.com/Darkspace-As/lanfetch/commit/e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c) 的 [完整工作流](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978) 于 2026-12-24 12:56 UTC 成功。Linux 跑通 656 项，含 1 项独立联网校验。Apple 专项 11 项中离线 10 项通过，联网 1 项按设计跳过，零失败。Xcode 26.3 构建主应用、CloudnShare 与 CloudnWidget，检查两个嵌入式扩展后在全新模拟器安装 Debug 产物。
+
+[模拟器实测日志](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337962) 中两个设备分别启动，以下为当日 UTC 时间。
+
+|设备|文件逐字节验证|重新启动进程|引擎读取完成记录与归档检查|
+|---|---|---|---|
+|iPhone 17 Pro|12:52:13，5,242,919 字节相同|12:52:22|12:52:24 通过|
+|iPad Pro 13-inch (M5)|12:55:12，5,242,919 字节相同|12:56:01|12:56:04 通过|
+
+两台设备都从已保存的任务表恢复 completed、lanfetch-check.bin、5,242,919 字节及测试来源。脚本验证版本前缀和任务名未出现在明文中。此处是下载完成后终止重开。传输中杀进程、真机钥匙串、系统后台和其余平台操作均未据此验收。
+
 ## 已完成的检查
 
 |阶段 / 提交|环境和证据|结果与边界|
@@ -16,7 +29,7 @@
 |C/E · 3681563|[Linux Swift 6.4.3](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770/job/159428051366)|651 项通过、0 失败。包含 Dropbox 独立回调、模拟插件完整文件链路、版本切换和回滚。测试桩有 Linux URLProtocol 的 Sendable 警告|
 |C/E · 3681563|[Apple 专项](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770/job/159428050806)|全工作流通过。Apple 专项 7 项通过，含 Deflate、CryptoKit 迁移、篡改检测及备份回退。Xcode 26.3 构建成功。iPhone 17 Pro 和 iPad Pro 13-inch (M5) 均下载 5,242,919 字节并逐字节比对成功，重启后文件与加密外层检查通过。该版未单独读取恢复后的列表|
 |C/E · 6c6b3a6|[Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51583836222/job/159432206966)|653 项通过、0 失败，含同名拒绝与重新编号、原件字节保留、外部目录复制、拒绝目录链接。|
-|C/E · 6c6b3a6|[Apple 构建和专项](https://github.com/Darkspace-As/lanfetch/actions/runs/51583836222/job/159432207284)|Apple 专项、主应用和两个扩展构建已通过。|
+|C/E · 6c6b3a6|[Apple 构建和专项](https://github.com/Darkspace-As/lanfetch/actions/runs/51583836222/job/159432207284)|8 项 Apple 专项通过，构建、双模拟器字节比对和完成任务读回均在日志中成功。作业总耗时 30 分 7 秒，超过 30 分钟上限，GitHub 将工作流标为取消。当前 e7cb24f 将上限改为 40 分钟且整轮通过。|
 |C/D · e7cb24f|[Swift 6.4.3 Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337553) · [逐类索引](CORE_TESTS.md)|655 个离线用例通过，1 个联网用例单独运行通过。共 656 个不同的用例通过。|
 
 ## 样本与验收方法
