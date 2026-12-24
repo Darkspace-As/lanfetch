@@ -5,11 +5,14 @@ if [[ -d /Applications/Xcode_26.3.app ]]; then
 fi
 cd "$(dirname "$0")/.."
 xcodebuild -version
+if [[ "${1:-}" != run ]]; then
 xcodebuild -quiet -project Cloudn.xcodeproj -scheme Cloudn -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build
+fi
 app=build/sim/Build/Products/Debug-iphonesimulator/Cloudn.app
 test -d "$app/PlugIns/CloudnShare.appex"
 test -d "$app/PlugIns/CloudnWidget.appex"
+[[ "${1:-}" != build ]] || exit 0
 python3 CloudnKit/Tests/Server/test_server.py 8765 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT

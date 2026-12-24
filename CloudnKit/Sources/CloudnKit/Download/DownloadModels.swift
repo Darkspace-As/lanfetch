@@ -120,6 +120,10 @@ public struct DownloadRequest: Codable, Sendable, Hashable {
     public var group: DownloadGroup?
     /// 同一文件的其他直链（多源分片；旧任务表里没有这个字段）
     public var mirrors: [DownloadSource]?
+    /// nil 继承全局值。旧版任务表省略这些字段。
+    public var preferredConnections: Int?
+    public var preferredSegments: Int?
+    public var queuePriority: Int?
     /// 非分享来源的重新取链信息（旧任务表里没有这个字段）
     public var refresh: RefreshSource?
 
@@ -155,6 +159,8 @@ public struct DownloadChunk: Codable, Sendable, Hashable {
     public var start: Int64
     public var end: Int64
     public var received: Int64
+    /// 此计划首段保存强 ETag。缺失时不跨请求续拼。
+    public var validator: String? = nil
 
     public var isDone: Bool { end >= 0 && start + received > end }
 }
@@ -242,6 +248,8 @@ public struct DownloadItem: Codable, Identifiable, Sendable, Hashable {
 public struct DownloadSettings: Sendable {
     public var maxConcurrentTasks: Int
     public var connectionsPerTask: Int
+    public var initialSegments = 0
+    public var adaptiveConnections = false
     public var retryCount: Int
     /// 全局限速（字节 / 秒），0 表示不限
     public var speedLimit: Int64
@@ -267,6 +275,14 @@ public struct DownloadSettings: Sendable {
         // 迅雷 CDN 同一文件并发超过约 8 条会忽略 Range、整文件返回，整任务只能退回单流
         SharePlatform.xunlei.displayName: 8,
     ]
+
+    public func transferPolicy(for request: DownloadRequest) -> (connections: Int, segments: Int, automatic: Bool) {
+        let limit = connections(for: request.source)
+        let n = max(1, min(16, request.preferredConnections ?? limit))
+        let parts = min(64, max(0, request.preferredSegments ?? initialSegments))
+        return (n, parts, adaptiveConnections && request.preferredConnections == nil &&
+                connectionsBySource[request.source] == nil)
+    }
 
     public func connections(for source: String) -> Int {
         if let custom = connectionsBySource[source] { return max(1, custom) }

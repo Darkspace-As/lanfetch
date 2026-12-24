@@ -14,6 +14,15 @@ final class AppSettings {
     var maxConcurrentTasks: Int {
         didSet { defaults.set(maxConcurrentTasks, forKey: "maxConcurrentTasks"); publish() }
     }
+    var connectionLimit: Int {
+        didSet { defaults.set(connectionLimit, forKey: "connectionLimit"); publish() }
+    }
+    var initialSegments: Int {
+        didSet { defaults.set(initialSegments, forKey: "initialSegments"); publish() }
+    }
+    var adaptiveConnections: Bool {
+        didSet { defaults.set(adaptiveConnections, forKey: "adaptiveConnections"); publish() }
+    }
     var retryCount: Int {
         didSet { defaults.set(retryCount, forKey: "retryCount"); publish() }
     }
@@ -145,6 +154,7 @@ final class AppSettings {
             "autoSaveToPhotos": false,
             "notifyOnFinish": true,
             "retryCount": 3,
+            "connectionLimit": 8,
             "speedLimitKB": 0,
             "directFirst": true,
             "autoCheckUpdates": true,
@@ -153,6 +163,9 @@ final class AppSettings {
             "proxyPort": 7890
         ])
         maxConcurrentTasks = min(5, max(1, defaults.integer(forKey: "maxConcurrentTasks")))
+        connectionLimit = min(16, max(1, defaults.integer(forKey: "connectionLimit")))
+        initialSegments = min(64, max(0, defaults.integer(forKey: "initialSegments")))
+        adaptiveConnections = defaults.bool(forKey: "adaptiveConnections")
         retryCount = min(10, max(0, defaults.integer(forKey: "retryCount")))
         speedLimitKB = max(0, defaults.integer(forKey: "speedLimitKB"))
         connectionsBySource = defaults.dictionary(forKey: "connectionsBySource") as? [String: Int] ?? [:]
@@ -201,6 +214,9 @@ final class AppSettings {
     private func publish() {
         var settings = DownloadSettings(maxConcurrentTasks: maxConcurrentTasks, retryCount: retryCount,
                                         speedLimit: Int64(speedLimitKB) * 1024, connectionsBySource: connectionsBySource)
+        settings.connectionsPerTask = connectionLimit
+        settings.initialSegments = initialSegments
+        settings.adaptiveConnections = adaptiveConnections
         settings.useExtraTrackers = useExtraTrackers
         snapshot.set(settings)
     }

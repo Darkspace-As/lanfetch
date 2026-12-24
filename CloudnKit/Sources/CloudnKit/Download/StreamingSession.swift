@@ -107,13 +107,8 @@ final class StreamingSession: NSObject, URLSessionDataDelegate, @unchecked Senda
     }
 
     static func strippingAuthorizationAcrossHosts(_ request: URLRequest, from original: URLRequest?) -> URLRequest {
-        guard let newHost = request.url?.host?.lowercased(), newHost != original?.url?.host?.lowercased(),
-              request.value(forHTTPHeaderField: "Authorization") != nil else { return request }
-        var copy = request
-        copy.setValue(nil, forHTTPHeaderField: "Authorization")
-        return copy
+        return TransferRedirect.sanitized(request, from: original)
     }
-
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard let h = handler(for: dataTask) else { return }
         limiter?.throttle(data.count)
@@ -224,5 +219,21 @@ private final class PrefixBuffer: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return (status, headers, data)
+    }
+}
+
+/// 跨域和协议降级时只转发传输所需的无凭据头。
+public enum TransferRedirect {
+    public static func sanitized(_ request: URLRequest, from original: URLRequest?) -> URLRequest {
+        if let from = original?.url, let to = request.url, from.host != nil,
+           from.host?.lowercased() == to.host?.lowercased(), from.port == to.port,
+           from.scheme?.lowercased() == to.scheme?.lowercased() { return request }
+        var copy = request
+        let allowed = ["accept", "accept-encoding", "range", "if-range", "user-agent"]
+        for key in (request.allHTTPHeaderFields ?? [:]).keys where !allowed.contains(key.lowercased()) {
+            copy.setValue(nil, forHTTPHeaderField: key)
+        }
+        copy.httpShouldHandleCookies = false
+        return copy
     }
 }

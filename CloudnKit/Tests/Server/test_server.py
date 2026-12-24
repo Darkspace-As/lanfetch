@@ -43,6 +43,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         m = re.match(r"^/(file|norange)/(\d+)$", path)
         if m:
             data = data_for(int(m.group(2)))
+            tag = f'"fixture-{len(data)}"'
+            if "changed=1" in self.path:
+                data = bytes([42]) * len(data)
+                tag = f'"changed-{len(data)}"'
             rng = self.headers.get("Range")
             if m.group(1) == "file" and rng:
                 r = re.match(r"bytes=(\d+)-(\d*)", rng)
@@ -51,7 +55,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 end = min(end, len(data) - 1)
                 if start >= len(data):
                     return self.send_bytes(416, b"", {"Content-Range": f"bytes */{len(data)}"})
+                if rng != "bytes=0-0" and "ignored=1" in self.path:
+                    return self.send_bytes(200, data, {"ETag": tag})
+                if rng != "bytes=0-0" and "wrong=1" in self.path:
+                    start += 1
                 return self.send_bytes(206, data[start:end + 1], {
+                    "ETag": tag,
                     "Content-Range": f"bytes {start}-{end}/{len(data)}", "Accept-Ranges": "bytes",
                     "Content-Type": "application/octet-stream"})
             return self.send_bytes(200, data, {"Content-Type": "application/octet-stream"})

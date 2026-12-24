@@ -8,7 +8,9 @@ extension AppModel {
 
     /// 下载 GitHub 文件：配置了镜像时走镜像；直连且有 Token 时带上鉴权（私有仓库的 raw 文件需要）
     func downloadGitHubFile(url: String, name: String, size: Int64 = -1, folder: String = "", group: DownloadGroup? = nil) {
-        let mirrored = GitHubMirror.apply(url, prefix: settings.githubMirror)
+        // raw 链接可能含私有访问签名，认证会话或带查询参数时强制走官方地址。
+        let direct = !settings.githubToken.isEmpty || URL(string: url)?.query != nil
+        let mirrored = direct ? url : GitHubMirror.apply(url, prefix: settings.githubMirror)
         var headers = ["User-Agent": "LanFetch-iOS"]
         if mirrored == url, !settings.githubToken.isEmpty, URL(string: url)?.host == "raw.githubusercontent.com" {
             headers["Authorization"] = "Bearer " + settings.githubToken

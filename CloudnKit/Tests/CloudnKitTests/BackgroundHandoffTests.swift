@@ -53,13 +53,13 @@ final class BackgroundHandoffTests: XCTestCase {
     }
 
     /// 模拟系统后台会话下载一个分片，返回 (状态码, 临时文件)
-    func simulate(_ job: BackgroundChunkJob) async throws -> (Int, URL) {
+    func simulate(_ job: BackgroundChunkJob) async throws -> (Int, URL, String?, String?) {
         var headers = job.headers.map { ($0.key, $0.value) }
         if let range = job.rangeHeader { headers.append(("Range", range)) }
         let r = try await HTTPClient.shared.send(.get(job.url, headers: headers))
         let file = base.appendingPathComponent("bg-\(UUID().uuidString)")
         try r.body.write(to: file)
-        return (r.status, file)
+        return (r.status, file, r.header("etag"), r.header("content-range"))
     }
 
     func testHandOffAndApply() async throws {
@@ -80,9 +80,9 @@ final class BackgroundHandoffTests: XCTestCase {
 
         for job in jobs {
             XCTAssertEqual(BackgroundChunkJob.parse(taskDescription: job.taskDescription)?.chunkIndex, job.chunkIndex)
-            let (status, file) = try await simulate(job)
+            let (status, file, tag, range) = try await simulate(job)
             await engine.backgroundProgress(itemId: id, chunkIndex: job.chunkIndex, offset: job.offset, written: 1024)
-            let ok = await engine.applyBackgroundChunk(itemId: id, chunkIndex: job.chunkIndex, offset: job.offset, status: status, file: file)
+            let ok = await engine.applyBackgroundChunk(itemId: id, chunkIndex: job.chunkIndex, offset: job.offset, status: status, file: file, etag: tag, contentRange: range)
             XCTAssertTrue(ok)
         }
         let item = try await wait(engine, id, for: .completed)
@@ -99,8 +99,8 @@ final class BackgroundHandoffTests: XCTestCase {
         XCTAssertGreaterThan(jobs.count, 1)
 
         // 第一个分片在后台完成，第二个返回了错误的状态码（被判为不可用）
-        let (status, file) = try await simulate(jobs[0])
-        let applied = await engine.applyBackgroundChunk(itemId: id, chunkIndex: jobs[0].chunkIndex, offset: jobs[0].offset, status: status, file: file)
+        let (status, file, tag, range) = try await simulate(jobs[0])
+        let applied = await engine.applyBackgroundChunk(itemId: id, chunkIndex: jobs[0].chunkIndex, offset: jobs[0].offset, status: status, file: file, etag: tag, contentRange: range)
         XCTAssertTrue(applied)
         let bad = base.appendingPathComponent("bad")
         try Data("x".utf8).write(to: bad)
@@ -150,9 +150,9 @@ final class BackgroundHandoffTests: XCTestCase {
         XCTAssertEqual(jobs.map { $0.end - $0.offset + 1 }.reduce(0, +), Int64(size) - handed.receivedBytes)
 
         for job in jobs.prefix(2) {
-            let (status, file) = try await simulate(job)
+            let (status, file, tag, range) = try await simulate(job)
             let ok = await engine.applyBackgroundChunk(itemId: id, chunkIndex: job.chunkIndex, offset: job.offset, end: job.end,
-                                                       status: status, file: file)
+                                                       status: status, file: file, etag: tag, contentRange: range)
             XCTAssertTrue(ok)
         }
         // 第三段失败：退回前台，前两段保留
@@ -192,9 +192,9 @@ final class BackgroundHandoffTests: XCTestCase {
         try await waitStarted(engine, id)
         let jobs = await engine.enterBackground()
         XCTAssertFalse(jobs.isEmpty)
-        let (status, file) = try await simulate(jobs[0])
+        let (status, file, tag, range) = try await simulate(jobs[0])
         _ = await engine.applyBackgroundChunk(itemId: id, chunkIndex: jobs[0].chunkIndex, offset: jobs[0].offset, end: jobs[0].end,
-                                              status: status, file: file)
+                                              status: status, file: file, etag: tag, contentRange: range)
         let reclaimed = await engine.enterForeground()
         XCTAssertEqual(reclaimed, [id])
         let back = await engine.snapshot().first { $0.id == id }!
@@ -230,9 +230,9 @@ final class BackgroundHandoffTests: XCTestCase {
         XCTAssertEqual(waiting.status, .queued)
 
         for job in jobs {
-            let (status, file) = try await simulate(job)
+            let (status, file, tag, range) = try await simulate(job)
             let ok = await engine.applyBackgroundChunk(itemId: id, chunkIndex: job.chunkIndex, offset: job.offset, end: job.end,
-                                                       status: status, file: file)
+                                                       status: status, file: file, etag: tag, contentRange: range)
             XCTAssertTrue(ok)
         }
         let item = try await wait(engine, id, for: .completed)
@@ -283,6 +283,30 @@ final class BackgroundHandoffTests: XCTestCase {
         XCTAssertGreaterThan(paused.receivedBytes, 0)
     }
 
+    func testSameSizeNewETagRestarts() async throws {
+        let engine = makeEngine(connections: 2)
+        let size = 6 * 1024 * 1024
+        let id = await engine.enqueue(DownloadRequest(url: "\(server!)/file/\(size)?slow=1", fileName: "changed"))
+        try await waitStarted(engine, id)
+        await engine.pause(id)
+        await engine.replaceLink(id, url: "\(server!)/file/\(size)?changed=1", headers: [:])
+        let item = try await wait(engine, id, for: .completed)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(engine.fileURL(for: item))), Data(repeating: 42, count: size))
+    }
+
+    func testBackgroundRejectsWrongIdentity() async throws {
+        let engine = makeEngine(connections: 2)
+        let id = await engine.enqueue(DownloadRequest(url: "\(server!)/file/6291456?slow=1", fileName: "bg"))
+        try await waitStarted(engine, id)
+        let jobs = await engine.handOffToBackground()
+        let job = try XCTUnwrap(jobs.first)
+        let (status, file, _, range) = try await simulate(job)
+        let ok = await engine.applyBackgroundChunk(itemId: id, chunkIndex: job.chunkIndex, offset: job.offset,
+            end: job.end, status: status, file: file, etag: "\"different\"", contentRange: range)
+        XCTAssertFalse(ok)
+        await engine.pause(id)
+    }
+
     func testPauseLeavesBackground() async throws {
         let engine = makeEngine(connections: 2)
         let id = await engine.enqueue(DownloadRequest(url: "\(server!)/file/\(6 * 1024 * 1024)?slow=1", fileName: "p.bin"))
@@ -293,9 +317,9 @@ final class BackgroundHandoffTests: XCTestCase {
         XCTAssertEqual(paused.status, .paused)
         XCTAssertFalse(paused.backgrounded)
         // 暂停前已下完、暂停后才送达的段照样写回（暂停的任务没有连接在写），继续时不用重下
-        let (status, file) = try await simulate(jobs[0])
+        let (status, file, tag, range) = try await simulate(jobs[0])
         let ok = await engine.applyBackgroundChunk(itemId: id, chunkIndex: jobs[0].chunkIndex, offset: jobs[0].offset, end: jobs[0].end,
-                                                   status: status, file: file)
+                                                   status: status, file: file, etag: tag, contentRange: range)
         XCTAssertTrue(ok)
         let after = await engine.snapshot().first { $0.id == id }!
         XCTAssertEqual(after.status, .paused)

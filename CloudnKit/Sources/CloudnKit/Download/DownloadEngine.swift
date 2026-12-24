@@ -347,6 +347,21 @@ public actor DownloadEngine {
 
     // MARK: 调度
 
+    public func configure(_ id: UUID, connections: Int?, segments: Int?, priority: Int) {
+        guard let i = index(id), items[i].status != .completed else { return }
+        items[i].request.preferredConnections = connections.map { min(16, max(1, $0)) }
+        items[i].request.preferredSegments = segments.map { min(64, max(1, $0)) }
+        items[i].request.queuePriority = min(1, max(-1, priority))
+        changed(force: true)
+        schedule()
+    }
+
+    static func pending(_ items: [DownloadItem]) -> [DownloadItem] {
+        items.reversed().filter { $0.status == .queued }.sorted {
+            ($0.request.queuePriority ?? 0) > ($1.request.queuePriority ?? 0)
+        }
+    }
+
     private func schedule() {
         if backgroundMode {
             // 在后台：不开前台下载（很快会被挂起），排队的单文件任务交给系统后台会话
@@ -357,8 +372,8 @@ public actor DownloadEngine {
         guard !suspended else { return }
         let limit = max(1, settings().maxConcurrentTasks)
         var running = items.filter { $0.status == .running || $0.status == .merging }.count
-        // 队列按创建时间先进先出
-        for item in items.reversed() where item.status == .queued {
+        // 同优先级先进先出，已运行的任务不抢占。
+        for item in Self.pending(items) where !handingOff.contains(item.id) {
             guard running < limit else { break }
             start(item.id)
             running += 1
@@ -427,7 +442,8 @@ public actor DownloadEngine {
         try DiskSpace.ensure(needed: Self.estimatedSpace(kind: request.kind, expected: request.expectedSize, total: item.totalBytes,
                                                          received: item.receivedBytes, phase: item.phase), at: dir)
         limiter.setLimit(config.speedLimit)
-        let connections = config.connections(for: request.source)
+        let policy = config.transferPolicy(for: request)
+        let connections = policy.connections
         switch request.kind {
         case .file:
             let target = dir.appendingPathComponent("data")
@@ -435,7 +451,8 @@ public actor DownloadEngine {
                                          connections: connections, retryCount: config.retryCount, streamer: streamer,
                                          mirrors: request.mirrors ?? [])
             // 续传已有分片前核对一次大小（换过直链时新链接可能已不是同一个文件）
-            transfer.verifyExisting = true
+            transfer.initialSegments = policy.segments
+            transfer.automatic = policy.automatic
             try await transfer.run()
             // 分享列表给了大小、收到的却远小于它：多半是服务器回应异常（如只回了 1 字节），别当成下载完成
             if let message = Self.sizeMismatch(expected: request.expectedSize, actual: Self.size(of: target) ?? 0) {
@@ -692,7 +709,10 @@ public actor DownloadEngine {
         progress[id] = TransferProgress(chunks: chunks, total: items[i].totalBytes)
         items[i].backgrounded = true
         items[i].speed = 0
-        return Self.backgroundJobs(itemId: id, chunks: chunks, url: request.url, headers: request.headers)
+        var headers = request.headers
+        headers["Accept-Encoding"] = "identity"
+        headers["If-Range"] = chunks.first?.validator
+        return Self.backgroundJobs(itemId: id, chunks: chunks, url: request.url, headers: headers)
     }
 
     /// 应用退到后台：把运行中的单文件任务里没下完的分片交给系统后台会话，前台连接随即取消。
@@ -755,7 +775,7 @@ public actor DownloadEngine {
     /// 在后台时把排队的单文件任务交给后台会话：先探测大小、规划分片（同时最多探测 4 个），再按段提交
     private func handOffQueued() {
         guard backgroundMode, let submit = backgroundSubmitter else { return }
-        let candidates = items.reversed().filter { item in
+        let candidates = Self.pending(items).filter { item in
             guard item.status == .queued, case .file = item.request.kind else { return false }
             return !handingOff.contains(item.id) && !handOffBlocked.contains(item.id)
         }
@@ -790,13 +810,17 @@ public actor DownloadEngine {
         let target = dir.appendingPathComponent("data")
         let fm = FileManager.default
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        if !item.chunks.isEmpty, fm.fileExists(atPath: target.path) { return (item.chunks, item.totalBytes) }
+        if item.chunks.first?.validator != nil, fm.fileExists(atPath: target.path),
+           (try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) == item.totalBytes {
+            return (item.chunks, item.totalBytes)
+        }
         try DiskSpace.ensure(needed: Self.estimatedSpace(kind: item.request.kind, expected: item.request.expectedSize,
                                                          total: item.totalBytes, received: item.receivedBytes), at: dir)
         let box = TransferProgress(chunks: [], total: item.totalBytes)
+        let policy = config.transferPolicy(for: item.request)
         let transfer = RangeTransfer(url: item.request.url, headers: item.request.headers, destination: target, progress: box,
-                                     connections: config.connections(for: item.request.source), retryCount: config.retryCount,
-                                     streamer: streamer)
+                                     connections: policy.connections, retryCount: config.retryCount,
+                                     streamer: streamer, initialSegments: policy.segments, automatic: policy.automatic)
         try await transfer.plan()
         if let message = Self.sizeMismatch(expected: item.request.expectedSize, actual: box.total), box.total > 0 {
             throw TransferError(message)
@@ -809,7 +833,7 @@ public actor DownloadEngine {
         handingOff.remove(id)
         guard let i = index(id), items[i].status == .queued else { return [] }
         items[i].chunks = chunks
-        if total > 0 { items[i].totalBytes = total }
+        if total >= 0 { items[i].totalBytes = total }
         items[i].receivedBytes = chunks.reduce(0) { $0 + $1.received }
         progress[id] = nil
         guard backgroundMode, chunks.contains(where: { !$0.isDone }) else {
@@ -838,11 +862,11 @@ public actor DownloadEngine {
     /// end 为这一段的终点（旧版本调用方不传）：用来认出旧一轮交出的、已对不上当前计划的任务。
     /// 返回 false 表示这份数据不可用（状态码不对、长度不足），调用方应按失败处理。
     @discardableResult
-    public func applyBackgroundChunk(itemId: UUID, chunkIndex: Int, offset: Int64, end: Int64? = nil, status: Int, file: URL) async -> Bool {
+    public func applyBackgroundChunk(itemId: UUID, chunkIndex: Int, offset: Int64, end: Int64? = nil, status: Int, file: URL, etag: String? = nil, contentRange: String? = nil) async -> Bool {
         defer { try? FileManager.default.removeItem(at: file) }
         // 任务已被删除 / 退回前台（前台连接可能正在写同一段）：这份数据作废，但不算失败。
         // 暂停的任务没有连接在写，暂停前已下完、刚送到的段照样写回，继续时不用重下
-        guard let i = index(itemId), chunkIndex < items[i].chunks.count else { return true }
+        guard let i = index(itemId), chunkIndex >= 0, chunkIndex < items[i].chunks.count else { return true }
         let inBackground = items[i].backgrounded && items[i].status == .running
         let pausedIdle = items[i].status == .paused && runners[itemId] == nil
         guard inBackground || pausedIdle else { return true }
@@ -862,16 +886,18 @@ public actor DownloadEngine {
         do {
             try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
             if chunk.end < 0 {
-                guard (200..<300).contains(status), size > 0 else { return false }
+                guard status == 200, items[i].totalBytes < 0 || items[i].totalBytes == size,
+                      Self.sizeMismatch(expected: items[i].request.expectedSize, actual: size) == nil else { return false }
                 try? fm.removeItem(at: dest)
                 try fm.moveItem(at: file, to: dest)
                 chunk = DownloadChunk(start: 0, end: size - 1, received: size)
                 items[i].totalBytes = size
             } else {
-                // 服务端忽略 Range 返回了整文件：只有从 0 开始的分片还能用
-                guard status == 206 || (status == 200 && offset == 0) else { return false }
+                guard status == 206, let tag = items[i].chunks.first?.validator, tag == etag,
+                      RangeTransfer.validRange(contentRange, start: offset, end: chunk.end, total: items[i].totalBytes),
+                      Self.size(of: dest) == items[i].totalBytes else { return false }
                 let expected = chunk.end - offset + 1
-                guard expected > 0, size >= expected else { return false }
+                guard expected > 0, size == expected else { return false }
                 try Self.copy(file, into: dest, at: offset, length: expected)
                 chunk.received = chunk.end - chunk.start + 1
             }
@@ -882,7 +908,7 @@ public actor DownloadEngine {
         backgroundBytes[itemId]?[chunkIndex] = nil
         progress[itemId] = TransferProgress(chunks: items[i].chunks, total: items[i].totalBytes)
         syncProgress(i)
-        if inBackground && items[i].chunks.allSatisfy(\.isDone) {
+        if inBackground && (items[i].chunks.allSatisfy(\.isDone) || items[i].totalBytes == 0) {
             await finish(itemId, output: dest)
         } else {
             changed(force: true)
@@ -1049,7 +1075,7 @@ public actor DownloadEngine {
         items[i].chunks = box.chunks
         items[i].receivedBytes = box.received
         let total = box.total
-        if total > 0 { items[i].totalBytes = total }
+        if total >= 0 { items[i].totalBytes = total }
         let peers = box.peers
         items[i].peers = peers.connected
         items[i].knownPeers = peers.known

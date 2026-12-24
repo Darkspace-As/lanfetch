@@ -42,6 +42,23 @@ final class DownloadEngineTests: XCTestCase {
         throw CancellationError()
     }
 
+    func testZeroByteRange416FallsBackToWholeFile() async throws {
+        let engine = makeEngine()
+        let id = await engine.enqueue(DownloadRequest(url: "\(server!)/file/0", fileName: "empty"))
+        let item = try await wait(engine, id, for: .completed)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(engine.fileURL(for: item))).count, 0)
+    }
+
+    func testRejectIgnoredAndMisalignedParts() async throws {
+        let engine = makeEngine()
+        for behavior in ["ignored", "wrong"] {
+            let id = await engine.enqueue(DownloadRequest(url: "\(server!)/file/5242880?\(behavior)=1", fileName: behavior))
+            let failed = try await wait(engine, id, for: .failed)
+            XCTAssertNil(failed.outputPath)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: engine.downloadsDirectory.appendingPathComponent(behavior).path))
+        }
+    }
+
     func testMultiConnectionDownload() async throws {
         let engine = makeEngine()
         let size = 20 * 1024 * 1024 + 123

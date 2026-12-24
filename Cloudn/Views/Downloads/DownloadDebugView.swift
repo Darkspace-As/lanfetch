@@ -67,6 +67,10 @@ struct DownloadDebugView: View {
                 if !item.chunks.isEmpty {
                     Section {
                         ForEach(Array(item.chunks.prefix(64).enumerated()), id: \.offset) { i, chunk in
+                            if chunk.end >= chunk.start {
+                                ProgressView(value: Double(chunk.received), total: Double(chunk.end - chunk.start + 1))
+                                    .accessibilityLabel("分片 \(i + 1)")
+                            }
                             Text(Self.chunkLine(i, chunk))
                                 .font(.monoSmall)
                                 .foregroundStyle(chunk.isDone ? Color.ink3 : Color.ink)

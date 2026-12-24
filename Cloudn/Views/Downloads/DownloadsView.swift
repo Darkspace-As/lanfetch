@@ -20,6 +20,7 @@ struct DownloadsView: View {
     @State private var expanded = Set<UUID>()
     /// 正在看调试信息的任务
     @State private var debugging: DownloadItem?
+    @State private var tuning: DownloadItem?
     /// 已完成任务的文件信息（长按菜单用），按任务缓存，列表刷新时不查磁盘
     @State private var fileFacts = FileFactsCache()
 
@@ -281,6 +282,7 @@ struct DownloadsView: View {
             .fullScreenCover(item: Binding(get: { previewURL.map(IdentifiedURL.init) }, set: { previewURL = $0?.url })) { item in
                 FilePreviewView(url: item.url)
             }
+            .sheet(item: $tuning) { TransferOptionsView(item: $0) }
             .sheet(item: $debugging) { item in
                 DownloadDebugView(itemId: item.id)
             }
@@ -459,6 +461,9 @@ struct DownloadsView: View {
         }
         Button { Clipboard.copy(item.request.url); app.show("已复制下载地址") } label: {
             Label("复制下载地址", glyph: .link)
+        }
+        if item.status != .completed {
+            Button { tuning = item } label: { Label("队列与连接", systemImage: "slider.horizontal.3") }
         }
         Button { debugging = item } label: { Label("调试信息", glyph: .doc) }
         // 删除放在二级菜单里：选中具体方式就是确认，不再额外弹确认框

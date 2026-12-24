@@ -128,10 +128,35 @@ struct RangeTransfer {
     /// 同一文件的其他直链：分片按序号轮流使用各条链接，某条失败时换下一条重试
     var mirrors: [DownloadSource] = []
     /// 续传已有的分片计划前先探测一次总长度（换过直链：新链接对上的可能已不是同一个文件）
-    var verifyExisting = false
+    var verifyExisting = true
+    var initialSegments = 0
+    var automatic = false
+
+    static func workerCount(total: Int64, limit: Int, automatic: Bool) -> Int {
+        let cap = min(16, max(1, limit))
+        guard automatic else { return cap }
+        guard total > 0 else { return 1 }
+        return min(cap, 1 + Int((total - 1) / (4 * 1024 * 1024)))
+    }
+
+    static func strongTag(_ headers: [String: String]) -> String? {
+        guard let tag = headers["etag"]?.trimmed, tag.utf8.count >= 2, tag.utf8.count <= 1024,
+              tag.first == "\"", tag.last == "\"",
+              tag.utf8.dropFirst().dropLast().allSatisfy({ $0 == 33 || (35...126).contains($0) || $0 >= 128 }) else { return nil }
+        return tag
+    }
+
+    static func validRange(_ field: String?, start: Int64, end: Int64, total: Int64) -> Bool {
+        guard start >= 0, end >= start, total > end else { return false }
+        return field?.trimmed.lowercased() == "bytes \(start)-\(end)/\(total)"
+    }
 
     /// 主链在前
-    var sources: [DownloadSource] { [DownloadSource(url: url, headers: headers)] + mirrors }
+    var sources: [DownloadSource] {
+        let primary = DownloadSource(url: url, headers: headers)
+        guard progress.chunks.first?.validator != nil else { return [primary] }
+        return [primary] + mirrors
+    }
 
     /// 第 index 个分片第 attempt 次尝试用哪条链接
     static func sourceIndex(chunk index: Int, attempt: Int, count: Int) -> Int {
@@ -152,7 +177,7 @@ struct RangeTransfer {
         // 只有按 Range 规划成多段的任务才能切分片、换连接（单流可能是服务端不支持 Range）
         let splittable = progress.chunks.count > 1
         let scheduler = ChunkScheduler()
-        let workers = max(1, connections)
+        let workers = splittable ? Self.workerCount(total: progress.total, limit: connections, automatic: automatic) : 1
         try await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<workers {
                 scheduler.workerStarted()
@@ -178,7 +203,7 @@ struct RangeTransfer {
         }
         // 长度已知时校验写入总量，避免服务端提前断流留下残缺文件
         let total = progress.total
-        if total > 0, progress.received < total { throw TransferError("下载不完整，请重试") }
+        if total >= 0, progress.received != total { throw TransferError("下载不完整，请重试") }
     }
 
     /// 分段探测（Range: bytes=0-0）的响应 → (总长度, 是否支持分片)；nil 表示这次回应不可信，要不带 Range 再问一次。
@@ -220,19 +245,24 @@ struct RangeTransfer {
     }
 
     /// 探测总长度与是否支持分片（Range 0-0，不可信时再不带 Range 问一次）
-    func probe() async throws -> (total: Int64, ranged: Bool) {
+    func probe() async throws -> (total: Int64, ranged: Bool, tag: String?) {
         let probe = try await head(range: true)
         Log.info("下载探测（Range 0-0）：HTTP \(probe.status) Content-Range=\(probe.headers["content-range"] ?? "无") "
                  + "Content-Length=\(probe.headers["content-length"] ?? "无") Content-Type=\(probe.headers["content-type"] ?? "无")")
-        guard (200..<300).contains(probe.status) else {
+        guard (200..<300).contains(probe.status) || probe.status == 416 else {
             throw TransferError(status: probe.status, retryAfter: RetryPolicy.parseRetryAfter(probe.headers["retry-after"]))
         }
-        if let planned = Self.planTotal(status: probe.status, headers: probe.headers) { return planned }
+        if let planned = Self.planTotal(status: probe.status, headers: probe.headers) {
+            let tag = Self.strongTag(probe.headers)
+            return (planned.total, tag != nil, tag)
+        }
         // 分段回应不可信：不带 Range 再问一次总长度（拿不到就整体下载、长度未知）
         let plain = try await head(range: false)
+        guard plain.status == 200 else { throw TransferError(status: plain.status) }
+        if plain.headers["content-length"] == "0" { return (0, false, nil) }
         let total = Self.plainTotal(status: plain.status, headers: plain.headers)
         Log.info("下载探测（不带 Range）：HTTP \(plain.status) Content-Length=\(plain.headers["content-length"] ?? "无") → 总长 \(total)")
-        return (total, false)
+        return (total, false, nil)
     }
 
     /// 按探测结果分片：支持 Range 且够大时按连接数切，否则单流
@@ -252,18 +282,26 @@ struct RangeTransfer {
 
     /// 探测并建立分片计划：数据文件清空重建、预留长度，进度盒换成新计划
     func plan() async throws {
-        let (total, ranged) = try await probe()
-        try startPlan(total: total, ranged: ranged)
+        let (total, ranged, tag) = try await probe()
+        try startPlan(total: total, ranged: ranged, tag: tag)
     }
 
-    private func startPlan(total: Int64, ranged: Bool) throws {
+    private func startPlan(total: Int64, ranged: Bool, tag: String?) throws {
         // 开始写之前先看空间够不够（预留长度的文件是稀疏的，不代表空间已经占下）
         if total > 0 { try DiskSpace.ensure(needed: total, at: destination.deletingLastPathComponent()) }
-        _ = FileManager.default.createFile(atPath: destination.path, contents: nil)
-        let chunks = Self.makeChunks(total: total, ranged: ranged, connections: connections)
-        if total > 0 {
+        try Task.checkCancellation()
+        if !FileManager.default.fileExists(atPath: destination.path) {
+            guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
+                throw TransferError("无法创建临时文件", permanent: true)
+            }
+        }
+        let count = Self.workerCount(total: total, limit: connections, automatic: automatic)
+        var chunks = Self.makeChunks(total: total, ranged: ranged, connections: initialSegments > 0 ? initialSegments : count)
+        if chunks[0].end >= 0 { chunks[0].validator = tag }
+        do {
             let handle = try FileHandle(forWritingTo: destination)
-            try handle.truncate(atOffset: UInt64(total))
+            try handle.truncate(atOffset: 0)
+            if total > 0 { try handle.truncate(atOffset: UInt64(total)) }
             try handle.close()
         }
         progress.reset(chunks: chunks, total: total)
@@ -274,23 +312,13 @@ struct RangeTransfer {
         knownTotal <= 0 || probedTotal <= 0 || knownTotal == probedTotal
     }
 
-    /// 换链后续传前核对：新链接的总长度和已有计划不一致时丢掉已下的分片，按新链接从头规划
+    /// 探测失败保留旧数据并报错。长度相同也必须验证来源。
     private func verifyPlan() async throws {
-        let known = progress.total
-        let probed: (total: Int64, ranged: Bool)
-        do {
-            probed = try await withRetry { try await self.probe() }
-        } catch let e as TransferError where e.status != nil {
-            throw e
-        } catch {
-            if Task.isCancelled { throw CancellationError() }
-            // 探测本身没成功（网络抖动）：保留已下部分，交给后面的分片请求处理
-            Log.info("换链后核对大小失败，沿用已下载部分：\(error.localizedDescription)")
-            return
-        }
-        guard !Self.planStillValid(knownTotal: known, probedTotal: probed.total) else { return }
-        Log.info("新直链的文件大小（\(probed.total)）与已下载部分（\(known)）不一致，重新下载")
-        try startPlan(total: probed.total, ranged: probed.ranged)
+        let probed = try await withRetry { try await self.probe() }
+        let bytes = (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+        if let tag = probed.tag, tag == progress.chunks.first?.validator, probed.ranged,
+           progress.total == probed.total, bytes == probed.total { return }
+        try startPlan(total: probed.total, ranged: probed.ranged, tag: probed.tag)
     }
 
     /// 探测请求的重试：网络错误与 408 / 429 / 5xx 按退避重试，其余错误直接抛出
@@ -365,10 +393,18 @@ struct RangeTransfer {
     private func fetchPart(_ index: Int, source: Int, scheduler: ChunkScheduler?, cap: Int64?) async throws {
         let chunk = progress.chunk(index)
         if chunk.isDone { return }
-        let single = progress.chunks.count == 1
-        var offset = chunk.start + chunk.received
+        let validator = progress.chunks.first?.validator
+        if chunk.end < 0, chunk.received > 0 {
+            // 无强校验标识的流重试时必须清空旧字节。
+            let file = try FileHandle(forWritingTo: destination)
+            try file.truncate(atOffset: 0)
+            try file.close()
+            progress.setReceived(index, 0)
+        }
+        var offset = chunk.end < 0 ? 0 : chunk.start + chunk.received
         var request = makeRequest(source: source)
         let partEnd: Int64 = cap.map { min(chunk.end, offset + $0 - 1) } ?? chunk.end
+        if let validator { request.setValue(validator, forHTTPHeaderField: "If-Range") }
         if offset > 0 || chunk.end >= 0 {
             request.setValue("bytes=\(offset)-\(partEnd >= 0 ? String(partEnd) : "")", forHTTPHeaderField: "Range")
         }
@@ -378,19 +414,19 @@ struct RangeTransfer {
         var failure: Error?
         do {
             try await streamer.run(request, onResponse: { r in
-                if r.status == 200 && offset > 0 {
-                    // 服务端忽略了 Range：单流可以从头重来，多分片无法继续
-                    guard single else {
-                        failure = TransferError("服务器不支持断点续传")
-                        return false
-                    }
-                    offset = 0
-                    self.progress.setReceived(index, 0)
-                    try? handle.seek(toOffset: 0)
-                    return true
-                }
                 guard r.status == 200 || r.status == 206 else {
                     failure = TransferError(status: r.status, retryAfter: RetryPolicy.parseRetryAfter(r.headers["retry-after"]))
+                    return false
+                }
+                if chunk.end >= 0 {
+                    guard r.status == 206, let validator, Self.strongTag(r.headers) == validator,
+                          Self.validRange(r.headers["content-range"], start: offset, end: partEnd, total: self.progress.total),
+                          r.headers["content-length"].map({ Int64($0) == partEnd - offset + 1 }) ?? true else {
+                        failure = TransferError("服务器分片范围或文件标识发生变化，请重试", permanent: true)
+                        return false
+                    }
+                } else if r.status != 200 {
+                    failure = TransferError("整文件请求收到局部响应", permanent: true)
                     return false
                 }
                 return true
@@ -420,6 +456,9 @@ struct RangeTransfer {
         if chunk.end < 0 {
             // 不带 Range 的探测给过总长：没收够就是提前断流（不能把总长改成已收到的长度当成完成），重试时从断点续传
             if Self.endedEarly(received: progress.chunk(index).received, total: progress.total) { throw TransferError("连接提前断开") }
+            if progress.total >= 0, progress.chunk(index).received != progress.total {
+                throw TransferError("文件长度发生变化", permanent: true)
+            }
             progress.finishOpenEnded(index)
         } else if cap != nil {
             // 分段请求：这一段没取完（且分片也没被切短到已完成）才算断开
@@ -445,6 +484,9 @@ struct RangeTransfer {
         var request = URLRequest(url: URL(string: picked.url) ?? URL(string: url) ?? URL(fileURLWithPath: "/dev/null/invalid"))
         request.httpShouldHandleCookies = false
         for (k, v) in picked.headers { request.setValue(v, forHTTPHeaderField: k) }
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        request.setValue(nil, forHTTPHeaderField: "Range")
+        request.setValue(nil, forHTTPHeaderField: "If-Range")
         return request
     }
 

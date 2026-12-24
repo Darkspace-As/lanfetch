@@ -26,7 +26,7 @@ struct SettingsView: View {
                         Picker("下载限速", selection: $settings.speedLimitKB) {
                             ForEach(SpeedLimitOption.allCases) { Text($0.title).tag($0.rawValue) }
                         }
-                        NavigationLink("连接数（按平台）") { PlatformConnectionsView() }
+                        NavigationLink("分片与连接") { PlatformConnectionsView() }
                         Toggle("下载完成后保存到相册", isOn: $settings.autoSaveToPhotos)
                         Toggle("下载完成通知", isOn: $settings.notifyOnFinish)
                         Toggle("锁屏与灵动岛显示进度", isOn: $settings.liveActivity)

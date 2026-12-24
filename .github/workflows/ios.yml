@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   core:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -21,4 +21,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - run: bash scripts/simulator.sh
+      - name: Compile app and both extensions
+        run: bash scripts/simulator.sh build
+      - name: Launch, verify local download bytes and relaunch on iPhone and iPad
+        run: bash scripts/simulator.sh run

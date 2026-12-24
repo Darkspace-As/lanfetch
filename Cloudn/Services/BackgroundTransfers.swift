@@ -105,19 +105,15 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
     /// 跳到别的主机时去掉 Authorization（GitHub 私有附件 302 到已签名的存储地址，带着 Token 会被拒）
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let newHost = request.url?.host?.lowercased(), newHost != task.originalRequest?.url?.host?.lowercased(),
-              request.value(forHTTPHeaderField: "Authorization") != nil else {
-            completionHandler(request)
-            return
-        }
-        var copy = request
-        copy.setValue(nil, forHTTPHeaderField: "Authorization")
-        completionHandler(copy)
+        completionHandler(TransferRedirect.sanitized(request, from: task.originalRequest))
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let job = BackgroundChunkJob.parse(taskDescription: downloadTask.taskDescription) else { return }
-        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
+        let response = downloadTask.response as? HTTPURLResponse
+        let status = response?.statusCode ?? 0
+        let tag = response?.value(forHTTPHeaderField: "ETag")
+        let range = response?.value(forHTTPHeaderField: "Content-Range")
         // 408 / 429 / 5xx：服务器一时忙不过来，这一段在后台重下（403 / 404 等直链失效的才退回前台重新取链）
         if Self.isRetryable(status: status), retryLater(downloadTask, reason: "HTTP \(status)") { return }
         // 回调返回后系统会删除临时文件，必须在这里同步挪走
@@ -134,7 +130,7 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
         lock.unlock()
         Task { [engine] in
             let ok = await engine.applyBackgroundChunk(itemId: job.itemId, chunkIndex: job.chunkIndex, offset: job.offset, end: job.end,
-                                                       status: status, file: file)
+                                                       status: status, file: file, etag: tag, contentRange: range)
             if !ok { self.fail(job.itemId) }
             self.endApply()
         }
