@@ -203,9 +203,19 @@ final class DropboxTests: XCTestCase {
         XCTAssertTrue(DropboxResolver.anonymousError(response(200, type: "text/html", url: "https://www.dropbox.com/sm/password?cont=x"))?.message.contains("密码") ?? false)
     }
 
-    func testOAuthProviderConfigured() throws {
-        let provider = try XCTUnwrap(OAuthProvider.dropbox)
-        XCTAssertEqual(provider.clientId, OAuthProvider.dropboxAppKey)
-        XCTAssertEqual(provider.callbackScheme, "db-\(OAuthProvider.dropboxAppKey)")
+    func testOAuthProviderRequiresOwnRegistration() throws {
+        XCTAssertNil(OAuthProvider.dropbox)
+        XCTAssertNil(OAuthProvider.configuredDropbox(appKey: ""))
+        XCTAssertNil(OAuthProvider.configuredDropbox(appKey: "$(UNCONFIGURED)"))
+        XCTAssertNil(OAuthProvider.configuredDropbox(appKey: "not/safe"))
+        let provider = try XCTUnwrap(OAuthProvider.configuredDropbox(appKey: "fixture123"))
+        XCTAssertEqual(provider.clientId, "fixture123")
+        XCTAssertEqual(provider.callbackScheme, "db-fixture123")
+        let request = provider.makeRequest()
+        let query = "?code=sample&state=" + request.state
+        let good = try XCTUnwrap(URL(string: provider.redirectURI + query))
+        XCTAssertEqual(try provider.code(from: good, request: request), "sample")
+        let wrong = try XCTUnwrap(URL(string: "db-fixture123://wrong/token" + query))
+        XCTAssertThrowsError(try provider.code(from: wrong, request: request))
     }
 }

@@ -18,7 +18,7 @@ public struct OAuthProvider: Sendable, Equatable {
     /// 回调地址的 scheme（交给 ASWebAuthenticationSession 拦截）
     public var callbackScheme: String { URL(string: redirectURI)?.scheme ?? "" }
 
-    private static func configuredID(_ key: String) -> String {
+    static func configuredID(_ key: String) -> String {
         let value = (Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "").trimmed
         return value.hasPrefix("$(") ? "" : value
     }

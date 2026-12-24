@@ -4,6 +4,8 @@
 <dict>
     <key>LanFetchPasscodePublicKey</key>
     <string>$(LANFETCH_PASSCODE_PUBLIC_KEY)</string>
+    <key>LanFetchDropboxAppKey</key>
+    <string>$(LANFETCH_DROPBOX_APP_KEY)</string>
     <key>LanFetchGoogleClientID</key>
     <string>$(LANFETCH_GOOGLE_CLIENT_ID)</string>
     <key>LanFetchMicrosoftClientID</key>
