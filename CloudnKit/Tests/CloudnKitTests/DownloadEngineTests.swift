@@ -42,6 +42,35 @@ final class DownloadEngineTests: XCTestCase {
         throw CancellationError()
     }
 
+    func testWiFiGateStopsAndResumesOnlyEligibleTasks() async throws {
+        let engine = DownloadEngine(baseDirectory: base.appendingPathComponent("state"), downloadsDirectory: base.appendingPathComponent("dl")) {
+            var settings = DownloadSettings(maxConcurrentTasks: 1, connectionsPerTask: 2)
+            settings.wifiOnlyForFiles = true
+            return settings
+        }
+        let count = 5 * 1024 * 1024
+        let id = await engine.enqueue(DownloadRequest(url: "\(server!)/file/\(count)?slow=1", fileName: "wifi.bin"))
+        let waiting = try await wait(engine, id, for: .queued)
+        XCTAssertTrue(waiting.waitingForWiFi)
+        let saved = try JSONDecoder().decode(DownloadItem.self, from: JSONEncoder().encode(waiting))
+        XCTAssertEqual(saved.request.wifiOnly, true)
+        await engine.updateWiFi(true)
+        _ = try await wait(engine, id, for: .running)
+        try await Task.sleep(nanoseconds: 180_000_000)
+        let handoff = await engine.handOffToBackground()
+        XCTAssertTrue(handoff.isEmpty)
+        await engine.updateWiFi(false)
+        let stopped = try await wait(engine, id, for: .queued)
+        XCTAssertTrue(stopped.waitingForWiFi)
+        let paused = await engine.enqueue(DownloadRequest(url: "\(server!)/file/100", fileName: "manual"))
+        await engine.pause(paused)
+        await engine.updateWiFi(true)
+        let item = try await wait(engine, id, for: .completed)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(engine.fileURL(for: item))), expected(count))
+        let manual = await engine.snapshot().first { $0.id == paused }
+        XCTAssertEqual(manual?.status, .paused)
+    }
+
     func testZeroByteRange416FallsBackToWholeFile() async throws {
         let engine = makeEngine()
         let id = await engine.enqueue(DownloadRequest(url: "\(server!)/file/0", fileName: "empty"))

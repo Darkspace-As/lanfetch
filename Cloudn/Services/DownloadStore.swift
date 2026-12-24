@@ -2,6 +2,7 @@
 import CloudnKit
 import Foundation
 import Observation
+import Network
 
 /// 某个分享的下载情况
 struct ShareDownloadProgress: Equatable {
@@ -31,6 +32,7 @@ final class DownloadStore {
     /// 已收到过引擎的列表
     @ObservationIgnored private var received = false
     @ObservationIgnored let engine: DownloadEngine
+    @ObservationIgnored private let monitor = NWPathMonitor()
     @ObservationIgnored private let resolvers: ShareResolvers
     @ObservationIgnored private let videoService: VideoParseService
     @ObservationIgnored private let background: BackgroundTransfers
@@ -43,6 +45,17 @@ final class DownloadStore {
         self.resolvers = resolvers
         self.videoService = videoService
         self.background = background
+        let (changes, channel) = AsyncStream<Bool>.makeStream()
+        monitor.pathUpdateHandler = { path in
+            channel.yield(path.status == .satisfied && path.usesInterfaceType(.wifi))
+        }
+        monitor.start(queue: DispatchQueue(label: "io.github.darkspace-as.lanfetch.network"))
+        Task { [weak self] in
+            for await connected in changes {
+                guard let self else { break }
+                await self.engine.updateWiFi(connected)
+            }
+        }
         Task { [weak self] in
             for await list in await engine.updates() {
                 self?.apply(list)

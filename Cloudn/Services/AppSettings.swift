@@ -20,6 +20,9 @@ final class AppSettings {
     var initialSegments: Int {
         didSet { defaults.set(initialSegments, forKey: "initialSegments"); publish() }
     }
+    var wifiOnlyForFiles: Bool {
+        didSet { defaults.set(wifiOnlyForFiles, forKey: "wifiOnlyForFiles"); publish() }
+    }
     var adaptiveConnections: Bool {
         didSet { defaults.set(adaptiveConnections, forKey: "adaptiveConnections"); publish() }
     }
@@ -165,6 +168,7 @@ final class AppSettings {
         maxConcurrentTasks = min(5, max(1, defaults.integer(forKey: "maxConcurrentTasks")))
         connectionLimit = min(16, max(1, defaults.integer(forKey: "connectionLimit")))
         initialSegments = min(64, max(0, defaults.integer(forKey: "initialSegments")))
+        wifiOnlyForFiles = defaults.bool(forKey: "wifiOnlyForFiles")
         adaptiveConnections = defaults.bool(forKey: "adaptiveConnections")
         retryCount = min(10, max(0, defaults.integer(forKey: "retryCount")))
         speedLimitKB = max(0, defaults.integer(forKey: "speedLimitKB"))
@@ -217,6 +221,7 @@ final class AppSettings {
         settings.connectionsPerTask = connectionLimit
         settings.initialSegments = initialSegments
         settings.adaptiveConnections = adaptiveConnections
+        settings.wifiOnlyForFiles = wifiOnlyForFiles
         settings.useExtraTrackers = useExtraTrackers
         snapshot.set(settings)
     }

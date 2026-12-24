@@ -835,7 +835,7 @@ struct DownloadRow: View {
             return ByteFormat.speed(item.speed) + " · \(item.peers) 个节点" + eta
         }
         switch item.status {
-        case .queued: return "排队中"
+        case .queued: return item.waitingForWiFi ? "等待 Wi-Fi" : "排队中"
         case .running:
             let eta = item.totalBytes > item.receivedBytes && item.speed > 0
                 ? " · " + Humanize.eta(Double(item.totalBytes - item.receivedBytes) / item.speed) : ""

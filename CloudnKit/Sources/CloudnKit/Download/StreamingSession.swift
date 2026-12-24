@@ -106,7 +106,11 @@ final class StreamingSession: NSObject, URLSessionDataDelegate, @unchecked Senda
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         guard handler(for: task)?.allowRedirect == true else { completionHandler(nil); return }
-        completionHandler(Self.strippingAuthorizationAcrossHosts(request, from: task.originalRequest))
+        var safe = Self.strippingAuthorizationAcrossHosts(request, from: response.url.map { URLRequest(url: $0) } ?? task.originalRequest)
+        #if canImport(Darwin)
+        if task.originalRequest?.allowsCellularAccess == false { safe.allowsCellularAccess = false }
+        #endif
+        completionHandler(safe)
     }
 
     static func strippingAuthorizationAcrossHosts(_ request: URLRequest, from original: URLRequest?) -> URLRequest {

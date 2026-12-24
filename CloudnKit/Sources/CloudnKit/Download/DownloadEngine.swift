@@ -37,6 +37,7 @@ public actor DownloadEngine {
     private var lastSave = Date.distantPast
     /// 应用即将被挂起：暂停的任务不应让排队任务顶上来
     private var suspended = false
+    private var wifiAvailable = false
     /// 每次开始运行分配一个编号；旧的运行（已被暂停 / 换链取消）结束时不能改动新一轮的状态
     private var runIds: [UUID: UUID] = [:]
     /// 回调还没配置好时完成的任务（后台会话唤醒时可能先于 configure 到达），配置后补发
@@ -182,7 +183,7 @@ public actor DownloadEngine {
         let id = UUID()
         let (stream, continuation) = AsyncStream<[DownloadItem]>.makeStream(bufferingPolicy: .bufferingNewest(1))
         observers[id] = continuation
-        continuation.yield(items)
+        continuation.yield(snapshot())
         continuation.onTermination = { [weak self] _ in
             Task { await self?.removeObserver(id) }
         }
@@ -191,10 +192,38 @@ public actor DownloadEngine {
 
     private func removeObserver(_ id: UUID) { observers[id] = nil }
 
-    public func snapshot() -> [DownloadItem] { items }
+    public func snapshot() -> [DownloadItem] {
+        guard !wifiAvailable && items.contains(where: { $0.status == .queued && $0.request.wifiOnly == true }) else { return items }
+        return items.map { item in
+            var copy = item
+            copy.waitingForWiFi = item.status == .queued && item.request.wifiOnly == true
+            return copy
+        }
+    }
+
+    /// 网络不可用时退回排队，手动暂停和已失败的任务不自动恢复。
+    public func updateWiFi(_ connected: Bool) {
+        guard connected != wifiAvailable else { return }
+        wifiAvailable = connected
+        guard items.contains(where: { $0.request.wifiOnly == true && $0.status.isActive }) else { return }
+        if !connected {
+            for i in items.indices where items[i].status == .running && items[i].request.wifiOnly == true {
+                let id = items[i].id
+                runners[id]?.cancel()
+                runners[id] = nil
+                runIds[id] = nil
+                syncProgress(i)
+                items[i].status = .queued
+                items[i].speed = 0
+            }
+        }
+        changed(force: true)
+        schedule()
+    }
 
     private func publish() {
-        for c in observers.values { c.yield(items) }
+        let list = snapshot()
+        for c in observers.values { c.yield(list) }
     }
 
     // MARK: 操作
@@ -202,6 +231,7 @@ public actor DownloadEngine {
     @discardableResult
     public func enqueue(_ request: DownloadRequest) -> UUID {
         var item = DownloadItem(request: request)
+        if case .file = request.kind, settings().wifiOnlyForFiles { item.request.wifiOnly = true }
         if stateLocked {
             item.status = .failed
             item.errorMessage = "任务存档暂不可用，请解锁设备后重启澜取。原存档已保留。"
@@ -241,6 +271,7 @@ public actor DownloadEngine {
 
     /// 批量继续（暂停的与失败的）：只落盘、发布一次
     public func resume(_ ids: [UUID]) {
+        guard !stateLocked else { return }
         suspended = false
         var touched = false
         for id in ids {
@@ -264,7 +295,9 @@ public actor DownloadEngine {
         try? FileManager.default.removeItem(at: workDir(id))
         leaveBackground(i)
         handOffBlocked.remove(id)
+        let wifiOnly = items[i].request.wifiOnly
         items[i].request = request
+        if case .file = request.kind { items[i].request.wifiOnly = wifiOnly }
         items[i].chunks = []
         items[i].receivedBytes = 0
         items[i].totalBytes = request.expectedSize
@@ -288,8 +321,13 @@ public actor DownloadEngine {
         syncProgress(i)
         leaveBackground(i)
         handOffBlocked.remove(id)
-        if let kind, !Self.sameKind(kind, items[i].request.kind) {
-            // 类型变了（如直链变成 m3u8）：已下的数据对不上，从头开始
+        let oldURL = URLComponents(string: items[i].request.url)
+        let newURL = URLComponents(string: url)
+        let sameResource = oldURL?.host != nil && oldURL?.scheme == newURL?.scheme &&
+            oldURL?.host == newURL?.host && oldURL?.port == newURL?.port &&
+            oldURL?.percentEncodedPath == newURL?.percentEncodedPath
+        if !sameResource || !Self.sameKind(kind ?? items[i].request.kind, items[i].request.kind) {
+            // 资源路径或任务类型改变时不能沿用原分片
             try? FileManager.default.removeItem(at: workDir(id))
             items[i].chunks = []
             items[i].receivedBytes = 0
@@ -301,7 +339,10 @@ public actor DownloadEngine {
         }
         items[i].request.url = url
         items[i].request.headers = headers
-        if let kind { items[i].request.kind = kind }
+        if let kind {
+            items[i].request.kind = kind
+            if case .file = kind {} else { items[i].request.wifiOnly = nil }
+        }
         // 其他账号的旧直链多半也过期了，换链后只用新链
         items[i].request.mirrors = nil
         items[i].status = .queued
@@ -395,6 +436,7 @@ public actor DownloadEngine {
         var running = items.filter { $0.status == .running || $0.status == .merging }.count
         // 同优先级先进先出，已运行的任务不抢占。
         for item in Self.pending(items) where !handingOff.contains(item.id) {
+            guard wifiAvailable || item.request.wifiOnly != true else { continue }
             guard running < limit else { break }
             start(item.id)
             running += 1
@@ -480,7 +522,8 @@ public actor DownloadEngine {
                     do {
                         let transfer = RangeTransfer(url: address, headers: [:], destination: target, progress: box,
                             connections: connections, retryCount: config.retryCount, streamer: streamer,
-                            initialSegments: policy.segments, automatic: policy.automatic, allowRedirect: false)
+                            initialSegments: policy.segments, automatic: policy.automatic, allowRedirect: false,
+                            wifiOnly: request.wifiOnly == true)
                         try await transfer.run()
                         if let digest = request.expectedSHA256 {
                             guard Self.size(of: target) == request.expectedSize,
@@ -505,6 +548,7 @@ public actor DownloadEngine {
             // 续传已有分片前核对一次大小（换过直链时新链接可能已不是同一个文件）
             transfer.initialSegments = policy.segments
             transfer.automatic = policy.automatic
+            transfer.wifiOnly = request.wifiOnly == true
             try await transfer.run()
             // 分享列表给了大小、收到的却远小于它：多半是服务器回应异常（如只回了 1 字节），别当成下载完成
             if let message = Self.sizeMismatch(expected: request.expectedSize, actual: Self.size(of: target) ?? 0) {
@@ -772,7 +816,7 @@ public actor DownloadEngine {
     public func handOffToBackground() -> [BackgroundChunkJob] {
         var jobs: [BackgroundChunkJob] = []
         for i in items.indices where items[i].status == .running && !items[i].backgrounded {
-            guard case .file = items[i].request.kind, items[i].request.restrictedURLs == nil else { continue }
+            guard items[i].request.permitsSystemBackground else { continue }
             let id = items[i].id
             syncProgress(i)
             guard items[i].chunks.contains(where: { !$0.isDone }) else { continue }
@@ -828,7 +872,7 @@ public actor DownloadEngine {
     private func handOffQueued() {
         guard backgroundMode, let submit = backgroundSubmitter else { return }
         let candidates = Self.pending(items).filter { item in
-            guard item.status == .queued, item.request.restrictedURLs == nil, case .file = item.request.kind else { return false }
+            guard item.status == .queued, item.request.permitsSystemBackground else { return false }
             return !handingOff.contains(item.id) && !handOffBlocked.contains(item.id)
         }
         guard !candidates.isEmpty else { return }
@@ -843,7 +887,7 @@ public actor DownloadEngine {
                         guard let self else { return }
                         do {
                             let plan = try await self.preparePlan(item, config: config)
-                            let jobs = await self.adoptBackgroundPlan(item.id, chunks: plan.chunks, total: plan.total)
+                            let jobs = await self.adoptBackgroundPlan(item.id, request: item.request, chunks: plan.chunks, total: plan.total)
                             if !jobs.isEmpty { submit(jobs) }
                         } catch {
                             await self.handOffFailed(item.id, error)
@@ -881,9 +925,13 @@ public actor DownloadEngine {
     }
 
     /// 探测完成：任务仍在排队且应用仍在后台时改由后台会话下载，返回要提交的任务；已回到前台则只记下分片计划、交给前台
-    private func adoptBackgroundPlan(_ id: UUID, chunks: [DownloadChunk], total: Int64) -> [BackgroundChunkJob] {
+    private func adoptBackgroundPlan(_ id: UUID, request: DownloadRequest, chunks: [DownloadChunk], total: Int64) -> [BackgroundChunkJob] {
         handingOff.remove(id)
         guard let i = index(id), items[i].status == .queued else { return [] }
+        guard items[i].request == request, request.permitsSystemBackground else {
+            schedule()
+            return []
+        }
         items[i].chunks = chunks
         if total >= 0 { items[i].totalBytes = total }
         items[i].receivedBytes = chunks.reduce(0) { $0 + $1.received }

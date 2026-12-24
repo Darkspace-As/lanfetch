@@ -5,6 +5,25 @@ import FoundationNetworking
 #endif
 
 final class TransferPolicyTests: XCTestCase {
+    func testBackgroundRequiresPlainFilesWithoutCredentials() {
+        var task = DownloadRequest(url: "https://example.org/path", fileName: "a")
+        task.headers = ["User-Agent": "LanFetch"]
+        XCTAssertTrue(task.permitsSystemBackground)
+        for key in ["Authorization", "cookie", "Referer", "X-API-Key", "Proxy-Authorization"] {
+            task.headers = [key: "private"]
+            XCTAssertFalse(task.permitsSystemBackground)
+        }
+        task.headers = [:]
+        task.restrictedURLs = [task.url]
+        XCTAssertFalse(task.permitsSystemBackground)
+        task.restrictedURLs = nil
+        task.wifiOnly = true
+        XCTAssertFalse(task.permitsSystemBackground)
+        task.wifiOnly = nil
+        task.url = "https://u:p@example.org/path"
+        XCTAssertFalse(task.permitsSystemBackground)
+    }
+
     func testStrongValidatorsAndRanges() {
         XCTAssertNil(RangeTransfer.strongTag(["etag": "W/\"x\""]))
         XCTAssertNil(RangeTransfer.strongTag(["etag": "\"a\", \"b\""]))

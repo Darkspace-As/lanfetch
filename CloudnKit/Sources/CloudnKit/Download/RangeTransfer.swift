@@ -132,6 +132,7 @@ struct RangeTransfer {
     var initialSegments = 0
     var automatic = false
     var allowRedirect = true
+    var wifiOnly = false
 
     static func workerCount(total: Int64, limit: Int, automatic: Bool) -> Int {
         let cap = min(16, max(1, limit))
@@ -486,6 +487,9 @@ struct RangeTransfer {
         // 链接解析不出来时用一个必然失败的地址，让这次请求按普通失败处理，而不是崩溃
         var request = URLRequest(url: URL(string: picked.url) ?? URL(string: url) ?? URL(fileURLWithPath: "/dev/null/invalid"))
         request.httpShouldHandleCookies = false
+        #if canImport(Darwin)
+        if wifiOnly { request.allowsCellularAccess = false }
+        #endif
         for (k, v) in picked.headers { request.setValue(v, forHTTPHeaderField: k) }
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.setValue(nil, forHTTPHeaderField: "Range")

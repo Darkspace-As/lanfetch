@@ -124,6 +124,8 @@ public struct DownloadRequest: Codable, Sendable, Hashable {
     public var preferredConnections: Int?
     public var preferredSegments: Int?
     public var queuePriority: Int?
+    /// 新建普通文件任务时快照。旧记录保持原网络策略。
+    public internal(set) var wifiOnly: Bool?
     /// 受限传输只访问清单中经用户确认的精确 HTTPS 地址，不跟随重定向。
     public internal(set) var restrictedURLs: [String]?
     public internal(set) var expectedSHA256: String?
@@ -132,6 +134,16 @@ public struct DownloadRequest: Codable, Sendable, Hashable {
 
     /// 直链过期后能否重新取链
     public var canRefresh: Bool { origin != nil || refresh != nil }
+
+    /// 后台会话自动跟随重定向，不能靠代理回调截断或剥离认证头。
+    var permitsSystemBackground: Bool {
+        guard case .file = kind, wifiOnly != true, restrictedURLs == nil,
+              let address = URL(string: url), let scheme = address.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), address.host != nil,
+              address.user == nil, address.password == nil else { return false }
+        let safe = ["accept", "accept-encoding", "accept-language", "user-agent"]
+        return headers.keys.allSatisfy { safe.contains($0.lowercased()) }
+    }
 
     public init(url: String, headers: [String: String] = [:], fileName: String, folder: String = "", kind: DownloadKind = .file,
                 expectedSize: Int64 = -1, source: String = "", cleanup: CleanupToken? = nil, origin: ShareOrigin? = nil,
@@ -191,6 +203,7 @@ public struct DownloadItem: Codable, Identifiable, Sendable, Hashable {
     public var exportedTo: String?
     /// 瞬时速度（不落盘）
     public var speed: Double = 0
+    public internal(set) var waitingForWiFi = false
     /// BT：已连接 / 已知的 peer 数（不落盘）
     public var peers = 0
     public var knownPeers = 0
@@ -253,6 +266,7 @@ public struct DownloadSettings: Sendable {
     public var connectionsPerTask: Int
     public var initialSegments = 0
     public var adaptiveConnections = false
+    public var wifiOnlyForFiles = false
     public var retryCount: Int
     /// 全局限速（字节 / 秒），0 表示不限
     public var speedLimit: Int64

@@ -26,12 +26,14 @@ struct PlatformConnectionsView: View {
             Group {
                 Section {
                     Stepper("连接上限  \(settings.connectionLimit)", value: $settings.connectionLimit, in: 1...16)
+                    Toggle("新增普通文件仅在 Wi-Fi 下载", isOn: $settings.wifiOnlyForFiles)
                     Toggle("按文件大小自动选择连接数", isOn: $settings.adaptiveConnections)
                     Picker("初始分片数", selection: $settings.initialSegments) {
                         Text("跟随连接数").tag(0)
                         ForEach([1, 2, 4, 8, 16, 32, 64], id: \.self) { Text("\($0)").tag($0) }
                     }
                 } header: { Text("前台普通文件") } footer: {
+                    Text("仅 Wi-Fi 的文件在前台下载，断开时排队，重连后继续。解析、登录、HLS、分轨、BT 和上传不受此设置控制。")
                     Text("自动模式每 4 MiB 分配一条连接，受上限约束。手动指定的平台或任务优先。每片至少 2 MiB，下载途中可再切分。无强 ETag 或不支持分段时使用单流。系统后台调度另行决定。")
                 }
                 Section {
