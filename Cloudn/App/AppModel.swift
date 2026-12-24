@@ -21,6 +21,7 @@ final class AppModel {
     static let shared = AppModel()
 
     let rules: RuleLibrary
+    let ruleCatalog: RuleCatalog
     let settings: AppSettings
     let accounts: AccountStore
     let bookmarks: BookmarkStore
@@ -70,6 +71,7 @@ final class AppModel {
 
         Log.configure(file: support.appendingPathComponent("logs/cloudn.log"))
         rules = RuleLibrary(directory: support)
+        ruleCatalog = RuleCatalog(directory: support)
         settings = AppSettings()
         accounts = AccountStore()
         #if DEBUG

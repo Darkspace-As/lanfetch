@@ -27,6 +27,7 @@ struct RuleLibraryView: View {
             } footer: {
                 Text("仅支持单步 JSON 规则。版本固定，重新导入较新版本可更新。每次安装均需重新确认权限。")
             }
+            RuleSourcesView { package in prepare(package, rollback: false) }
             ForEach(app.rules.entries) { entry in
                 Section {
                     if let rule = try? RulePlugin(package: entry.current.archive) {
@@ -65,7 +66,7 @@ struct RuleLibraryView: View {
                 }
             }
         }
-        .navigationTitle("本地规则插件")
+        .navigationTitle("规则插件")
         .documentPicker(isPresented: $choosing, types: [.data]) { urls in
             guard let url = urls.first else { return }
             apply {
@@ -80,6 +81,14 @@ struct RuleLibraryView: View {
                     Section(candidate.rule.name) { details(candidate.package, candidate.rule) }
                     Text("仅向此站发起请求。授权码与登录会话限本次解析使用，下载不带登录信息。请先核实文件来源。")
                     Button(candidate.rollback ? "允许并回滚" : "允许并安装") {
+                        if !candidate.rollback, let address = candidate.package.catalogAddress,
+                           !app.ruleCatalog.feeds.contains(where: {
+                               $0.id == address && $0.offers.contains { $0.sha256 == candidate.package.checksum }
+                           }) {
+                            review = nil
+                            message = "来源已移除或版本已更改，请重新获取"
+                            return
+                        }
                         review = nil
                         apply { try app.rules.install(candidate.package, rollback: candidate.rollback) }
                     }
@@ -92,7 +101,13 @@ struct RuleLibraryView: View {
 
     @ViewBuilder private func details(_ package: RuleLibrary.Package, _ rule: RulePlugin) -> some View {
         LabeledContent("版本", value: "\(package.id) · v\(package.version)")
-        LabeledContent("来源", value: "本地文件 · \(package.source)")
+        if let address = package.catalogAddress {
+            Text(address == RuleCatalog.official ? "澜取固定源" : "自定义订阅")
+            Text(verbatim: address).font(.caption).textSelection(.enabled)
+            Text(verbatim: package.source).font(.caption).textSelection(.enabled)
+        } else {
+            LabeledContent("来源", value: "本地文件 · \(package.source)")
+        }
         Text(rule.permissions.joined(separator: " · ")).font(.subheadline)
         if let url = rule.loginURL { Text(verbatim: url.absoluteString).font(.caption) }
         Text("SHA-256  \(package.checksum)").font(.caption.monospaced()).textSelection(.enabled)

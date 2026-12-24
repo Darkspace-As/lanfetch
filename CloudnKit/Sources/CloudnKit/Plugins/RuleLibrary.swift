@@ -10,7 +10,12 @@ import Observation
         public let source: String
         public let archive: Data
         public let checksum: String
+        public let catalogAddress: String?
         public init(data: Data, filename: String) throws {
+            try self.init(data: data, filename: filename, catalogAddress: nil)
+        }
+        init(data: Data, filename: String, catalogAddress: String?) throws {
+            self.catalogAddress = catalogAddress
             let rule = try RulePlugin(package: data)
             id = rule.id
             name = rule.name
@@ -57,6 +62,9 @@ import Observation
             throw CloudnError("版本记录不匹配，请重新读取原包")
         }
         if let old {
+            guard old.current.catalogAddress == package.catalogAddress else {
+                throw CloudnError("同一插件不能跨来源更新。核实来源后请先移除旧版。")
+            }
             guard rollback ? old.previous?.checksum == package.checksum : old.current.version < package.version else {
                 throw CloudnError("请选择更高版本。回退请使用「回滚」。")
             }
