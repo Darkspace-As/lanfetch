@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 xcodebuild -version
 if [[ "${1:-}" != run ]]; then
 xcodebuild -quiet -project Cloudn.xcodeproj -scheme Cloudn -configuration Debug \
-  -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGN_IDENTITY=- build
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" build
 fi
 app=build/sim/Build/Products/Debug-iphonesimulator/Cloudn.app
 test -d "$app/PlugIns/CloudnShare.appex"
@@ -23,6 +23,10 @@ print(next(d["udid"] for key, ds in reversed(list(json.load(sys.stdin)["devices"
            if "iOS-" in key for d in ds if d["name"].startswith(sys.argv[1])))' "$family")
   echo "$family $device"
   xcrun simctl bootstatus "$device" -b
+  if xcrun simctl get_app_container "$device" io.github.darkspace-as.lanfetch app >/dev/null 2>&1; then
+    echo "Use a clean test simulator without an existing LanFetch installation." >&2
+    exit 1
+  fi
   xcrun simctl install "$device" "$app"
   kill -0 "$server"
   xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -LanFetchLocalCheck
@@ -41,8 +45,13 @@ PY
   xcrun simctl openurl "$device" lanfetch://downloads
   sleep 3
   xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
-  xcrun simctl launch "$device" io.github.darkspace-as.lanfetch
-  sleep 4
+  xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -LanFetchReopenCheck
+  for attempt in {1..120}; do
+    if [[ -s "$container/tmp/lanfetch-reopened" ]]; then break; fi
+    sleep 1
+  done
+  test "$(cat "$container/tmp/lanfetch-reopened")" = restored
+  echo "Reopened completed item through the download engine"
   test -s "$container/Documents/lanfetch-check.bin"
   state="$container/Library/Application Support/Cloudn/downloads.json"
   test "$(head -c 17 "$state")" = LanFetch.state.v1

@@ -22,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check Apple archive decoding and session boundaries
-        run: cd CloudnKit && swift test --filter 'RulePluginTests|ArchiveTests'
+        run: cd CloudnKit && CLOUDN_TEST_SERVER=http://127.0.0.1:8765 swift test --filter 'RulePluginTests|ArchiveTests|testExportPublishesCopyWithoutFollowingSubfolderLink'
       - name: Compile app and both extensions
         id: app
         if: "!cancelled()"
