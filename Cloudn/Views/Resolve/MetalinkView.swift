@@ -49,8 +49,7 @@ struct MetalinkView: View {
                 }
             }
         }
-        .paperList().readableWidth().background(Color.paper)
-        .navigationTitle("Metalink")
+        .nativePage("Metalink", inline: true)
         .toolbar {
             Button("下载（\(selected.count)）") {
                 for index in selected.sorted() { app.downloads.enqueue(files[index]) }

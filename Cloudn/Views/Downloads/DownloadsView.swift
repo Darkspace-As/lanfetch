@@ -38,7 +38,7 @@ struct DownloadsView: View {
     private var dense: Bool { compact && !typeSize.isAccessibilitySize }
 
     /// 同一批次的任务收成一组（按首次出现的位置排列），其余单独成行
-    private var entries: [DownloadEntry] {
+    private func groupedEntries(_ items: [DownloadItem]) -> [DownloadEntry] {
         var result: [DownloadEntry] = []
         var grouped: [UUID: [DownloadItem]] = [:]
         for item in items {
@@ -137,7 +137,7 @@ struct DownloadsView: View {
             // 完成数、合计按整组算：筛选（如「进行中」）只决定展开后列出哪些，不该让标题变成「0/2 已完成」
             GroupHeader(title: group.title, items: app.downloads.itemsByGroup[group.id] ?? [])
             Spacer(minLength: 0)
-            IconView(.chevronRight, size: 14)
+            Image(systemName: "chevron.right").font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.ink3)
                 .rotationEffect(.degrees(open ? 90 : 0))
         }
@@ -167,7 +167,7 @@ struct DownloadsView: View {
         Button { app.downloads.resume(members.filter { $0.status == .paused || $0.status == .failed }) } label: {
             Label("全部继续", glyph: .play)
         }
-        Button { app.downloads.pause(members.filter(\.status.isActive)) } label: { Label("全部暂停", glyph: .pause) }
+        Button { app.downloads.pause(members.filter(\.status.isActive)) } label: { Label("全部暂停", systemImage: "pause") }
         Menu {
             Button("删除任务和文件", role: .destructive) { app.downloads.remove(members, deleteFile: true) }
             Button("仅删除记录") { app.downloads.remove(members, deleteFile: false) }
@@ -176,6 +176,7 @@ struct DownloadsView: View {
 
     var body: some View {
         @Bindable var model = app
+        let rows = items
         NavigationStack {
             List {
                 Picker("任务分类", selection: $model.showCompleted) {
@@ -186,7 +187,7 @@ struct DownloadsView: View {
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 .disabled(selecting)
                 if !app.showCompleted {
-                    taskOverview
+                    taskOverview(count: rows.count)
                     if !app.uploads.items.isEmpty {
                         Section {
                             DisclosureGroup("上传 · \(app.uploads.activeCount) 个进行中") {
@@ -195,8 +196,8 @@ struct DownloadsView: View {
                         }.paperRow()
                     }
                 }
-                if items.isEmpty { emptyState.listRowBackground(Color.clear) }
-                ForEach(entries) { entry in
+                if rows.isEmpty { emptyState.listRowBackground(Color.clear) }
+                ForEach(groupedEntries(rows)) { entry in
                     switch entry {
                     case .single(let item):
                         row(item)
@@ -211,7 +212,7 @@ struct DownloadsView: View {
             .nativePage("任务")
             .onChange(of: app.showCompleted) { _, _ in resetSelection() }
             .onChange(of: app.taskFilter) { _, _ in resetSelection() }
-            .onChange(of: Set(items.map(\.id))) { _, ids in selection.formIntersection(ids) }
+            .onChange(of: Set(rows.map(\.id))) { _, ids in selection.formIntersection(ids) }
             #if DEBUG
             // 截图模式：只看进行中、展开所有分组（看分组里的失败任务）
             .task {
@@ -227,7 +228,7 @@ struct DownloadsView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if selecting {
                         // 按当前筛选下的任务判断（selection 里可能还留着别的筛选下选中的、或已被删掉的任务）
-                        let visible = Set(items.map(\.id))
+                        let visible = Set(rows.map(\.id))
                         let allOn = !visible.isEmpty && visible.isSubset(of: selection)
                         Button(allOn ? "全不选" : "全选") {
                             if allOn { selection.subtract(visible) } else { selection.formUnion(visible) }
@@ -237,13 +238,13 @@ struct DownloadsView: View {
                     } else {
                         orderMenu
                         Menu {
-                            Button { withAnimation(.snappy(duration: 0.25)) { selecting = true } } label: { Label("选择", glyph: .checkCircle) }
-                            Button { app.downloads.resumeAll() } label: { Label("全部继续", glyph: .play) }
+                            Button { withAnimation(.snappy(duration: 0.25)) { selecting = true } } label: { Label("选择", systemImage: "checkmark.circle") }.disabled(rows.isEmpty)
+                            Button { app.downloads.resumeAll() } label: { Label("全部继续", systemImage: "play") }
                                 .disabled(!app.downloads.items.contains { $0.status == .paused || $0.status == .failed })
-                            Button { app.downloads.pauseAll() } label: { Label("全部暂停", glyph: .pause) }
+                            Button { app.downloads.pauseAll() } label: { Label("全部暂停", systemImage: "pause") }
                                 .disabled(!app.downloads.items.contains { $0.status.isActive })
                             Button(role: .destructive) { confirmClear = true } label: {
-                                Label("清除已完成记录", glyph: .trash)
+                                Label("清除已完成记录", systemImage: "trash")
                             }
                             .disabled(!app.downloads.items.contains { $0.status == .completed })
                         } label: { Image(systemName: "ellipsis.circle") }
@@ -356,17 +357,17 @@ struct DownloadsView: View {
         selecting = false
     }
 
-    private var taskOverview: some View {
+    private func taskOverview(count: Int) -> some View {
         Section {
-            HStack {
+            AdaptiveStack(spacing: 8) {
                 Menu {
                     Picker("筛选", selection: Bindable(app).taskFilter) {
                         ForEach(TaskFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                 } label: {
-                    Label("\(app.taskFilter.rawValue) · \(items.count)", systemImage: "line.3.horizontal.decrease.circle")
+                    Label("\(app.taskFilter.rawValue) · \(count)", systemImage: "line.3.horizontal.decrease.circle")
                 }.buttonStyle(.borderless).disabled(selecting).accessibilityIdentifier("tasks.filter")
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 if !app.downloads.items.isEmpty {
                     Button { showingSummary.toggle() } label: {
                         let rate = app.downloads.items.filter { $0.status == .running }.reduce(0.0) { $0 + $1.speed }
@@ -408,6 +409,8 @@ struct DownloadsView: View {
         ContentUnavailableView {
             Label(app.showCompleted ? "还没有已下载的文件" : (app.taskFilter == .all ? "没有下载任务" : "没有符合条件的任务"),
                   systemImage: app.showCompleted ? "checkmark.circle" : "arrow.down.circle")
+        } description: {
+            Text(app.showCompleted ? "完成的下载会出现在这里，清除记录不会移除文件。" : "可从首页添加链接，或在插件中选择文件。")
         } actions: {
             if !app.showCompleted && app.taskFilter != .all {
                 Button("查看全部任务") { app.taskFilter = .all }
@@ -559,16 +562,6 @@ private struct SwipeAction: ViewModifier {
     }
 }
 
-private extension View {
-    /// plain 列表里不带行底色、分隔线的一行，左右与卡片对齐
-    func plainListRow(top: CGFloat, bottom: CGFloat) -> some View {
-        self
-            .listRowInsets(EdgeInsets(top: top, leading: 16, bottom: bottom, trailing: 16))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-    }
-}
-
 enum DownloadEntry: Identifiable {
     case single(DownloadItem)
     case group(DownloadGroup, [DownloadItem])
@@ -626,7 +619,7 @@ private struct SummaryCard: View {
             } else {
                 HStack(alignment: .firstTextBaseline) {
                     Text(ByteFormat.speed(speed))
-                        .font(.serif(26, relativeTo: .title))
+                        .font(.title.weight(.semibold).monospacedDigit())
                         .foregroundStyle(Color.ink)
                         .contentTransition(.numericText())
                         .animation(.snappy, value: speed)
@@ -757,7 +750,7 @@ struct DownloadRow: View {
             FileIcon(name: item.displayName, isDirectory: isFolder)
             VStack(alignment: .leading, spacing: compact ? 3 : 6) {
                 Text(item.displayName)
-                    .lineLimit(compact ? 1 : 2)
+                    .lineLimit(typeSize.isAccessibilitySize ? 4 : (compact ? 1 : 2))
                     .truncationMode(.middle)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color.ink)
@@ -785,7 +778,7 @@ struct DownloadRow: View {
                         .fixedSize()
                 }
                 .font(.caption)
-                .foregroundStyle(Color.ink3)
+                .foregroundStyle(Color.ink2)
                 if item.status == .failed, let message = item.errorMessage {
                     // 直链失效的：说清点重试会自动换链（平台原文让人「重新解析」，其实不必）
                     Text(item.needsFreshLink ? "\(message.prefix(8)) · 直链已失效，点重试会重新获取" : message)
@@ -799,15 +792,8 @@ struct DownloadRow: View {
                 if let save {
                     // 下载完成后最常做的一步放在行尾，不用长按找菜单
                     Button(action: save.action) {
-                        HStack(spacing: 4) {
-                            IconView(save.toPhotos ? .image : .folder, size: 14)
-                            Text("保存")
-                        }
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Color.ink)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 32)
-                        .expandedHitArea(6)
+                        Image(systemName: save.toPhotos ? "photo.badge.arrow.down" : "square.and.arrow.down")
+                            .font(.body).foregroundStyle(.tint).frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(save.label)

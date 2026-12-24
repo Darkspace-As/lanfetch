@@ -13,13 +13,15 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - name: Check Swift syntax for both extensions, app and UI tests
+        run: find Cloudn CloudnShare CloudnWidget LanFetchUITests -type f -name '*.swift' -print0 | xargs -0 swiftc -frontend -parse
       - run: bash scripts/test-core.sh
       - name: Exercise pinned LanFetch HTTPS sample through the native queue
         run: cd CloudnKit && LANFETCH_TEST_OFFICIAL=1 swift test --skip-build --filter RuleCatalogTests.testFirstPartyOnline
   simulator:
     # Requeue on the alternate simulator pool if no arm64 host accepts a job.
     runs-on: ${{ (github.run_attempt > 1 || contains(github.event.head_commit.message, '[simulator-intel]')) && 'macos-15-intel' || 'macos-26' }}
-    timeout-minutes: 90
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -42,7 +44,7 @@ jobs:
           retention-days: 1
 
   interaction:
-    runs-on: macos-15-intel
+    runs-on: ${{ (github.run_attempt > 1 || contains(github.event.head_commit.message, '[simulator-intel]')) && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -67,8 +69,8 @@ jobs:
 
   device-ipa:
     if: "contains(github.event.head_commit.message, 'IPA-Recipient: ')"
-    runs-on: macos-15-intel
-    timeout-minutes: 70
+    runs-on: ${{ (github.run_attempt > 1 || contains(github.event.head_commit.message, '[simulator-intel]')) && 'macos-15-intel' || 'macos-26' }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

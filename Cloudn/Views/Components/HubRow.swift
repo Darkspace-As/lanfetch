@@ -55,6 +55,5 @@ extension View {
         self.paperList()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(inline ? .inline : .automatic)
-            .environment(\.defaultMinListRowHeight, 48)
     }
 }

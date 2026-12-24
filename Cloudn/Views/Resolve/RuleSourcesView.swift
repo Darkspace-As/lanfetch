@@ -27,7 +27,9 @@ struct RuleSourcesView: View {
                     Text("只在手动刷新时请求清单。选择版本后获取安装包，更新前会再次审阅权限。移除订阅会保留已安装的插件。")
                 }.paperRow()
                 ForEach(app.ruleCatalog.feeds) { source in
-                    Section { feed(source) }.paperRow()
+                    Section { feed(source) } header: {
+                        Text(source.isOfficial ? "澜取固定源" : "用户订阅")
+                    }.paperRow()
                 }
             }
             if let progress {
@@ -47,15 +49,16 @@ struct RuleSourcesView: View {
         .onDisappear { operation?.cancel() }
     }
 
-    private func feed(_ source: RuleCatalog.Feed) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(source.isOfficial ? "澜取固定源" : "用户订阅").font(.headline)
-            Text(verbatim: source.id).font(.caption).textSelection(.enabled)
+    @ViewBuilder private func feed(_ source: RuleCatalog.Feed) -> some View {
+        Group {
+            DisclosureGroup("来源地址") {
+                Text(verbatim: source.id).font(.footnote).textSelection(.enabled)
+            }
             if let date = source.date {
                 Text("缓存于 \(date.formatted()) · \(source.offers.count) 个版本")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            HStack {
+            AdaptiveStack(spacing: 8) {
                 Button("刷新并检查更新") {
                     start("读取清单") { try await app.ruleCatalog.refresh(source.id) }
                 }
@@ -65,7 +68,11 @@ struct RuleSourcesView: View {
                 }
             }
             ForEach(source.offers) { item in
-                offer(item, source: source)
+                DisclosureGroup {
+                    offer(item, source: source)
+                } label: {
+                    LabeledContent(item.name, value: "v\(item.version)")
+                }
             }
         }
         .disabled(operation != nil)
@@ -74,8 +81,6 @@ struct RuleSourcesView: View {
     private func offer(_ item: RuleCatalog.Offer, source: RuleCatalog.Feed) -> some View {
         let installed = app.rules.entries.first { $0.id == item.id }
         return VStack(alignment: .leading, spacing: 5) {
-            Divider()
-            Text("\(item.name) · v\(item.version)").font(.subheadline.bold())
             Text("\(item.author) · \(item.license)").font(.caption)
             Text(verbatim: item.url).font(.caption).textSelection(.enabled)
             Text(verbatim: item.sha256).font(.caption.monospaced()).textSelection(.enabled)

@@ -256,7 +256,9 @@ extension View {
 
     /// List / Form 放到纸色底上
     func paperList() -> some View {
-        self.scrollContentBackground(.hidden).background(Color.paper).modifier(NativeEdges())
+        self.scrollContentBackground(.hidden).background(Color.paper)
+            .environment(\.defaultMinListRowHeight, 48)
+            .modifier(NativeEdges())
     }
 
     /// 列表分组行：卡片底色 + 淡分隔线
@@ -281,20 +283,26 @@ extension View {
 
     /// 浮层阴影（菜单、操作栏、Toast）：浅色是淡淡的暖棕，深色底上暖棕看不出来，改用更深的黑影把浮层托起来
     func floatingShadow() -> some View {
-        self.shadow(color: Color.floatingShadow, radius: 12, y: 6)
+        self.shadow(color: Color.floatingShadow.opacity(0.5), radius: 5, y: 2)
     }
 
-    /// 底部悬浮栏纸色衬底：向上柔化过渡、向下铺满底部安全区，避免滚动列表与平台图标穿透到悬浮标签栏后面
+    /// 底部操作区使用系统材质。降低透明度时保持实色。
     func bottomBarBackdrop() -> some View {
-        self.background(alignment: .top) {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [Color.paper.opacity(0), Color.paper], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 16)
-                Color.paper
-            }
-            .padding(.top, -12)
-            .ignoresSafeArea(edges: .bottom)
-            .allowsHitTesting(false)
+        self.modifier(ActionBarBackground())
+    }
+}
+
+private struct ActionBarBackground: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
+    func body(content: Content) -> some View {
+        if opaque {
+            content.background(Color.paper)
+        } else if #available(iOS 26.0, *) {
+            // The native scroll edge supplies separation under bottom actions and the system tab bar.
+            content.scrollEdgeEffectStyle(.soft, for: .bottom)
+        } else {
+            content.background(.regularMaterial)
         }
     }
 }

@@ -270,8 +270,7 @@ private struct RunRuleView: View {
                 }
             }
         }
-        .paperList().readableWidth().background(Color.paper)
-        .navigationTitle(rule.name)
+        .nativePage(rule.name, inline: true)
         .onDisappear { work?.cancel(); code = "" }
         .onChange(of: active) { _, enabled in if !enabled { work?.cancel(); result = nil } }
     }

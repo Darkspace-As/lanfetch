@@ -140,6 +140,8 @@ final class AccountStore {
     private(set) var accounts: [AccountKind: Account] = [:]
     /// 各平台附加账号
     private(set) var extras: [AccountKind: [Account]] = [:]
+    /// Only explicit account changes invalidate a cloud folder. A token renewal stays in the same account.
+    private(set) var driveSession = UUID()
     @ObservationIgnored private(set) var vault: AccountVault!
     /// 正在为该平台「添加账号」：接下来这次登录作为附加账号保存。
     /// 登录成功时清除；登录页没登成就关掉时由「平台」页清除（sheet 的 onDismiss）
@@ -191,6 +193,7 @@ final class AccountStore {
             await vault.save(account, for: kind)
             recordHealth(kind, valid: true)
         }
+        if kind.isDrive { driveSession = UUID() }
         await reload()
         return nickname
     }
@@ -198,6 +201,7 @@ final class AccountStore {
     /// 从备份恢复：覆盖同平台的现有账号
     func restore(_ restored: [AccountKind: Account], extras restoredExtras: [AccountKind: [Account]] = [:]) async {
         // 备份里有的平台整体覆盖：主账号与附加账号都以备份为准（备份里没有附加账号就清空本机的）
+        if restored.keys.contains(where: \.isDrive) { driveSession = UUID() }
         for (kind, account) in restored {
             await vault.save(account, for: kind)
             await vault.saveExtras(restoredExtras[kind] ?? [], for: kind)
@@ -206,17 +210,20 @@ final class AccountStore {
     }
 
     func makePrimary(_ index: Int, for kind: AccountKind) async {
+        if kind.isDrive { driveSession = UUID() }
         await vault.makePrimary(index, for: kind)
         await reload()
     }
 
     func remove(_ index: Int, for kind: AccountKind) async {
+        if kind.isDrive { driveSession = UUID() }
         await vault.remove(index, for: kind)
         await reload()
     }
 
     /// 退出该平台：主账号与附加账号一并删除（确认框里会写明账号数）
     func logout(_ kind: AccountKind) async {
+        if kind.isDrive { driveSession = UUID() }
         await vault.remove(kind)
         health[kind] = nil
         saveHealth()

@@ -76,8 +76,7 @@ struct DriveShareSheet: View {
                 }
                 .listRowBackground(Color.surface)
             }
-            .scrollContentBackground(.hidden)
-            .background(Color.paper)
+            .paperList()
             .navigationTitle("分享")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

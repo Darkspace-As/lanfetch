@@ -23,8 +23,12 @@ final class NavigationTests: XCTestCase {
             let button = app.tabBars.buttons[name].firstMatch
             if button.waitForExistence(timeout: 5) && button.isHittable {
                 button.tap()
+            } else if app.buttons[name].firstMatch.exists && app.buttons[name].firstMatch.isHittable {
+                app.buttons[name].firstMatch.tap()
             } else {
-                visible("更多", "More").tap()
+                let overflow = app.tabBars.buttons.matching(NSPredicate(format: "label IN %@", ["更多", "More"])).firstMatch
+                XCTAssertTrue(overflow.waitForExistence(timeout: 15))
+                overflow.tap()
                 visible(name).tap()
             }
         }
@@ -33,7 +37,10 @@ final class NavigationTests: XCTestCase {
             let nextRow = visible("task." + next, next)
             XCTAssertLessThan(firstRow.frame.midY, nextRow.frame.midY)
         }
-        _ = visible("home.more", "更多下载方式")
+        visible("home.more", "更多下载方式").tap()
+        visible("导入 Metalink 清单").tap()
+        visible("选择 .meta4 清单")
+        app.navigationBars.buttons.firstMatch.tap()
         tab("任务")
         assertOrder("Alpha.txt", "Zeta.txt")
         visible("tasks.sort", "排序与显示").tap()
@@ -58,7 +65,18 @@ final class NavigationTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         visible("plugins.file", "文件导入")
         app.navigationBars.buttons.firstMatch.tap()
-        visible("plugins.builtin", "内置插件")
+        visible("plugins.builtin", "内置插件").tap()
+        let catalog = app.searchFields.firstMatch
+        XCTAssertTrue(catalog.waitForExistence(timeout: 30))
+        catalog.tap()
+        catalog.typeText("github")
+        visible("builtin.github", "GitHub 原文件").tap()
+        visible("builtin.fill", "填入").tap()
+        visible("填入示例").tap()
+        visible("builtin.run", "本地解析").tap()
+        visible("builtin.results", "找到 1 个文件")
+        visible("全选").tap()
+        XCTAssertTrue(visible("加入前台下载（1）").isEnabled)
 
         tab("文件")
         app.segmentedControls.buttons["网盘"].firstMatch.tap()

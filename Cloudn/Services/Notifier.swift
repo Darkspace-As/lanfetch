@@ -4,7 +4,7 @@ import UserNotifications
 
 /// 下载完成 / 失败的本地通知（只在应用不在前台时发）。
 /// 后台期间完成（或失败）多个任务时合并成一条汇总（「12 个下载完成」），后来的替换先前的，不刷屏；
-/// 回到前台时计数清零。点通知打开应用后切到「下载」页
+/// 回到前台时计数清零。点通知打开应用后切到对应的任务分段
 enum Notifier {
     /// 通知分组：系统通知中心里归在一起
     static let threadIdentifier = "downloads"
@@ -83,15 +83,16 @@ enum Notifier {
     }
 }
 
-/// 点了下载通知：打开应用后切到「下载」页。
+/// 点了下载通知：打开应用后切到对应的任务分段。
 /// AppDelegate 在启动时把自己设为通知中心代理（见 AppDelegate.swift），这里补上点通知的回调
 extension AppDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let isDownload = response.notification.request.content.threadIdentifier == Notifier.threadIdentifier
+        let completed = response.notification.request.identifier == Notifier.finishedIdentifier
         DispatchQueue.main.async {
             if isDownload {
-                MainActor.assumeIsolated { AppModel.shared.showTransfers() }
+                MainActor.assumeIsolated { AppModel.shared.showTransfers(completed: completed) }
             }
             completionHandler()
         }

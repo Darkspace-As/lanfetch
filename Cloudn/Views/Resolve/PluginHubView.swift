@@ -155,7 +155,7 @@ private struct BuiltInRunView: View {
                     Button("清空", systemImage: "trash", role: .destructive) { input = "" }.disabled(input.isEmpty)
                 } label: {
                     Label("填入", systemImage: "plus.circle").frame(minHeight: 44)
-                }
+                }.buttonStyle(.borderless).accessibilityIdentifier("builtin.fill")
             }
             TextField("在此粘贴，或点「填入」选择文件与示例", text: $input, axis: .vertical)
                 .focused($typing).lineLimit(4...8).font(.callout).autocorrectionDisabled()
@@ -169,7 +169,7 @@ private struct BuiltInRunView: View {
 
     @ViewBuilder private func results(_ result: BuiltInPlugin.Selection) -> some View {
         HStack {
-            Text("找到 \(result.files.count) 个文件").font(.headline).foregroundStyle(Color.ink)
+            Text("找到 \(result.files.count) 个文件").font(.headline).foregroundStyle(Color.ink).accessibilityIdentifier("builtin.results")
             Spacer()
             Button(selected.count == result.files.count ? "取消全选" : "全选") {
                 selected = selected.count == result.files.count ? [] : Set(result.files.map(\.url))

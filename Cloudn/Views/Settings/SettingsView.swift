@@ -135,11 +135,7 @@ private struct PreferencesView: View {
                     Section("外观") {
                         PlatformIconStylePicker()
                         Button { showingLayout = true } label: {
-                            HStack {
-                                Text("平台排序与显示").foregroundStyle(Color.ink)
-                                Spacer()
-                                IconView(.chevronRight, size: 13).foregroundStyle(Color.ink3)
-                            }
+                            Label("平台排序与显示", systemImage: "slider.horizontal.3")
                         }
                     }
                 case .maintenance:
@@ -423,7 +419,7 @@ struct AboutView: View {
             }
             Group {
                 Section {
-                    Link("查看此版本的源代码与许可", destination: URL(string: "https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation")!)
+                    Link("查看此版本的源代码与许可", destination: URL(string: "https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild")!)
                 }
                 Section("能力") {
                     LabeledContent("网盘", value: SharePlatform.allCases.filter(\.isResolvable).map(\.displayName).joined(separator: "、"))
@@ -476,6 +472,7 @@ struct LicenseView: View {
             .padding()
         }
         .background(Color.paper)
+        .modifier(NativeEdges())
         .navigationTitle("开源许可")
         .navigationBarTitleDisplayMode(.inline)
     }

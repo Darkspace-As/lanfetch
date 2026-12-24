@@ -57,7 +57,7 @@ struct LocalFilesView: View {
             }
             .navigationDestination(for: SharePlatform.self) { MyDriveView(platform: $0) }
         }
-        .onChange(of: app.accounts.accounts.map { "\($0.key.rawValue)-\($0.value.updatedAt)" }.sorted()) { _, _ in
+        .onChange(of: app.accounts.driveSession) { _, _ in
             if app.fileLocation == .cloud { app.filePath = NavigationPath() }
         }
     }

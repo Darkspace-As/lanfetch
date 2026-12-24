@@ -167,11 +167,11 @@ struct AccountsView: View {
             }.buttonStyle(.plain)
             if account != nil, !expired, let drive = kind.drivePlatform, app.resolvers.manager(for: drive) != nil {
                 Button { app.showFiles(.cloud, drive: drive) } label: {
-                    Image(systemName: "folder").frame(width: 40, height: 44)
+                    Image(systemName: "folder").frame(width: 44, height: 44)
                 }.buttonStyle(.borderless).accessibilityLabel("打开\(kind.displayName)文件")
             }
             Menu { accountMenu(kind) } label: {
-                Image(systemName: "ellipsis.circle").frame(width: 40, height: 44)
+                Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
             }.buttonStyle(.borderless).accessibilityLabel("\(kind.displayName)账号操作")
         }
         .modifier(LogoutDialog(kind: kind, logoutKind: $logoutKind))
