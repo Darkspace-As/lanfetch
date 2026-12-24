@@ -45,6 +45,12 @@ struct RootView: View {
     var body: some View {
         AppTabView { ResolveView() } me: { AccountsView() }
         .acceptsLinkDrop()
+        .safeAreaInset(edge: .top) {
+            if model.downloads.engine.stateLocked {
+                Text("无法读取任务存档。请解锁设备后重启澜取，原文件已保留。")
+                    .font(.callout).padding().background(.regularMaterial)
+            }
+        }
         #if DEBUG && targetEnvironment(simulator)
         .task { model.runLocalDownloadCheckIfRequested() }
         #endif

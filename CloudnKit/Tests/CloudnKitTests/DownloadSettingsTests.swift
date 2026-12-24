@@ -37,7 +37,9 @@ final class DownloadSettingsTests: XCTestCase {
     }
 
     func testLogRedactsQuery() {
-        XCTAssertEqual(Log.redact("开始下载 https://cdn.x.com/a/b.mp4?sign=SECRET&t=1 结束"), "开始下载 https://cdn.x.com/a/b.mp4?… 结束")
+        XCTAssertEqual(Log.redact("开始下载 https://cdn.x.com/a/b.mp4?sign=SECRET&t=1 结束"), "开始下载 [链接] 结束")
+        XCTAssertEqual(Log.redact("Cookie: a=b"), "[凭据]")
+        XCTAssertEqual(Log.redact("https://u:p@example.org/private#secret"), "[链接]")
         XCTAssertEqual(Log.redact("没有链接"), "没有链接")
     }
 

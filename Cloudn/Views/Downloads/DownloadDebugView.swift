@@ -204,12 +204,8 @@ struct DownloadDebugView: View {
         return "#\(i) \(c.start)-\(end)  \(ByteFormat.string(c.received))\(length > 0 ? "/" + ByteFormat.string(length) : "")  \(mark)"
     }
 
-    /// 凭据类请求头只露开头几位与长度，复制给别人也不会把登录态交出去
     static func maskHeader(_ key: String, _ value: String) -> String {
-        let k = key.lowercased()
-        let sensitive = ["cookie", "authorization", "token", "x-csrf", "sign"].contains { k.contains($0) }
-        guard sensitive, value.count > 8 else { return value }
-        return "\(value.prefix(6))…（共 \(value.count) 字符）"
+        ["range", "accept", "content-type", "accept-encoding"].contains(key.lowercased()) ? value : "[已隐藏]"
     }
 
     static func statusText(_ item: DownloadItem) -> String {
@@ -258,7 +254,7 @@ struct DownloadDebugView: View {
             out.append("\n[相关日志]")
             out += log
         }
-        return out.joined(separator: "\n")
+        return Log.redact(out.joined(separator: "\n"))
     }
 
     static func stripQuery(_ text: String) -> String {

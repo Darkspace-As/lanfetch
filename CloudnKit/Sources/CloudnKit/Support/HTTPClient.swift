@@ -100,7 +100,9 @@ public enum HTTPError: Error, LocalizedError, Sendable {
 public final class HTTPClient: @unchecked Sendable {
     public static let shared = HTTPClient()
 
-    private let following = ProxyAwareSession { URLSession(configuration: HTTPClient.makeConfiguration()) }
+    private let following = ProxyAwareSession {
+        URLSession(configuration: HTTPClient.makeConfiguration(), delegate: SafeRedirectDelegate(), delegateQueue: nil)
+    }
     private let nonFollowing = ProxyAwareSession {
         URLSession(configuration: HTTPClient.makeConfiguration(), delegate: NoRedirectDelegate(), delegateQueue: nil)
     }
@@ -181,6 +183,19 @@ public final class HTTPClient: @unchecked Sendable {
             result.append((name, value))
         }
         return result
+    }
+}
+
+private final class SafeRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        let source = response.url.map { URLRequest(url: $0) } ?? task.originalRequest
+        let safe = TransferRedirect.sanitized(request, from: source)
+        if let url = source?.url, let next = request.url,
+           url.host != next.host || url.port != next.port || url.scheme != next.scheme {
+            guard request.httpMethod == "GET" || request.httpMethod == "HEAD" else { completionHandler(nil); return }
+        }
+        completionHandler(safe)
     }
 }
 

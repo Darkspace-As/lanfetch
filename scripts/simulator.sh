@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 xcodebuild -version
 if [[ "${1:-}" != run ]]; then
 xcodebuild -quiet -project Cloudn.xcodeproj -scheme Cloudn -configuration Debug \
-  -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGN_IDENTITY=- build
 fi
 app=build/sim/Build/Products/Debug-iphonesimulator/Cloudn.app
 test -d "$app/PlugIns/CloudnShare.appex"
@@ -44,6 +44,10 @@ PY
   xcrun simctl launch "$device" io.github.darkspace-as.lanfetch
   sleep 4
   test -s "$container/Documents/lanfetch-check.bin"
+  state="$container/Library/Application Support/Cloudn/downloads.json"
+  test "$(head -c 17 "$state")" = LanFetch.state.v1
+  if grep -aq 'lanfetch-check.bin' "$state"; then exit 1; fi
+  echo "Verified protected task archive"
   xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
   xcrun simctl shutdown "$device"
 done

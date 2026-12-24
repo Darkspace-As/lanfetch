@@ -22,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check Apple archive decoding and session boundaries
-        run: cd CloudnKit && swift test --filter RulePluginTests
+        run: cd CloudnKit && swift test --filter 'RulePluginTests|ArchiveTests'
       - name: Compile app and both extensions
         run: bash scripts/simulator.sh build
       - name: Launch, verify local download bytes and relaunch on iPhone and iPad

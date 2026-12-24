@@ -14,6 +14,8 @@ public actor DownloadEngine {
     public nonisolated let torrentCacheDirectory: URL
     private let torrentNetwork: TorrentNetwork
     private let workDirectory: URL
+    private let archive: DownloadArchive?
+    public nonisolated let stateLocked: Bool
     private let stateFile: URL
     /// 上一版任务表：每次覆盖前留一份，任务表写坏了启动时从它恢复
     private let backupFile: URL
@@ -58,7 +60,7 @@ public actor DownloadEngine {
     /// launchedInBackground：系统为投递后台会话事件在后台拉起了应用，这时不开前台下载（马上会被挂起）
     public init(baseDirectory: URL, downloadsDirectory: URL, client: HTTPClient = .shared,
                 torrentNetwork: TorrentNetwork = TorrentNetworks.system, launchedInBackground: Bool = false,
-                settings: @escaping @Sendable () -> DownloadSettings) {
+                archive: DownloadArchive? = nil, settings: @escaping @Sendable () -> DownloadSettings) {
         let workDir = baseDirectory.appendingPathComponent("work", isDirectory: true)
         let state = baseDirectory.appendingPathComponent("downloads.json")
         let backup = baseDirectory.appendingPathComponent("downloads.json.bak")
@@ -66,6 +68,7 @@ public actor DownloadEngine {
         torrentCacheDirectory = baseDirectory.appendingPathComponent("torrents", isDirectory: true)
         self.torrentNetwork = torrentNetwork
         workDirectory = workDir
+        self.archive = archive
         stateFile = state
         backupFile = backup
         self.settings = settings
@@ -78,7 +81,15 @@ public actor DownloadEngine {
         try? fm.createDirectory(at: workDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: downloadsDirectory, withIntermediateDirectories: true)
         let hadState = fm.fileExists(atPath: state.path) || fm.fileExists(atPath: backup.path)
-        if let saved = Self.loadItems(state: state, backup: backup) {
+        let migrationOK: Bool
+        do {
+            try archive?.prepare([state, backup, baseDirectory.appendingPathComponent("downloads.damaged.json")],
+                                 marker: baseDirectory.appendingPathComponent("archive-v1"))
+            migrationOK = true
+        } catch { migrationOK = false }
+        let loaded = migrationOK ? Self.loadItems(state: state, backup: backup, archive: archive) : nil
+        stateLocked = !migrationOK || (hadState && loaded == nil)
+        if let saved = loaded {
             // 上次进程被杀时仍在运行的任务恢复成暂停，由用户决定是否继续（直链可能已过期）；
             // 已交给系统后台会话的任务保持运行，等会话把结果送回来（或由 reconcileBackground 退回前台）
             let restored = saved.map { item in
@@ -91,7 +102,7 @@ public actor DownloadEngine {
             Self.removeOrphanWork(in: workDir, keeping: Set(restored.filter { $0.status != .completed }.map(\.id)))
         } else {
             items = []
-            if !hadState {
+            if !hadState && migrationOK {
                 Self.removeOrphanWork(in: workDir, keeping: [])
             }
         }
@@ -100,12 +111,17 @@ public actor DownloadEngine {
 
     /// 读任务表：逐条解码，坏掉的记录跳过（记日志），不让一条坏记录清空整个列表；主文件读不出时用上一版备份。
     /// 有损坏时原样留一份 downloads.damaged.json 供排查；改用备份时删掉坏的主文件，免得下次保存把它当成「上一版」盖掉好的备份
-    static func loadItems(state: URL, backup: URL) -> [DownloadItem]? {
+    static func loadItems(state: URL, backup: URL, archive: DownloadArchive? = nil) -> [DownloadItem]? {
+        func read(_ bytes: Data) -> (items: [DownloadItem], skipped: Int)? {
+            guard let archive else { return decodeItems(bytes) }
+            guard let json = try? archive.open(bytes) else { return nil }
+            return decodeItems(json)
+        }
         let fm = FileManager.default
         let damaged = state.deletingLastPathComponent().appendingPathComponent("downloads.damaged.json")
         var mainDamaged = false
         if let data = try? Data(contentsOf: state) {
-            if let decoded = decodeItems(data), !(decoded.items.isEmpty && decoded.skipped > 0) {
+            if let decoded = read(data), !(decoded.items.isEmpty && decoded.skipped > 0) {
                 if decoded.skipped > 0 {
                     Log.error("任务表里有 \(decoded.skipped) 条记录无法读取，已跳过")
                     try? data.write(to: damaged, options: .atomic)
@@ -113,10 +129,10 @@ public actor DownloadEngine {
                 return decoded.items
             }
             Log.error("任务表无法读取，尝试从备份恢复")
-            try? data.write(to: damaged, options: .atomic)
+            if archive == nil || data.starts(with: DownloadArchive.prefix) { try? data.write(to: damaged, options: .atomic) }
             mainDamaged = true
         }
-        guard let data = try? Data(contentsOf: backup), let decoded = decodeItems(data) else { return nil }
+        guard let data = try? Data(contentsOf: backup), let decoded = read(data) else { return nil }
         if decoded.skipped > 0 { Log.error("任务表备份里有 \(decoded.skipped) 条记录无法读取，已跳过") }
         if mainDamaged { try? fm.removeItem(at: state) }
         Log.info("已从备份恢复任务表：\(decoded.items.count) 个任务")
@@ -185,9 +201,13 @@ public actor DownloadEngine {
 
     @discardableResult
     public func enqueue(_ request: DownloadRequest) -> UUID {
-        let item = DownloadItem(request: request)
+        var item = DownloadItem(request: request)
+        if stateLocked {
+            item.status = .failed
+            item.errorMessage = "任务存档暂不可用，请解锁设备后重启澜取。原存档已保留。"
+        }
         items.insert(item, at: 0)
-        changed()
+        changed(force: true)
         schedule()
         return item.id
     }
@@ -363,6 +383,7 @@ public actor DownloadEngine {
     }
 
     private func schedule() {
+        guard !stateLocked else { return }
         if backgroundMode {
             // 在后台：不开前台下载（很快会被挂起），排队的单文件任务交给系统后台会话
             handOffQueued()
@@ -653,7 +674,7 @@ public actor DownloadEngine {
         items[i].status = .failed
         items[i].speed = 0
         items[i].errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        Log.error("下载失败：\(items[i].request.fileName)：\(items[i].errorMessage ?? "")（\(items[i].request.url)）")
+        Log.error("下载失败：\(items[i].request.fileName)：\(items[i].errorMessage ?? "")")
         runners[id] = nil
         runIds[id] = nil
         changed(force: true)
@@ -1129,14 +1150,16 @@ public actor DownloadEngine {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(items) else { return }
-        let fm = FileManager.default
-        // 覆盖前把上一版留作备份：新文件万一写坏（或写到一半没空间），启动时还能从备份恢复
-        if fm.fileExists(atPath: stateFile.path) {
-            try? fm.removeItem(at: backupFile)
-            try? fm.moveItem(at: stateFile, to: backupFile)
-        }
-        try? data.write(to: stateFile, options: [.atomic])
+        guard !stateLocked else { return }
+        do {
+            let json = try JSONEncoder().encode(items)
+            let data = try archive?.seal(json) ?? json
+            // 上一版先安全落盘，主文件直至原子替换成功前始终保留。
+            if FileManager.default.fileExists(atPath: stateFile.path) {
+                try Data(contentsOf: stateFile).write(to: backupFile, options: .atomic)
+            }
+            try data.write(to: stateFile, options: .atomic)
+        } catch { Log.error("任务存档写入失败，请检查可用空间和设备锁定状态") }
     }
 
     private func index(_ id: UUID) -> Int? { items.firstIndex(where: { $0.id == id }) }

@@ -12,7 +12,8 @@ public enum Log {
         f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
         return f
     }()
-    private static let redactRx = Rx(#"(https?://[^\s?]+)\?[^\s]*"#)
+    private static let redactRx = Rx(#"(?i)\b(?:https?|ftp|sftp|magnet|file)[:][^\s]+"#)
+    private static let credentialsRx = Rx(#"(?i)\b(?:bearer\s+|(?:cookie|authorization|token|access_token|password|pwd|x-api-key)\s*[:=]\s*)[^\r\n]+"#)
     static let maxSize = 2 * 1024 * 1024
 
     /// 设置日志文件位置（应用启动时调用；未设置时不写）
@@ -64,8 +65,8 @@ public enum Log {
         try? handle.write(contentsOf: Data(line.utf8))
     }
 
-    /// 去掉 URL 查询串里的签名 / 令牌，避免日志泄露直链凭据
-    static func redact(_ message: String) -> String {
-        redactRx.replacing(in: message, with: "$1?…")
+    /// 签名也可能出现在路径或片段中。链接与认证字段整项隐去。
+    public static func redact(_ message: String) -> String {
+        credentialsRx.replacing(in: redactRx.replacing(in: message, with: "[链接]"), with: "[凭据]")
     }
 }

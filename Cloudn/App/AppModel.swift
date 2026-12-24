@@ -85,7 +85,8 @@ final class AppModel {
         // 被系统在后台拉起（投递后台下载事件）时不开前台下载：很快会被挂起，排队的单文件任务改交给后台会话
         let launchedInBackground = UIApplication.shared.applicationState == .background
         let engine = DownloadEngine(baseDirectory: support, downloadsDirectory: documents,
-                                    launchedInBackground: launchedInBackground) { snapshot.get() }
+                                    launchedInBackground: launchedInBackground,
+                                    archive: DownloadArchive(key: Keychain.taskKey())) { snapshot.get() }
         background = BackgroundTransfers(engine: engine, staging: support.appendingPathComponent("background", isDirectory: true))
         let transfers = background
         Task { [transfers] in await engine.setBackgroundSubmitter { [weak transfers] jobs in transfers?.submit(jobs) } }
@@ -393,6 +394,7 @@ extension AppModel {
     func runLocalDownloadCheckIfRequested() {
         guard ProcessInfo.processInfo.arguments.contains("-LanFetchLocalCheck") else { return }
         settings.acceptedNotice = true
+        settings.notifyOnFinish = false
         selectedTab = .downloads
         downloads.enqueue(DownloadRequest(url: "http://127.0.0.1:8765/file/5242919",
                                           fileName: "lanfetch-check.bin", source: "本机测试"))

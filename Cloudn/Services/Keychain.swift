@@ -6,6 +6,30 @@ import Security
 enum Keychain {
     private static let service = "io.github.darkspace-as.lanfetch.accounts"
 
+    /// 只有查询明确返回「不存在」才创建新密钥。锁屏等临时错误不能覆盖旧密钥。
+    static func taskKey() -> Data? {
+        let name = "tasks.v1"
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: name,
+            kSecReturnData as String: true
+        ]
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecSuccess { return result as? Data }
+        guard status == errSecItemNotFound else { return nil }
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, 32, &bytes) == errSecSuccess else { return nil }
+        var insert = query
+        insert.removeValue(forKey: kSecReturnData as String)
+        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        insert[kSecValueData as String] = Data(bytes)
+        let added = SecItemAdd(insert as CFDictionary, nil)
+        guard added == errSecSuccess || added == errSecDuplicateItem else { return nil }
+        return read(name)
+    }
+
     static func read(_ key: String) -> Data? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
