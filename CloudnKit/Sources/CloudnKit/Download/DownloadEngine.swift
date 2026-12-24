@@ -408,8 +408,29 @@ public actor DownloadEngine {
 
     // MARK: 调度
 
-    public func configure(_ id: UUID, connections: Int?, segments: Int?, priority: Int) {
-        guard let i = index(id), items[i].status != .completed else { return }
+    public func configure(_ id: UUID, connections: Int?, segments: Int?, priority: Int,
+                          name: String? = nil, folder: String? = nil, stopOnConflict: Bool? = nil,
+                          wifiOnly: Bool? = nil) throws {
+        guard !stateLocked, let i = index(id), items[i].status != .completed else {
+            throw CloudnError("任务已结束或暂不可修改")
+        }
+        if case .file = items[i].request.kind {
+            if let name, name.isEmpty || name.utf8.count > 240 || FileNames.sanitize(name) != name {
+                throw CloudnError("请输入有效的文件名，保留所需扩展名，不能含路径或隐藏前缀。")
+            }
+            if let folder, !DownloadDestination.validFolder(folder) {
+                throw CloudnError("请输入有效的相对子目录。可用 / 分隔层级，不能包含隐藏目录或上级目录。")
+            }
+            if let wifiOnly, wifiOnly != (items[i].request.wifiOnly == true) {
+                guard [.paused, .failed, .queued].contains(items[i].status), !handingOff.contains(id) else {
+                    throw CloudnError("请先暂停任务，再更改网络条件。")
+                }
+                items[i].request.wifiOnly = wifiOnly
+            }
+            if let name { items[i].request.fileName = name }
+            if let folder { items[i].request.folder = folder }
+            if let stopOnConflict { items[i].request.stopOnConflict = stopOnConflict }
+        }
         items[i].request.preferredConnections = connections.map { min(16, max(1, $0)) }
         items[i].request.preferredSegments = segments.map { min(64, max(1, $0)) }
         items[i].request.queuePriority = min(1, max(-1, priority))
@@ -670,11 +691,10 @@ public actor DownloadEngine {
             if name.isEmpty { name = "download" }
         }
         let folder = FileNames.sanitizeRelativePath(request.folder) ?? ""
-        let dir = folder.isEmpty ? downloadsDirectory : downloadsDirectory.appendingPathComponent(folder, isDirectory: true)
         let fm = FileManager.default
         do {
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            let target = Self.uniqueURL(in: dir, name: name)
+            let dir = try DownloadDestination.directory(in: downloadsDirectory, folder: folder)
+            let target = try DownloadDestination.target(in: dir, name: name, stopOnConflict: request.stopOnConflict == true)
             try fm.moveItem(at: output, to: target)
             try? fm.removeItem(at: workDir(id))
             syncProgress(i)

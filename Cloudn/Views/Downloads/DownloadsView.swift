@@ -463,7 +463,7 @@ struct DownloadsView: View {
             Label("复制下载地址", glyph: .link)
         }
         if item.status != .completed {
-            Button { tuning = item } label: { Label("队列与连接", systemImage: "slider.horizontal.3") }
+            Button { tuning = item } label: { Label("任务选项", systemImage: "slider.horizontal.3") }
         }
         Button { debugging = item } label: { Label("调试信息", glyph: .doc) }
         // 删除放在二级菜单里：选中具体方式就是确认，不再额外弹确认框

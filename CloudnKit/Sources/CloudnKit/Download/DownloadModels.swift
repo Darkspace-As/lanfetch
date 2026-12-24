@@ -126,6 +126,8 @@ public struct DownloadRequest: Codable, Sendable, Hashable {
     public var queuePriority: Int?
     /// 新建普通文件任务时快照。旧记录保持原网络策略。
     public internal(set) var wifiOnly: Bool?
+    /// nil 与 false 沿用避重命名。true 在发布时遇到同名项就停止，绝不覆盖。
+    public internal(set) var stopOnConflict: Bool?
     /// 受限传输只访问清单中经用户确认的精确 HTTPS 地址，不跟随重定向。
     public internal(set) var restrictedURLs: [String]?
     public internal(set) var expectedSHA256: String?

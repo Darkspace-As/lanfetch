@@ -225,23 +225,13 @@ final class AppModel {
     private func exportIfNeeded(_ item: DownloadItem, file: URL) async {
         guard let folder = settings.exportFolder else { return }
         let sub = (item.outputPath as NSString?)?.deletingLastPathComponent ?? ""
-        let dir = sub.isEmpty ? folder : folder.appendingPathComponent(sub, isDirectory: true)
         do {
             // 大文件跨卷复制可能要几十秒，放到后台线程，不卡界面
             let target = try await Task.detached(priority: .utility) { () throws -> URL in
-                let fm = FileManager.default
-                try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-                var target = dir.appendingPathComponent(file.lastPathComponent)
-                var n = 1
-                let base = (file.lastPathComponent as NSString).deletingPathExtension
-                let ext = file.pathExtension
-                while fm.fileExists(atPath: target.path) {
-                    target = dir.appendingPathComponent(ext.isEmpty ? "\(base) (\(n))" : "\(base) (\(n)).\(ext)")
-                    n += 1
-                }
-                // 跨卷（如 iCloud 云盘）不能直接 move，先复制再删
-                try fm.copyItem(at: file, to: target)
-                try? fm.removeItem(at: file)
+                let target = try DownloadDestination.exportCopy(file, to: folder, folder: sub,
+                                                                stopOnConflict: item.request.stopOnConflict == true)
+                do { try FileManager.default.removeItem(at: file) }
+                catch { throw CloudnError("已导出副本，原件仍保留在文件页") }
                 return target
             }.value
             let location = folder.lastPathComponent + (sub.isEmpty ? "" : "/" + sub) + "/" + target.lastPathComponent
@@ -392,6 +382,19 @@ final class AppModel {
 extension AppModel {
     /// CI 只使用回环地址和测试服务器生成的确定性字节，不接收外部 URL 参数。
     func runLocalDownloadCheckIfRequested() {
+        if ProcessInfo.processInfo.arguments.contains("-LanFetchReopenCheck") {
+            let engine = downloads.engine
+            Task {
+                let saved = await engine.snapshot()
+                guard !engine.stateLocked, saved.contains(where: {
+                    $0.status == .completed && $0.outputPath == "lanfetch-check.bin" &&
+                    $0.receivedBytes == 5_242_919 && $0.request.source == "本机测试"
+                }) else { return }
+                let proof = FileManager.default.temporaryDirectory.appendingPathComponent("lanfetch-reopened")
+                try? Data("restored".utf8).write(to: proof, options: .atomic)
+            }
+            return
+        }
         guard ProcessInfo.processInfo.arguments.contains("-LanFetchLocalCheck") else { return }
         settings.acceptedNotice = true
         settings.notifyOnFinish = false

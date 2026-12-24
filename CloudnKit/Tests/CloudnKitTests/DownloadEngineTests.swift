@@ -42,6 +42,50 @@ final class DownloadEngineTests: XCTestCase {
         throw CancellationError()
     }
 
+    func testTaskDestinationAndConflictRecovery() async throws {
+        let engine = DownloadEngine(baseDirectory: base.appendingPathComponent("state"), downloadsDirectory: base.appendingPathComponent("dl")) {
+            var settings = DownloadSettings()
+            settings.wifiOnlyForFiles = true
+            return settings
+        }
+        let directory = engine.downloadsDirectory.appendingPathComponent("docs")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let original = directory.appendingPathComponent("keep.bin")
+        let marker = Data("original".utf8)
+        try marker.write(to: original)
+        let id = await engine.enqueue(DownloadRequest(url: "\(server!)/file/4096", fileName: "x"))
+        do {
+            try await engine.configure(id, connections: nil, segments: nil, priority: 0, name: "changed", folder: "../escape")
+            XCTFail("accepted invalid folder")
+        } catch {}
+        let unchanged = await engine.snapshot().first
+        XCTAssertEqual(unchanged?.request.fileName, "x")
+        try await engine.configure(id, connections: 2, segments: 4, priority: 1, name: "keep.bin", folder: "docs",
+                                   stopOnConflict: true, wifiOnly: false)
+        let failed = try await wait(engine, id, for: .failed)
+        XCTAssertNil(failed.outputPath)
+        XCTAssertTrue(failed.errorMessage?.contains("同名") == true)
+        XCTAssertEqual(try Data(contentsOf: original), marker)
+        try await engine.configure(id, connections: nil, segments: nil, priority: 0, stopOnConflict: false)
+        await engine.resume(id)
+        let saved = try await wait(engine, id, for: .completed)
+        XCTAssertEqual(saved.outputPath, "docs/keep (1).bin")
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(engine.fileURL(for: saved))), expected(4096))
+        XCTAssertEqual(try Data(contentsOf: original), marker)
+    }
+
+    func testExportPublishesCopyWithoutFollowingSubfolderLink() throws {
+        let fm = FileManager.default
+        let file = base.appendingPathComponent("input.txt")
+        try Data("source".utf8).write(to: file)
+        let published = try DownloadDestination.exportCopy(file, to: base, folder: "a/b", stopOnConflict: true)
+        XCTAssertEqual(try Data(contentsOf: published), try Data(contentsOf: file))
+        XCTAssertThrowsError(try DownloadDestination.exportCopy(file, to: base, folder: "a/b", stopOnConflict: true))
+        try fm.createSymbolicLink(at: base.appendingPathComponent("link"), withDestinationURL: base.appendingPathComponent("a"))
+        XCTAssertThrowsError(try DownloadDestination.exportCopy(file, to: base, folder: "link", stopOnConflict: false))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: published.deletingLastPathComponent().path), ["input.txt"])
+    }
+
     func testWiFiGateStopsAndResumesOnlyEligibleTasks() async throws {
         let engine = DownloadEngine(baseDirectory: base.appendingPathComponent("state"), downloadsDirectory: base.appendingPathComponent("dl")) {
             var settings = DownloadSettings(maxConcurrentTasks: 1, connectionsPerTask: 2)
