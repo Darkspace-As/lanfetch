@@ -59,6 +59,25 @@ final class DownloadEngineTests: XCTestCase {
         }
     }
 
+    func testVerifiedMirrorFallbackAndBadHashNotPublished() async throws {
+        let engine = makeEngine()
+        let first = "\(server!)/file/4096?changed=1"
+        let second = "\(server!)/file/4096"
+        var request = DownloadRequest(url: first, fileName: "checked.bin", expectedSize: 4096,
+                                      mirrors: [DownloadSource(url: second, headers: [:])])
+        request.expectedSHA256 = SHA256Hasher.hex(expected(4096))
+        request.restrictedURLs = [first, second]
+        let success = await engine.enqueue(request)
+        let item = try await wait(engine, success, for: .completed)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(engine.fileURL(for: item))), expected(4096))
+        request.expectedSHA256 = String(repeating: "0", count: 64)
+        request.fileName = "bad.bin"
+        let bad = await engine.enqueue(request)
+        let failed = try await wait(engine, bad, for: .failed)
+        XCTAssertNil(failed.outputPath)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: engine.downloadsDirectory.appendingPathComponent("bad.bin").path))
+    }
+
     func testMultiConnectionDownload() async throws {
         let engine = makeEngine()
         let size = 20 * 1024 * 1024 + 123

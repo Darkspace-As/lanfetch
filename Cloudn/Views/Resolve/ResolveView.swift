@@ -90,6 +90,9 @@ struct ResolveView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if isFirstRun { firstRunCard }
+                    NavigationLink { MetalinkView() } label: {
+                        Label("导入 Metalink 清单", systemImage: "doc.badge.plus")
+                    }
                     if !app.batchJobs.isEmpty { batchSection }
                     if !app.bookmarks.bookmarks.isEmpty { bookmarkSection }
                     if !app.bookmarks.history.isEmpty { historySection }

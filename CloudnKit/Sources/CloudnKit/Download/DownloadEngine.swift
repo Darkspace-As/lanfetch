@@ -383,7 +383,7 @@ public actor DownloadEngine {
 
     private func start(_ id: UUID) {
         guard let i = index(id) else { return }
-        Log.info("开始下载：\(items[i].request.fileName)（\(items[i].request.source)）\(items[i].request.url)")
+        Log.info("开始下载（\(items[i].request.source)）")
         items[i].status = .running
         let item = items[i]
         // 每一轮用新的进度盒：上一轮被取消的连接可能还有回调在途，不能和这一轮记到同一个盒子里
@@ -447,6 +447,37 @@ public actor DownloadEngine {
         switch request.kind {
         case .file:
             let target = dir.appendingPathComponent("data")
+            if let approved = request.restrictedURLs {
+                guard approved == [request.url] + (request.mirrors ?? []).map(\.url), request.headers.isEmpty,
+                      (request.mirrors ?? []).allSatisfy({ $0.headers.isEmpty }), !approved.isEmpty else {
+                    throw TransferError("下载地址已偏离授权，需重新导入", permanent: true)
+                }
+                var failure: Error = TransferError("没有可用的下载来源")
+                for (index, address) in approved.enumerated() {
+                    try Task.checkCancellation()
+                    if index > 0 { box.reset(chunks: [], total: request.expectedSize) }
+                    do {
+                        let transfer = RangeTransfer(url: address, headers: [:], destination: target, progress: box,
+                            connections: connections, retryCount: config.retryCount, streamer: streamer,
+                            initialSegments: policy.segments, automatic: policy.automatic, allowRedirect: false)
+                        try await transfer.run()
+                        if let digest = request.expectedSHA256 {
+                            guard Self.size(of: target) == request.expectedSize,
+                                  try Metalink.sha256(of: target) == digest else {
+                                box.reset(chunks: [], total: request.expectedSize)
+                                throw TransferError("文件长度或 SHA-256 校验失败，未保存", permanent: true)
+                            }
+                        }
+                        try Task.checkCancellation()
+                        return target
+                    } catch {
+                        try Task.checkCancellation()
+                        if DiskSpace.isOutOfSpace(error) { throw error }
+                        failure = error
+                    }
+                }
+                throw failure
+            }
             var transfer = RangeTransfer(url: request.url, headers: request.headers, destination: target, progress: box,
                                          connections: connections, retryCount: config.retryCount, streamer: streamer,
                                          mirrors: request.mirrors ?? [])
@@ -720,7 +751,7 @@ public actor DownloadEngine {
     public func handOffToBackground() -> [BackgroundChunkJob] {
         var jobs: [BackgroundChunkJob] = []
         for i in items.indices where items[i].status == .running && !items[i].backgrounded {
-            guard case .file = items[i].request.kind else { continue }
+            guard case .file = items[i].request.kind, items[i].request.restrictedURLs == nil else { continue }
             let id = items[i].id
             syncProgress(i)
             guard items[i].chunks.contains(where: { !$0.isDone }) else { continue }
@@ -776,7 +807,7 @@ public actor DownloadEngine {
     private func handOffQueued() {
         guard backgroundMode, let submit = backgroundSubmitter else { return }
         let candidates = Self.pending(items).filter { item in
-            guard item.status == .queued, case .file = item.request.kind else { return false }
+            guard item.status == .queued, item.request.restrictedURLs == nil, case .file = item.request.kind else { return false }
             return !handingOff.contains(item.id) && !handOffBlocked.contains(item.id)
         }
         guard !candidates.isEmpty else { return }

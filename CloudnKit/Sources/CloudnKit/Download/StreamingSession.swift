@@ -17,6 +17,7 @@ final class StreamingSession: NSObject, URLSessionDataDelegate, @unchecked Senda
         let onData: (Data) throws -> Void
         let completion: (Error?) -> Void
         var failure: Error?
+        var allowRedirect = true
 
         init(onResponse: @escaping (Response) -> Bool, onData: @escaping (Data) throws -> Void, completion: @escaping (Error?) -> Void) {
             self.onResponse = onResponse
@@ -50,7 +51,7 @@ final class StreamingSession: NSObject, URLSessionDataDelegate, @unchecked Senda
     }
 
     /// 发起请求并在完成（或失败/取消）时返回
-    func run(_ request: URLRequest, onResponse: @escaping (Response) -> Bool, onData: @escaping (Data) throws -> Void) async throws {
+    func run(_ request: URLRequest, allowRedirect: Bool = true, onResponse: @escaping (Response) -> Bool, onData: @escaping (Data) throws -> Void) async throws {
         let box = TaskBox()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
@@ -58,6 +59,7 @@ final class StreamingSession: NSObject, URLSessionDataDelegate, @unchecked Senda
                 let handler = Handler(onResponse: onResponse, onData: onData) { error in
                     if let error { cont.resume(throwing: error) } else { cont.resume() }
                 }
+                handler.allowRedirect = allowRedirect
                 lock.lock()
                 handlers[ObjectIdentifier(task)] = handler
                 lock.unlock()
@@ -103,6 +105,7 @@ final class StreamingSession: NSObject, URLSessionDataDelegate, @unchecked Senda
     /// 跳到别的主机时去掉 Authorization：GitHub 私有附件会 302 到已签名的存储地址，再带 Token 会被拒（只允许一种鉴权）
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard handler(for: task)?.allowRedirect == true else { completionHandler(nil); return }
         completionHandler(Self.strippingAuthorizationAcrossHosts(request, from: task.originalRequest))
     }
 

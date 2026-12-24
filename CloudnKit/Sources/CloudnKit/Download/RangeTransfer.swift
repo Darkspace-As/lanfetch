@@ -131,6 +131,7 @@ struct RangeTransfer {
     var verifyExisting = true
     var initialSegments = 0
     var automatic = false
+    var allowRedirect = true
 
     static func workerCount(total: Int64, limit: Int, automatic: Bool) -> Int {
         let cap = min(16, max(1, limit))
@@ -233,7 +234,7 @@ struct RangeTransfer {
         var status = 0
         var respHeaders: [String: String] = [:]
         do {
-            try await streamer.run(request, onResponse: { r in
+            try await streamer.run(request, allowRedirect: allowRedirect, onResponse: { r in
                 status = r.status
                 respHeaders = r.headers
                 return false
@@ -413,7 +414,7 @@ struct RangeTransfer {
         try handle.seek(toOffset: UInt64(offset))
         var failure: Error?
         do {
-            try await streamer.run(request, onResponse: { r in
+            try await streamer.run(request, allowRedirect: allowRedirect, onResponse: { r in
                 guard r.status == 200 || r.status == 206 else {
                     failure = TransferError(status: r.status, retryAfter: RetryPolicy.parseRetryAfter(r.headers["retry-after"]))
                     return false

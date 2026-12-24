@@ -124,6 +124,9 @@ public struct DownloadRequest: Codable, Sendable, Hashable {
     public var preferredConnections: Int?
     public var preferredSegments: Int?
     public var queuePriority: Int?
+    /// 受限传输只访问清单中经用户确认的精确 HTTPS 地址，不跟随重定向。
+    public internal(set) var restrictedURLs: [String]?
+    public internal(set) var expectedSHA256: String?
     /// 非分享来源的重新取链信息（旧任务表里没有这个字段）
     public var refresh: RefreshSource?
 
