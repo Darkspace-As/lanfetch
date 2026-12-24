@@ -64,6 +64,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "Content-Range": f"bytes {start}-{end}/{len(data)}", "Accept-Ranges": "bytes",
                     "Content-Type": "application/octet-stream"})
             return self.send_bytes(200, data, {"Content-Type": "application/octet-stream"})
+        if path == "/redirect":
+            return self.send_bytes(302, b"", {"Location": "/file/42"})
         if path == "/hls/master.m3u8":
             body = b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900000\nmedia.m3u8\n"
             return self.send_bytes(200, body, {"Content-Type": "application/vnd.apple.mpegurl"})

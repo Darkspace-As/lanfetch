@@ -122,6 +122,10 @@ struct SettingsView: View {
                         Text("GitHub 访问慢时可选下载镜像，或设置网络代理。")
                     }
 
+                    Section("扩展") {
+                        NavigationLink("本地规则插件") { RuleLibraryView(input: "") }
+                    }
+
                     Section("诊断") {
                         if let logFile {
                             ShareLink(item: logFile) { Label("导出诊断日志", glyph: .share) }

@@ -78,6 +78,15 @@ final class DownloadEngineTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: engine.downloadsDirectory.appendingPathComponent("bad.bin").path))
     }
 
+    func testRestrictedDownloadRejectsRedirect() async throws {
+        let engine = makeEngine()
+        var request = DownloadRequest(url: "\(server!)/redirect", fileName: "restricted")
+        request.restrictedURLs = [request.url]
+        let id = await engine.enqueue(request)
+        let failed = try await wait(engine, id, for: .failed)
+        XCTAssertNil(failed.outputPath)
+    }
+
     func testMultiConnectionDownload() async throws {
         let engine = makeEngine()
         let size = 20 * 1024 * 1024 + 123

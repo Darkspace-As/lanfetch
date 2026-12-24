@@ -90,6 +90,9 @@ struct ResolveView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if isFirstRun { firstRunCard }
+                    NavigationLink { RuleLibraryView(input: input) } label: {
+                        Label("用插件解析", systemImage: "puzzlepiece.extension")
+                    }
                     NavigationLink { MetalinkView() } label: {
                         Label("导入 Metalink 清单", systemImage: "doc.badge.plus")
                     }

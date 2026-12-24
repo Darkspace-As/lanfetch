@@ -20,6 +20,7 @@ final class AppModel {
     /// 系统可能在后台拉起应用投递下载事件（此时不创建界面），所以由 AppDelegate 与界面共用同一个实例
     static let shared = AppModel()
 
+    let rules: RuleLibrary
     let settings: AppSettings
     let accounts: AccountStore
     let bookmarks: BookmarkStore
@@ -68,6 +69,7 @@ final class AppModel {
         try? fm.createDirectory(at: support, withIntermediateDirectories: true)
 
         Log.configure(file: support.appendingPathComponent("logs/cloudn.log"))
+        rules = RuleLibrary(directory: support)
         settings = AppSettings()
         accounts = AccountStore()
         #if DEBUG
