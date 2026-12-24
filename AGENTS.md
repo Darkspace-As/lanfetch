@@ -13,5 +13,5 @@
 - 扩展接入已有 DownloadRequest / DownloadEngine。授权、重定向、缓存与存储在请求和落盘时检查。不得把网页会话、Cookie 或 Token 暴露给插件、镜像、共享容器或诊断。
 - 新协议和处理库按 docs/OPEN_SOURCE.md 的选择记录逐项试验。Android、Windows 和 macOS 客户端留待后续独立项目。不得清除用户原件或私自迁移其他应用容器。
 - 内置插件随 SwiftPM 资源装入，规则变更同步维护 Examples/README.md、BuiltInPluginTests 与打包校验。仅在干净的测试模拟器上运行 `LANFETCH_UI_CHECK=1 bash scripts/simulator.sh` 采集界面。
-- 模拟器、交互与设备包默认使用 macos-26。ARM 主机不足导致取消时只重跑对应任务，重试会切换到 macos-15-intel。需要直接验证 Intel 模拟器时，在提交说明中加入 `[simulator-intel]`。设备包仍用独立的 iOS arm64 作业。
+- 模拟器、交互与设备包默认使用 macos-26。ARM 主机不足导致取消时只重跑对应任务，重试会切换到 macos-15-intel。需要直接验证 Intel 模拟器时，在提交说明中加入 `[simulator-intel]`。交互测试单独使用 `[ui-intel]` 切换。仅修改 UI 测试可用 `[interaction-only]` 跳过截图作业，仅调整模拟器脚本可用 `[simulator-only]` 跳过交互作业。设备包仍用独立的 iOS arm64 作业。
 - 使用共享 Cloudn scheme 的 LanFetchUITests 做导航回归。只对干净的测试模拟器运行，使用应用提供的临时目录与本地样例。勿将真实凭据、用户数据或签名密钥带入测试。验收清单见 docs/UI_REVIEW.md。

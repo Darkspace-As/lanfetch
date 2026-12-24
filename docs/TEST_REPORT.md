@@ -2,7 +2,31 @@
 
 [开发分支](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) · [Actions](https://github.com/Darkspace-As/lanfetch/actions/workflows/ios.yml)。当前工作站是 Windows，未安装 Xcode 或 Swift。核心测试实际由 GitHub 托管的 Swift 工具链执行，iOS 构建与启动由托管 Mac 执行。下表按 job 记录，个别绿色 job 所在的总工作流未通过，不能混用不同版本的结论。
 
-## 0.2.0 (3) · 第二轮界面重构
+## 0.2.0 (4) · 当前设备构建
+
+[打包提交 18e2bff](https://github.com/Darkspace-As/lanfetch/commit/18e2bffa1d6efeb9d36180e6b4e4b0cfc3e05282) 处理了构建 3 截图中的双返回栏、首页输入对齐和 iPad 列宽问题。各证据对应的测试层次如下。
+
+|检查|结果与证据|
+|---|---|
+|[Swift 6.4.3 与应用语法](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644574102)|与下方首轮回归相同的 663 个核心用例全通过。离线 662 项加单独的项目自制联网样例。测试类已按 [XCTest 记录](CORE_TESTS.md) 列出。|
+|[Release · Xcode 26.3](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644573601)|实际 iphoneos 构建完成。取回 CI 交付件后独立核验 ZIP、Mach-O、Info.plist、扩展点、URL scheme 和插件内容。|
+|设备包完整性|`LanFetch.ipa` 为 9,613,682 字节。SHA-256 `2be987972aeff52b04eb61948634dd2a67dac72e4bc93858195a4f9337a2ab41` 与构建日志一致。|
+|安装状态|主应用与两个扩展均为 0.2.0 (4)、最低系统 17.0、设备族 1 和 2。三份可执行文件为 arm64 iOS 设备平台，无代码签名和嵌入的描述文件。未包含 UI 测试目标。16 份插件与打包代码逐字节相同。|
+
+### [iPhone 17 Pro 与 iPad Pro 13 英寸 (M5) 模拟器](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644574242)
+
+- 使用 Xcode 26.3。Apple 专项通过 17 项，单独执行的联网项在此跳过。Debug 主应用和两个扩展编译，并在两个干净模拟器运行。回环服务器提供确定的 5,242,919 字节文件，脚本比对内容后结束进程、重新启动。iPhone 在 19:35:08 UTC 完成文件检查、19:36:40 验证恢复，iPad 在 19:51:00 和 19:51:49 完成。
+- 两端检查旧地址别名及新深链的栏目和分段。通过引擎重新读取已完成任务的路径、来源与字节数。检查加密存档标记及明文文件名不外露。收藏与去重后的最近记录在重启后仍可读。主账号和附加账号只用内存样例，完成加密导出和解密回读，未写入真实账号仓库。
+- 验证内置插件数量和 16 组示例的真实本机解析。依次切换 8 个主题并核对默认色，设置青瓷、自定义颜色与深色外观，重启后回读。
+- [16 张原始截图](ui-v2/README.md) 已检查。iPhone 主题和相关问题页各一处返回箭头。iPad 主题为两行四列，六标签可见。两端首页输入图标、快捷操作和来源列对齐。截图包含本地测试文件与暂停状态，不能用于推断真实账号登录结果。
+
+### 待验收边界
+
+- 未在用户的真实设备进行签名、覆盖安装、升级回滚或侧载工具兼容性验证。未使用用户旧版容器。临时目录与旧格式记录可验证兼容路径，不能证明跨签名后仍能访问旧钥匙串。
+- 未验收后台调度时长、通知投递、分享扩展与实时活动联动、外部目录撤权、真实网盘与服务账号登录、真实云端增删改及公网 BT。
+- iOS 17 兼容界面、硬件键盘、自由窗口和分屏尺寸变化、VoiceOver、降低透明度、减少动画与各档动态字号仍需设备专项。界面检查和复测步骤见 [UI_REVIEW](UI_REVIEW.md)。
+
+## 0.2.0 (3) · 第二轮界面重构的首轮回归
 
 基线为 f27d0e4。新提交及以下验证只涉及 feat/lanfetch-ui-rebuild。详情见 [界面检查与复现](UI_REVIEW.md) 和 [完整测试索引](CORE_TESTS.md)。
 
@@ -19,6 +43,19 @@
 |任务视图|TaskListQueryTests 检查过滤、排序、同值稳定顺序、未知长度、旧记录缺失完成时间和原队列不变|与 UI 的分段操作分开统计|
 |内置和外部插件|BuiltInPluginTests、RulePluginTests、RuleCatalogTests 校验清单、包、同源多版本、升级与回滚、配置、缓存、跨源拒绝、独立会话和前台队列|只验证项目自制规则子集。固定样例的订阅与直链下载均核对摘要|
 |账号与更新|CredentialRenewal、PasswordLogin、OverseasLogin、UpdateChecker、UpdatePackage|测试样例与模型，未连接用户账号或发布任何更新|
+
+### Release 设备包
+
+[Xcode 26.3 设备作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51639927028/job/159619804893) 从 `a230afc21b3ffa3a8e10b28b7611adbf8b549375` 执行 `scripts/package-ipa.sh`，使用 Release、iphoneos 和 generic/platform=iOS，关闭签名。包通过 unzip 测试。取回 CI 加密产物后，独立解包并核对以下内容。
+
+- `LanFetch.ipa` 共 9,524,086 字节。SHA-256 为 `4397a908ba56b485f3d08513e4b473d51a341c8ec7aa2f0ecf8e239b2e28bb7c`，与构建机记录一致。
+- 主应用、分享和实时活动扩展分别为 `io.github.darkspace-as.lanfetch`、`.Share` 和 `.Widget`。版本均为 0.2.0 (3)，最低系统 17.0，设备族 1、2。核对了分享、Widget 扩展点和 lanfetch URL scheme。
+- 三个可执行文件为 iOS 设备 arm64，Mach-O 平台为 IOS，具有执行权限，无 LC_CODE_SIGNATURE 和嵌入的描述文件。包内没有测试 target，16 个内置 JSON 资源逐字节匹配仓库版本。
+- 这是未签名设备包。未执行真机覆盖安装、后台运行、系统授权或扩展联动。建议沿用旧版实际签名团队、Bundle ID、App Group 和钥匙串权限。先从旧版本导出账号、另存文件，避免卸载旧版。签名与设备状态可能影响数据可见性。
+
+### 构建 3 的回归结果
+
+[首轮双设备模拟器](https://github.com/Darkspace-As/lanfetch/actions/runs/51639927028/job/159619805404) 在 iPhone 与 iPad 比对 5,242,919 字节并恢复任务，验证临时主账号和附加账号的备份往返、收藏与历史、深链、主题、插件样例与受保护存档。Apple 专项 17 项通过，联网项按计划独立运行。检查 16 张截图发现 iPhone 的「更多」栈与设置子页叠出两层返回按钮，iPad 主题色板排成 7+1。该包被构建 4 替代。[第一轮交互作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51639927028/job/159619805503) 在从首页进入 Metalink 并返回、切换任务页后未能完成，退出码 65。后续将用例分为独立测试。
 
 ## 0.1.1 (2) · 六区导航与内置插件
 

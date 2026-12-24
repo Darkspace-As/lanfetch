@@ -1,6 +1,6 @@
 # 核心测试索引
 
-实际执行版本 [a230afc](https://github.com/Darkspace-As/lanfetch/commit/a230afc21b3ffa3a8e10b28b7611adbf8b549375)，[运行日志](https://github.com/Darkspace-As/lanfetch/actions/runs/51639927028/job/159619805376)。按 Swift 6.4.3 在 Linux 上输出的 XCTest 用例成功记录汇总，76 个类共 663 项。第一步 662 项通过，1 项跳过，0 项失败。第二步单独运行先前跳过的 testFirstPartyOnline 并通过。仅表示所列夹具断言通过。Apple 专属用例见 [测试报告](TEST_REPORT.md)。
+实际执行版本 [18e2bff](https://github.com/Darkspace-As/lanfetch/commit/18e2bffa1d6efeb9d36180e6b4e4b0cfc3e05282)，[运行日志](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644574102)。按 Swift 6.4.3 在 Linux 上输出的 XCTest 用例成功记录汇总，76 个类共 663 项。第一步 662 项通过，1 项跳过，0 项失败。第二步单独运行先前跳过的 testFirstPartyOnline 并通过。仅表示所列夹具断言通过。Apple 专属用例见 [测试报告](TEST_REPORT.md)。
 
 |测试类|通过项数|源文件|
 |---|---:|---|

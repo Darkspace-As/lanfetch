@@ -10,11 +10,18 @@
 |D|[b687372](https://github.com/Darkspace-As/lanfetch/commit/b68737220ae0af82c145b6fbf315ec5b1e744356) Metalink 导入与保存校验|[扩展清单](docs/OPEN_SOURCE.md)。未引入第二个传输引擎|
 |E|[39b82c7](https://github.com/Darkspace-As/lanfetch/commit/39b82c7e2832753bbd2d0ae775d186620c4f9b37) 临时副本与 UC 限制，[73bc93d](https://github.com/Darkspace-As/lanfetch/commit/73bc93d68d4fd2c05e00f2555f0128cfa3ed5a4b) 存档，[3681563](https://github.com/Darkspace-As/lanfetch/commit/3681563fb9aa7f96d02be29c52ea7da356715c89) Apple 类型修复，[6c6b3a6](https://github.com/Darkspace-As/lanfetch/commit/6c6b3a64c58534f2eabe0da145e7834a839d6626) 重启检查|[测试报告](docs/TEST_REPORT.md)，真机与分发尚未验收|
 
+## 0.2.0 (4) · 当前设备构建
+
+- [18e2bff](https://github.com/Darkspace-As/lanfetch/commit/18e2bffa1d6efeb9d36180e6b4e4b0cfc3e05282) 统一紧凑宽度的文件和设置返回栈。iPad 限制过长的行宽，八个主题在常规宽度分两排展示。界面测试拆分为四条独立路径。
+- [设备构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644573601) 生成未签名 IPA，共 9,613,682 字节，SHA-256 为 `2be987972aeff52b04eb61948634dd2a67dac72e4bc93858195a4f9337a2ab41`。实际 CFBundleVersion 为 4。三份 iOS arm64 可执行文件与 16 份内置插件已经核验。旧版 0.2.0 (3) 请勿作为当前验收版本。
+- [双设备截图](docs/ui-v2/README.md) 取自构建 4 的隔离调试数据。下载和重启验证在普通测试目录独立执行。
+
 ## 0.2.0 (3) · 原生界面与任务历史
 
 - [40d6630](https://github.com/Darkspace-As/lanfetch/commit/40d6630d5797fc0d1f03f6fc68607d2f80170925) 替换自绘标签，重排首页、任务、平台、插件、文件、设置。加入导航 UI 测试 target。
 - [fc70d9a](https://github.com/Darkspace-As/lanfetch/commit/fc70d9a8fecfe184f19a4e898b081d7f9aae8d72) 修复通知落点、正常续期、插件目录交互及分段深链验证。
-- [a230afc](https://github.com/Darkspace-As/lanfetch/commit/a230afc21b3ffa3a8e10b28b7611adbf8b549375) 增加真实版本选择、文件预览与模拟器回归。具体证据见 [测试报告](docs/TEST_REPORT.md) 与 [UI 检查清单](docs/UI_REVIEW.md)。后面为旧版记录。
+- [a230afc](https://github.com/Darkspace-As/lanfetch/commit/a230afc21b3ffa3a8e10b28b7611adbf8b549375) 增加真实版本选择、文件预览与模拟器回归。具体证据见 [测试报告](docs/TEST_REPORT.md) 与 [UI 检查清单](docs/UI_REVIEW.md)。
+- [Release 设备构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51639927028/job/159619804893) 完成且已解包核验，未签名 SHA-256 为 `4397a908ba56b485f3d08513e4b473d51a341c8ec7aa2f0ecf8e239b2e28bb7c`。未合并或发布。旧版本记录见下文。
 
 ## 0.1.1 (2) · 导航、主题与插件
 

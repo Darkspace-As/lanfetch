@@ -2,7 +2,7 @@
 
 LanFetch — 原生多来源下载、网盘管理与插件扩展工具
 
-当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.2.0 (3)，尚未签名发行。开发分支 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 保留原工程与 scheme 名称 Cloudn。
+当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.2.0 (4)，尚未签名发行。开发分支 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 保留原工程与 scheme 名称 Cloudn。
 
 本轮从原开发分支 `codex/ios-cloudn-foundation` 的 [f27d0e4](https://github.com/Darkspace-As/lanfetch/commit/f27d0e46996393d24adec77675519d97b69822fc) 接续。已有账号、主题、任务存档和插件仍使用原来的存储位置。范围、回归证据和安装前提见 [更新日志](CHANGELOG.md)、[测试报告](docs/TEST_REPORT.md) 和 [交接](HANDOFF.md)。
 
@@ -20,7 +20,7 @@ open Cloudn.xcodeproj
 
 ## 使用入口
 
-[内置插件与外部规则指南](Examples/README.md) · [能力与限制](docs/CAPABILITY_MATRIX.md)
+[查看 16 张模拟器截图](docs/ui-v2/README.md) · [内置插件与外部规则指南](Examples/README.md) · [能力与限制](docs/CAPABILITY_MATRIX.md)
 
 |入口|常用操作|
 |---|---|
@@ -31,7 +31,7 @@ open Cloudn.xcodeproj
 |文件|切换本机与网盘。搜索和排序当前文件夹，浏览、预览、分享、拖出或导出本机成品。云端目录按对应账号的可用权限操作。|
 |设置|直接打开下载与保存、解析偏好、网络与 BT、主题、平台布局、账号与备份、存储与诊断、更新与关于、开源许可、隐私和相关问题。可选八套主题并自选主色。|
 
-iOS 26 使用系统 TabView 和滚动边缘效果。旧系统沿用原生导航和兼容材质。系统根据设备和窗口宽度排列标签，紧凑时请查看「更多」。iPadOS 18 起使用自适应侧边栏。Command + 1 至 6 切换栏目，文件页 Command + R 刷新。
+iOS 26 使用系统 TabView 和滚动边缘效果。旧系统沿用原生导航和兼容材质。iPhone 和紧凑窗口的「更多」包含文件、设置。两个入口共用原生返回栈。iPadOS 18 起使用自适应侧边栏。Command + 1 至 6 切换栏目，文件页 Command + R 刷新。
 
 ## 开发与验证
 

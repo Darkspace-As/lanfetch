@@ -16,7 +16,7 @@
 
 ## 02 · 身份与授权
 
-当前开发版本 0.2.0 (3)，显示“澜取”。主应用、分享和实时活动使用自动签名，团队留空。需要开发团队注册标识和相应能力，确认目标前缀可用。
+当前开发版本 0.2.0 (4)，显示“澜取”。主应用、分享和实时活动使用自动签名，团队留空。需要开发团队注册标识和相应能力，确认目标前缀可用。
 
 |用途|标识或构建设置|
 |---|---|
@@ -67,7 +67,7 @@ OAuth 使用 ASWebAuthenticationSession、PKCE、state 和回调地址校验。�
 
 ## 07 · 六区导航与主题
 
-[AppTabView](../Cloudn/App/CloudnApp.swift) 通过 AppModel.selectedTab 统一标签、键盘、深链与通知。参考 Cloudn 的粘贴识别流程和 BookCraft 的原生列表、表单、控件语义与顶部滚动边缘规范。iOS 26 由系统提供 Liquid Glass、选中动效和软边缘。iOS 18 起使用 sidebarAdaptable。iOS 17 使用带 tabItem 的 TabView。标签数量与溢出由系统布局。旧系统使用原生兼容材质。降低透明度时操作栏使用实色，降低动态效果时列表减少动画。
+[AppTabView](../Cloudn/App/CloudnApp.swift) 通过 AppModel.selectedTab 统一标签、键盘、深链与通知。参考 Cloudn 的粘贴识别流程和 BookCraft 的原生列表、表单、控件语义与顶部滚动边缘规范。iOS 26 由系统提供 Liquid Glass、选中动效和软边缘。iOS 18 起使用 sidebarAdaptable。iOS 17 使用带 tabItem 的 TabView。iPhone 和窄屏窗口将文件与设置放入原生「更多」列表，LibraryNavigation 统一管理该栈。直接使用六个紧凑 Tab 会把两个已有 NavigationStack 再包进系统溢出栈，造成重复返回栏。宽屏 iPad 直接排列六个标签。旧系统使用原生兼容材质。降低透明度时操作栏使用实色，降低动态效果时列表减少动画。
 
 |目的地|入口和状态|
 |---|---|

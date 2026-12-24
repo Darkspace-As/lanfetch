@@ -164,3 +164,7 @@
 |澜取 40d6630|导入插件 → 链接导入 → RuleCatalog|从自制包直链获取，拒绝摘要不符、无效 URL 与跨来源更新|实测通过|同上 RuleCatalogTests 含独立 HTTPS 联网测试。未验证任意第三方安装包|
 |澜取 fc70d9a|平台 → 文件夹 → 文件 → MyDriveView|个人盘账号条件、目录、排序和登录续期。退出账号不保留旧栈|已实现待测|未接入用户账号|
 |澜取 fc70d9a|设置 → 账号与备份、主题、网络与 BT、更新与关于|原偏好和账号目录，检查授权、重装及真机恢复|已实现待测|[界面验收](UI_REVIEW.md)，真机未测|
+|澜取 a230afc|[订阅版本选择](../Cloudn/Views/Resolve/RuleSourcesView.swift) → RuleCatalog → RuleLibrary|同一标识的两个版本，拒绝同版重复及内容不符，不允许普通降级，回滚保留原来源|实测通过|[核心用例](https://github.com/Darkspace-As/lanfetch/actions/runs/51639927028/job/159619805376) 的真实 v1/v2 样例，未接入第三方源|
+|澜取 a230afc|Xcode Release → [未签名设备包](https://github.com/Darkspace-As/lanfetch/actions/runs/51639927028/job/159619804893)|三个 arm64 可执行文件、目标系统及标识、16 份内置插件、IPA 完整性与散列|实测通过|[包核验](TEST_REPORT.md)，真机安装与签名另计|
+|澜取 18e2bff|[Release 设备作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644573601)|核验构建 4 的主应用与扩展平台、版本及内置资源|实测通过|[设备包验证](TEST_REPORT.md)，未签名，未真机安装|
+|澜取 18e2bff|[六栏目、主题与相关问题](ui-v2/README.md)|两种模拟器检查所示状态、图标对齐与单一返回栈。脚本独立验证下载、重启、收藏、历史、账号备份、深链与主题|实测通过|[双设备模拟器](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644574242)，无生产账号|
