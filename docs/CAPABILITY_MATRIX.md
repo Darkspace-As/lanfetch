@@ -1,0 +1,149 @@
+# 能力矩阵
+
+本表按源码入口、调度调用和测试文件核对。证据日期 2026-12-24。每节的来源、入口和验收条件适用于该节每一行。测试文件链接表示有直接引用的离线用例。具体运行和例外见 [测试报告](TEST_REPORT.md)。外部站点、账号和真实文件均未做全量回归。
+
+- **保留 Cloudn** 对应 [289586c48ada3ddd8656c95d589c84ee331da3fb](https://github.com/mengangs/Cloudn/tree/289586c48ada3ddd8656c95d589c84ee331da3fb)。基线快照 0b3bc09，身份及入口 0679322，后续差异见 [引入记录](upstream/IMPORT.md)。
+- **吸收 Woodearth** 对应 [225d661e0dc5127d991a1378f53377f1457e795e](https://github.com/TinyXit/woodearth-downloader/tree/225d661e0dc5127d991a1378f53377f1457e795e)。仅参考特性、数据结构与规则格式。
+- **新增能力** 以本仓库实现提交为依据。固定版本和未采纳项见 [选型](OPEN_SOURCE.md)。
+
+“已实现待测”表示存在调用路径，还缺端到端回归。“实测通过”仅覆盖明列的样例和环境。“外部阻塞”缺少授权或服务配置。“受限”停用相关路径。“系统受限”表示生命周期等受 iOS 控制。“待实现”没有完整路径。各项不折算为覆盖率。
+
+## 保留 Cloudn · 内容
+
+[类型](../CloudnKit/Sources/CloudnKit/Video/VideoModels.swift) 中有 47 项，[服务](../CloudnKit/Sources/CloudnKit/Video/VideoParseService.swift) 注册 44 个解析器，3 项在短链展开前拒绝。入口为首页 → 解析 → VideoResultView。每行分别用自有单条、所列特殊资源、失效链接和无权限账号验收。只展示响应提供的档位，核对数量、文件后缀、保存结果与错误信息。大小取实际响应，未核实平台上限。标记“账号”表示模型有独立会话入口，公开资源仍取决于站点。没有独立入口时只验可正常访问的资源。
+
+|平台|资源与边界|登录路径|Swift 证据|状态|离线用例索引，本站未联测|
+|---|---|---|---|---|---|
+|抖音|作品视频、图集、主页分页，需 WebKit 页面|账号|[DouyinParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/DouyinParser.swift)|已实现待测|[CollectionProgressTests](../CloudnKit/Tests/CloudnKitTests/CollectionProgressTests.swift)、[DouyinRaceTests](../CloudnKit/Tests/CloudnKitTests/DouyinRaceTests.swift)|
+|小红书|笔记视频、图集、实况，网页可能要求登录|账号|[XiaohongshuParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/XiaohongshuParser.swift)|已实现待测|[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)、[LivePhotoParsingTests](../CloudnKit/Tests/CloudnKitTests/LivePhotoParsingTests.swift)|
+|Pixiv|插画、漫画逐页，原图需站点许可|账号|[PixivParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/PixivParser.swift)|已实现待测|[PixivTests](../CloudnKit/Tests/CloudnKitTests/PixivTests.swift)|
+|快手|作品视频、图集、主页分页|—|[KuaishouParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/KuaishouParser.swift)|已实现待测|[CollectionProgressTests](../CloudnKit/Tests/CloudnKitTests/CollectionProgressTests.swift)、[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)|
+|微博|动态、图片、实况配对、视频档位|—|[WeiboParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/WeiboParser.swift)|已实现待测|[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)、[VideoTests](../CloudnKit/Tests/CloudnKitTests/VideoTests.swift)|
+|AcFun|作品多档 HLS|—|[AcFunParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/AcFunParser.swift)|已实现待测|[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)、[VideoTests](../CloudnKit/Tests/CloudnKitTests/VideoTests.swift)|
+|哔哩哔哩|单视频、音视频分轨、多 P、合集、专栏、字幕，高清视账号|账号|[BilibiliParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/BilibiliParser.swift)|已实现待测|[CollectionsSubtitlesTests](../CloudnKit/Tests/CloudnKitTests/CollectionsSubtitlesTests.swift)、[VideoTests](../CloudnKit/Tests/CloudnKitTests/VideoTests.swift)|
+|今日头条|微头条、文章、视频|—|[ToutiaoParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/ToutiaoParser.swift)|已实现待测|[DomesticParserTests](../CloudnKit/Tests/CloudnKitTests/DomesticParserTests.swift)、[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)|
+|百度贴吧|帖子主楼图片与视频|—|[TiebaParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/TiebaParser.swift)|已实现待测|[DomesticParserTests](../CloudnKit/Tests/CloudnKitTests/DomesticParserTests.swift)|
+|微信公众号|文章图文与媒体，以页面字段为准|—|[WeixinParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/WeixinParser.swift)|已实现待测|[DomesticParserTests](../CloudnKit/Tests/CloudnKitTests/DomesticParserTests.swift)、[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)|
+|豆瓣|小组话题图文|—|[DoubanParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/DoubanParser.swift)|已实现待测|[DomesticParserTests](../CloudnKit/Tests/CloudnKitTests/DomesticParserTests.swift)|
+|酷安|动态、图文|—|[CoolapkParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/CoolapkParser.swift)|已实现待测|[DomesticParserTests](../CloudnKit/Tests/CloudnKitTests/DomesticParserTests.swift)|
+|皮皮虾|作品视频或图片|—|[PipixParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/PipixParser.swift)|已实现待测|[DomesticParserTests](../CloudnKit/Tests/CloudnKitTests/DomesticParserTests.swift)|
+|最右|帖子图片或视频|—|[ZuiyouParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/ZuiyouParser.swift)|已实现待测|[DomesticParserTests](../CloudnKit/Tests/CloudnKitTests/DomesticParserTests.swift)|
+|知乎|回答、专栏、想法、日报跳转|账号|[ZhihuParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/ZhihuParser.swift)|已实现待测|[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)、[ZhihuBiliWeiboTests](../CloudnKit/Tests/CloudnKitTests/ZhihuBiliWeiboTests.swift)|
+|X（Twitter）|推文图片与视频，可用档位按响应|账号|[TwitterParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/TwitterParser.swift)|已实现待测|[OverseasLoginTests](../CloudnKit/Tests/CloudnKitTests/OverseasLoginTests.swift)、[OverseasParserTests](../CloudnKit/Tests/CloudnKitTests/OverseasParserTests.swift)|
+|TikTok|作品视频或图片|账号|[TikTokParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/TikTokParser.swift)|已实现待测|[OverseasLoginTests](../CloudnKit/Tests/CloudnKitTests/OverseasLoginTests.swift)、[OverseasParserTests](../CloudnKit/Tests/CloudnKitTests/OverseasParserTests.swift)|
+|Instagram|帖子、轮播和视频|账号|[InstagramParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/InstagramParser.swift)|已实现待测|[OverseasLoginTests](../CloudnKit/Tests/CloudnKitTests/OverseasLoginTests.swift)、[OverseasParserTests](../CloudnKit/Tests/CloudnKitTests/OverseasParserTests.swift)|
+|Threads|帖子图片与视频|账号|[ThreadsParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/ThreadsParser.swift)|已实现待测|[OverseasLoginTests](../CloudnKit/Tests/CloudnKitTests/OverseasLoginTests.swift)、[OverseasParserTests](../CloudnKit/Tests/CloudnKitTests/OverseasParserTests.swift)|
+|西瓜视频|作品视频与可用档位|—|[IxiguaParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/IxiguaParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)、[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)|
+|好看视频|视频作品|—|[HaokanParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/HaokanParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)、[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)|
+|微视|视频作品|—|[WeishiParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/WeishiParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)|
+|全民K歌|自有作品音频或视频|—|[KgeParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/KgeParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)|
+|抖音火山版|作品视频|—|[HuoshanParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/HuoshanParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)|
+|梨视频|作品视频|—|[LishipinParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/LishipinParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)、[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)|
+|绿洲|图集与视频|—|[LvzhouParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/LvzhouParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)|
+|美拍|作品视频|—|[MeipaiParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/MeipaiParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)|
+|皮皮搞笑|帖子媒体|—|[PipigaoxiaoParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/PipigaoxiaoParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)|
+|新片场|作品视频|—|[XinpianchangParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/XinpianchangParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)、[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)|
+|虎牙|点播与剪辑，排除直播|—|[HuyaParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/HuyaParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)、[DomesticVariantsTests](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)|
+|央视网|节目视频|—|[CctvParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/CctvParser.swift)|已实现待测|[DomesticBatch2Tests](../CloudnKit/Tests/CloudnKitTests/DomesticBatch2Tests.swift)|
+|Reddit|帖子图片、图集与视频|账号|[RedditParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/RedditParser.swift)|已实现待测|[OverseasBatch2aTests](../CloudnKit/Tests/CloudnKitTests/OverseasBatch2aTests.swift)、[OverseasLoginTests](../CloudnKit/Tests/CloudnKitTests/OverseasLoginTests.swift)|
+|Pinterest|Pin 图片与视频|—|[PinterestParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/PinterestParser.swift)|已实现待测|[OverseasBatch2aTests](../CloudnKit/Tests/CloudnKitTests/OverseasBatch2aTests.swift)、[OverseasVariantsTests](../CloudnKit/Tests/CloudnKitTests/OverseasVariantsTests.swift)|
+|Tumblr|帖子媒体，仅正常访问|—|[TumblrParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/TumblrParser.swift)|已实现待测|[OverseasBatch2aTests](../CloudnKit/Tests/CloudnKitTests/OverseasBatch2aTests.swift)|
+|Imgur|单图、相册、动图|—|[ImgurParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/ImgurParser.swift)|已实现待测|[OverseasBatch2aTests](../CloudnKit/Tests/CloudnKitTests/OverseasBatch2aTests.swift)|
+|Bluesky|公开帖图片与视频|—|[BlueskyParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/BlueskyParser.swift)|已实现待测|[OverseasBatch2aTests](../CloudnKit/Tests/CloudnKitTests/OverseasBatch2aTests.swift)|
+|Snapchat|Spotlight 作品|—|[SnapchatParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/SnapchatParser.swift)|已实现待测|[OverseasBatch2aTests](../CloudnKit/Tests/CloudnKitTests/OverseasBatch2aTests.swift)|
+|Vimeo|视频与可用清晰度|—|[VimeoParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/VimeoParser.swift)|已实现待测|[OverseasBatch2bTests](../CloudnKit/Tests/CloudnKitTests/OverseasBatch2bTests.swift)、[OverseasVariantsTests](../CloudnKit/Tests/CloudnKitTests/OverseasVariantsTests.swift)|
+|Dailymotion|播放器返回的可访问视频|—|[DailymotionParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/DailymotionParser.swift)|已实现待测|[OverseasBatch2bTests](../CloudnKit/Tests/CloudnKitTests/OverseasBatch2bTests.swift)、[OverseasVariantsTests](../CloudnKit/Tests/CloudnKitTests/OverseasVariantsTests.swift)|
+|Twitch|剪辑与回放，排除直播|—|[TwitchParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/TwitchParser.swift)|已实现待测|[OverseasBatch2bTests](../CloudnKit/Tests/CloudnKitTests/OverseasBatch2bTests.swift)、[OverseasVariantsTests](../CloudnKit/Tests/CloudnKitTests/OverseasVariantsTests.swift)|
+|SoundCloud|自有音频、列表逐条解析|—|[SoundCloudParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/SoundCloudParser.swift)|已实现待测|[CollectionProgressTests](../CloudnKit/Tests/CloudnKitTests/CollectionProgressTests.swift)、[CollectionsSubtitlesTests](../CloudnKit/Tests/CloudnKitTests/CollectionsSubtitlesTests.swift)|
+|Medium|文章正文图片|—|[MediumParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/MediumParser.swift)|已实现待测|[OverseasBatch2bTests](../CloudnKit/Tests/CloudnKitTests/OverseasBatch2bTests.swift)|
+|Bangumi|条目讨论、小组话题、日志|—|[BangumiParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/BangumiParser.swift)|已实现待测|[OverseasBatch2bTests](../CloudnKit/Tests/CloudnKitTests/OverseasBatch2bTests.swift)|
+|YouTube|仅识别并提示受限|—|VideoPlatform.isAvailable|受限|未运行受限流程|
+|Facebook|视频、Reels、图片帖|账号|[FacebookParser](../CloudnKit/Sources/CloudnKit/Video/Parsers/FacebookParser.swift)|已实现待测|[FacebookXiaoheiheTests](../CloudnKit/Tests/CloudnKitTests/FacebookXiaoheiheTests.swift)、[OverseasLoginTests](../CloudnKit/Tests/CloudnKitTests/OverseasLoginTests.swift)|
+|小黑盒|仅识别并提示受限|—|VideoPlatform.isAvailable|受限|未运行受限流程|
+|微信视频号|仅识别并提示受限|—|VideoPlatform.isAvailable|受限|未运行受限流程|
+
+## 保留 Cloudn · 网盘
+
+[18 个注册项](../CloudnKit/Sources/CloudnKit/Share/ShareResolver.swift) 由 [AccountStore](../Cloudn/Services/AccountStore.swift)、[账号密码提供方](../CloudnKit/Sources/CloudnKit/Share/PasswordLogin.swift)、[管理与分享协议](../CloudnKit/Sources/CloudnKit/Share/DriveManager.swift) 和具体实现交叉核对。17 类有分享路径，17 类有个人盘路径。
+
+- 首页 → 分享浏览。分别测试空码、错误提取码、目录分页、单文件、超限文件与转存。游客列指免登录下载路径，要求链接和访问权限有效。可浏览不保证可下载。
+- 网盘 → 账号 → MyDriveView。下表“读写”包括个人盘列目录、取文件、上传、新建目录、改名、移动、删除。各操作独立用测试目录和副本验收，分别测空间不足、同名、取消与无写权限。配额取自服务端。未知上限必须根据账号等级和接口结果实测。
+- 转存列只指从分享存入自己网盘。分享列为个人盘创建链接的选项，常规为永久、1、7、30 天，具体以服务为准。“管理”含查看和撤销，需资源所有者权限。云端离线任务在服务端运行，HTTP 含 HTTPS。每项分别测试新建、查询与可用操作，禁止据此推断本机协议。
+- 各行最后一列标出源码关联的测试夹具。独立 OAuth 登录待配置，Dropbox 另有手动令牌入口（b2dc073），其他条件以源文件和响应为准。网盘实测均待授权。
+
+|平台与实现|账号入口 / 游客下载|个人盘 / 配额|转存|分享创建与权限|云端离线|操作与大小边界|状态 / 用例|
+|---|---|---|---|---|---|---|---|
+|夸克网盘 · [QuarkFamily](../CloudnKit/Sources/CloudnKit/Share/QuarkFamily.swift)|网页/可|读写/有|有|常规|受限|游客约50MB，需核实服务策略|已实现待测 · [DriveManagerQuarkBaiduTests](../CloudnKit/Tests/CloudnKitTests/DriveManagerQuarkBaiduTests.swift)、[QuarkFamilyTests](../CloudnKit/Tests/CloudnKitTests/QuarkFamilyTests.swift)|
+|UC 网盘 · [QuarkFamily](../CloudnKit/Sources/CloudnKit/Share/QuarkFamily.swift)|网页/可|读写/有|有|常规|—|仅正常下载路径，受限预览已移除|已实现待测 · [DriveManagerQuarkBaiduTests](../CloudnKit/Tests/CloudnKitTests/DriveManagerQuarkBaiduTests.swift)、[QuarkFamilyTests](../CloudnKit/Tests/CloudnKitTests/QuarkFamilyTests.swift)|
+|迅雷网盘 · [Xunlei](../CloudnKit/Sources/CloudnKit/Share/Xunlei.swift) [XunleiOffline](../CloudnKit/Sources/CloudnKit/Share/XunleiOffline.swift)|网页/否|读写/有|有|常规|HTTP、磁链、电驴、FTP、thunder|上传分片约5MB，至多10000片|已实现待测 · [DriveManagerXunlei115Tests](../CloudnKit/Tests/CloudnKitTests/DriveManagerXunlei115Tests.swift)、[DrivePlatformTests](../CloudnKit/Tests/CloudnKitTests/DrivePlatformTests.swift)|
+|百度网盘 · [Baidu](../CloudnKit/Sources/CloudnKit/Share/Baidu.swift) [BaiduOffline](../CloudnKit/Sources/CloudnKit/Share/BaiduOffline.swift)|网页/否|读写/有|有|常规|HTTP、磁链、电驴、FTP|拒绝空上传，2048片，普通4MB，会员16或32MB|已实现待测 · [DriveManagerQuarkBaiduTests](../CloudnKit/Tests/CloudnKitTests/DriveManagerQuarkBaiduTests.swift)、[DrivePlatformTests](../CloudnKit/Tests/CloudnKitTests/DrivePlatformTests.swift)|
+|139 网盘 · [C139](../CloudnKit/Sources/CloudnKit/Share/C139.swift)|网页/否|读写/有|有|常规|—|上传检查50GB|已实现待测 · [DriveManager123C139Tests](../CloudnKit/Tests/CloudnKitTests/DriveManager123C139Tests.swift)、[DrivePlatformTests](../CloudnKit/Tests/CloudnKitTests/DrivePlatformTests.swift)|
+|123 云盘 · [Pan123](../CloudnKit/Sources/CloudnKit/Share/Pan123.swift) [Pan123Offline](../CloudnKit/Sources/CloudnKit/Share/Pan123Offline.swift)|网页或密码/否|读写/有|有|常规|HTTP、磁链|文件限制依账号|已实现待测 · [DriveManager123C139Tests](../CloudnKit/Tests/CloudnKitTests/DriveManager123C139Tests.swift)、[DrivePlatformTests](../CloudnKit/Tests/CloudnKitTests/DrivePlatformTests.swift)|
+|115 网盘 · [Pan115](../CloudnKit/Sources/CloudnKit/Share/Pan115.swift) [Pan115Offline](../CloudnKit/Sources/CloudnKit/Share/Pan115Offline.swift)|网页/依设置|读写/有|有|永久、1、3、7、15天|HTTP、磁链、电驴、FTP|上传按服务上限，超过10MB分片|已实现待测 · [DriveManagerXunlei115Tests](../CloudnKit/Tests/CloudnKitTests/DriveManagerXunlei115Tests.swift)、[DrivePlatformTests](../CloudnKit/Tests/CloudnKitTests/DrivePlatformTests.swift)|
+|光鸭云盘 · [GuangYa](../CloudnKit/Sources/CloudnKit/Share/GuangYa.swift) [GuangYaOffline](../CloudnKit/Sources/CloudnKit/Share/GuangYaOffline.swift)|密码/可|读写/有|有|常规|HTTP、磁链、电驴、FTP|上传至多10000片|已实现待测 · [DriveManagerLanzouGuangYaTests](../CloudnKit/Tests/CloudnKitTests/DriveManagerLanzouGuangYaTests.swift)、[DrivePlatformTests](../CloudnKit/Tests/CloudnKitTests/DrivePlatformTests.swift)|
+|蓝奏云优享版 · [ILanzou](../CloudnKit/Sources/CloudnKit/Share/ILanzou.swift)|密码/可|读写/有|有|—|—|上限依账号|已实现待测 · [DriveManagerLanzouGuangYaTests](../CloudnKit/Tests/CloudnKitTests/DriveManagerLanzouGuangYaTests.swift)、[DrivePlatformTests](../CloudnKit/Tests/CloudnKitTests/DrivePlatformTests.swift)|
+|蓝奏云 · [Lanzou](../CloudnKit/Sources/CloudnKit/Share/Lanzou.swift)|密码或网页/可|读写/无|无|永久|—|普通上传约100MiB及扩展名限制|已实现待测 · [DriveManagerLanzouGuangYaTests](../CloudnKit/Tests/CloudnKitTests/DriveManagerLanzouGuangYaTests.swift)、[LanzouTests](../CloudnKit/Tests/CloudnKitTests/LanzouTests.swift)|
+|阿里云盘 · [Aliyun](../CloudnKit/Sources/CloudnKit/Share/Aliyun.swift) [AliyunDrive](../CloudnKit/Sources/CloudnKit/Share/AliyunDrive.swift)|网页/否|读写/有|有|常规|—|按服务分片和返回上限|已实现待测 · [AliyunDriveTests](../CloudnKit/Tests/CloudnKitTests/AliyunDriveTests.swift)、[GlobalDriveTests](../CloudnKit/Tests/CloudnKitTests/GlobalDriveTests.swift)|
+|Google 云端硬盘 · [GoogleDrive](../CloudnKit/Sources/CloudnKit/Share/GoogleDrive.swift) [GoogleDriveAPI](../CloudnKit/Sources/CloudnKit/Share/GoogleDriveAPI.swift)|OAuth/可|读写/有|有|公开查看或编辑、永久、管理|—|Docs导出约10MB限制，上传分片为256KiB倍数|OAuth 外部阻塞 · [CredentialRenewalTests](../CloudnKit/Tests/CloudnKitTests/CredentialRenewalTests.swift)、[GlobalDriveTests](../CloudnKit/Tests/CloudnKitTests/GlobalDriveTests.swift)|
+|OneDrive · [OneDrive](../CloudnKit/Sources/CloudnKit/Share/OneDrive.swift) [OneDriveGraph](../CloudnKit/Sources/CloudnKit/Share/OneDriveGraph.swift)|OAuth/可|读写/有|无|公开或组织、查看或编辑、密码、管理|—|上传分片为320KiB倍数，权限依租户|OAuth 外部阻塞 · [CredentialRenewalTests](../CloudnKit/Tests/CloudnKitTests/CredentialRenewalTests.swift)、[GlobalDriveTests](../CloudnKit/Tests/CloudnKitTests/GlobalDriveTests.swift)|
+|PikPak · [PikPak](../CloudnKit/Sources/CloudnKit/Share/PikPak.swift) [PikPakDrive](../CloudnKit/Sources/CloudnKit/Share/PikPakDrive.swift)|密码/否|读写/有|有|常规|HTTP、磁链、电驴|上传按约10MB分片|已实现待测 · [PikPakTests](../CloudnKit/Tests/CloudnKitTests/PikPakTests.swift)|
+|天翼云盘 · [Cloud189](../CloudnKit/Sources/CloudnKit/Share/Cloud189.swift) [Cloud189Drive](../CloudnKit/Sources/CloudnKit/Share/Cloud189Drive.swift)|密码或网页/否|读写/有|有|永久、1、7天|—|上传分片按文件大小调整|已实现待测 · [Cloud189Tests](../CloudnKit/Tests/CloudnKitTests/Cloud189Tests.swift)|
+|Dropbox · [Dropbox](../CloudnKit/Sources/CloudnKit/Share/Dropbox.swift)|手动令牌或自配OAuth/可|读写/有|无|公开查看、付费密码与到期、管理|HTTP，20GB，列表限会话|文件直链约4小时，文件夹ZIP限20GB及一万项，上传单片不超过150MB|已实现待测 · [DropboxTests](../CloudnKit/Tests/CloudnKitTests/DropboxTests.swift)|
+|城通网盘 · [CtFile](../CloudnKit/Sources/CloudnKit/Share/CtFile.swift)|无/可|无/无|无|—|—|仅分享，需核对访客限制|已实现待测 · [ShareOnlyDrivesTests](../CloudnKit/Tests/CloudnKitTests/ShareOnlyDrivesTests.swift)|
+|WebDAV · [WebDAV](../CloudnKit/Sources/CloudnKit/Share/WebDAV.swift)|服务器凭据/无分享|读写/有|无|—|—|需服务器支持写操作与配额属性|已实现待测 · [WebDAVTests](../CloudnKit/Tests/CloudnKitTests/WebDAVTests.swift)|
+
+## 保留 Cloudn · 使用流程
+
+下列 Swift 名均对应同名文件或类型。[界面](../Cloudn/Views) 调用 [服务](../Cloudn/Services) 及 [CloudnKit](../CloudnKit/Sources/CloudnKit)。[测试目录](../CloudnKit/Tests/CloudnKitTests) 下的类名省略 Tests 后缀。下表的用例列给出已存在的测试或待执行项。
+
+|入口与能力|源码|条件与验收|状态|实测证据或待测项|
+|---|---|---|---|---|
+|首页输入、粘贴与拖入|ResolveView、LinkDrop、ShareLinkParser、VideoLinkParser|混合分享文字、提取码、短链，核对目标和错误|已实现待测|LinkParser、ResolveFlow，短链需联网|
+|首页口令|QuarkKouling、XunleiKouling|分别测试本地识别、拒绝外部服务和超时，第三方服务需自有配置及同意|外部阻塞|QuarkKouling、XunleiKouling，服务待配|
+|首页批量、收藏、最近|BatchView、BatchJob、BookmarksView、BookmarkStore|重复、无效、部分失败，重启核对记录|已实现待测|ResolveFlow，持久化界面待测|
+|结果选择与多条展开|VideoResultView、BilibiliCollections、ProfileCollections|选择实际格式、清晰度、分 P、主页、字幕与图集，核对分页去重|已实现待测|DomesticVariants、OverseasVariants、CollectionsSubtitles、ProfileCollections|
+|任务 → HTTP 下载|DownloadStore、DownloadEngine、RangeTransfer|调试入口用回环下载 5,242,919 字节，校验 Documents，重启再检查文件|实测通过|[0679322 双模拟器](https://github.com/Darkspace-As/lanfetch/actions/runs/51578696003/job/159415041882)，不含手动点按|
+|任务 → 暂停、继续、重试、过期刷新|DownloadEngine、DownloadStore、RetryPolicy|HTTPS、未知长度、零字节、200/206/416、URL 失效、账号过期、同长度换源。无有效验证器重下|已实现待测|DownloadEngine、RangePlan、DownloadResilience、CredentialRenewal，真实过期未测|
+|任务 → 分组、多选与来源|DownloadsView、DownloadModels、RangeTransfer|按组批量暂停、删除和重试，强校验下多来源缺一路不拼错片|已实现待测|ChunkScheduler、DownloadEngine，跨站样例待测|
+|设置 → 下载与代理|DownloadSettingsViews、NetworkProxyView、RateLimiter、WebProxy|对 HTTP、WebKit 分别测代理和速度，不推及后台与 BT|已实现待测|DownloadSettings，流量实测待做|
+|任务 → 后台交接|BackgroundTransfers、DownloadEngine|系统 URLSession 委托，锁屏、重启、被系统回收、主动强退分测，返回 200/416 禁止拼接|系统受限|BackgroundHandoff，未做真机|
+|网盘 → 上传与临时副本|UploadStore、TransferReceipt、Baidu|选测试文件上传，取消与断网，清理前校验父目录、任务记录和唯一副本|已实现待测|UploadDrive、UploadSupport、Upload115、TransferReceipt，服务端未测|
+|结果或浏览器 → HLS|HLSTransfer、MediaProbe|自有多档播放列表、分片丢失与重新进入，不允许受保护媒体|已实现待测|HLSVariants，设备播放待测|
+|结果 → 分轨合并、字幕|MediaTools、VideoResultView|自制音视频检查时长与同步，按实际轨道导出字幕。无通用 MPD 支持|已实现待测|CollectionsSubtitles，合轨待测|
+|文件 → 转封装|TSRemuxer、MKVRemuxer、MediaTools|分别验证可用轨、未知编码及截断文件。仅限受支持的封装和编码组合|已实现待测|TSRemuxer、MKVRemuxer，未测相册兼容|
+|结果或文件 → 保存图片、实况|LivePhoto、MediaTools、AppModel|自有配对图片与短片，拒绝相册权限后保留文件|已实现待测|LivePhotoParsing，Photos 待测|
+|结果、网盘、文件 → 预览|MediaPreview、RemoteFilePreview、FilePreview、TextPreview|在线播放，本地音视频、文本编码、超大文件和不可预览类型|已实现待测|待设备回归|
+|首页 → 浏览器|SnifferView、PageMediaScanner、WebLoginView|授权会话、响应下载接管、媒体发现、退出登录后隔离|已实现待测|PageMediaScanner、OverseasLogin，WebKit 待测|
+|浏览器 → MSE/blob 录制|MSERecorder、MSESegments|只测页面实际追加且能捕获的自有媒体片段，切后台或页面丢失须中止或保留结果，任意 blob 不保证可读|系统受限|MSESegments，录制待测|
+|首页 → 磁链或种子|TorrentView、TorrentFetchStore、TorrentSwarm、TorrentStorage|本机测试种子，获取元数据、选择文件、校验错误块、重启续传、目录越界拒绝|已实现待测|Torrent、DownloadResilience，未测真实对等网络|
+|首页 → GitHub|GitHubViews、GitHub|目录、分支与标签引用、Release 资产、raw 各测一次，私库需合法令牌并核对线路不外泄|已实现待测|GitHub，私库及重定向联测待做|
+|系统分享表 → 首页待处理|CloudnShare、ShareInboxBanner|同一 App Group 确认或忽略，过期清除，不可用时手动复制|已实现待测|已验证嵌入，未实测跨进程|
+|文件 → 查找、拖出与导出|LocalFilesView、DocumentPicker、AppSettings|系统文件 App、默认目录、外部书签撤销、同名、满盘和导出失败|已实现待测|DownloadImport，权限及满盘待测|
+|主屏与锁屏|QuickActions、Notifier、DownloadActivity、CloudnWidget|冷启动快捷入口、通知允许和拒绝、实时活动进度与结束|系统受限|已验证扩展嵌入，真机待测|
+|我的 → 多账号与凭据备份|AccountListView、AccountStore、AuthBackupView、AuthBackup、Keychain|切换账号、过期、重新授权、本人导出后恢复，备份不含下载文件|已实现待测|CredentialRenewal、PasswordLogin，跨设备待测|
+|我的 → 设置、更新、诊断|SettingsView、Theme、UpdateChecker、DownloadDebugView、Log|明暗主题、大字、读屏、减少动画，检查版本并审阅脱敏日志|已实现待测|UpdateChecker，无正式发行|
+|五区导航与 iPad|AppTabView、LocalFilesView、LinkDrop|首页、任务、网盘、文件、我的，分栏、窗口缩放、键盘和拖放分别验收|已实现待测|已测两种模拟器启动，交互与辅助功能待测|
+
+## 吸收 Woodearth
+
+对照 [core](https://github.com/TinyXit/woodearth-downloader/tree/225d661e0dc5127d991a1378f53377f1457e795e/app/src/main/java/com/woodearth/downloader/core) 与其中 plugin 子目录。仅复用 CloudnKit 的账号、队列和文件发布路径。规则会话不共享账号。
+
+|来源与功能|iOS 入口及证据|适用条件和验收|状态|实测证据|
+|---|---|---|---|---|
+|Models.kt、DownloadEngine.kt，分片与连接|851f2ef · 下载设置和任务选项 TransferOptionsView、RangeTransfer|任务 1–16 个连接，初始分片独立到 64，自动档按大小约每 4 MiB 一路，服务器不满足要求降级|已实现待测|TransferPolicy、ChunkScheduler，设备资源与速度待测|
+|TaskManager.kt，队列|851f2ef · DownloadsView、DownloadEngine|高优先级先入槽，同级保序，运行任务不抢占，批量控制复用原入口，核对速率和分片进度|已实现待测|TransferPolicy，交互待测|
+|Plugin.kt、PluginPack.kt，本地包|9eafcf2 · 首页或设置 → RuleLibraryView、RuleArchive|导入单个 plugin.json 的 ZIP，核对来源、权限和校验值，启停、原包导出、升级、回滚与删除|已实现待测|[自制夹具](../Examples/README.md)，未验证外部包|
+|PluginEngine.kt，授权与解析|9eafcf2 · 规则 → 选画质 → 输入链接 → 授权 → 确认 → 原队列|仅单站 HTTPS、单步 JSON、可选一次性表单、匿名直链，禁止跨站、重定向和未声明权限|已实现待测|d2181c4 · RulePluginTests 用自制包和模拟 HTTPS 从配置、授权测至原队列保存字节，真实服务待测|
+|PluginSource.kt，来源与维护|RuleLibrary 本地包固定版本，最多 32 项，每项留一个前版|固定官方源与自定义订阅需分开验签、缓存、回滚及诊断，包体需单独审查|待实现|无联网源与外置包兼容结论|
+|网页与界面脚本|无执行入口|需隔离 WebKit、导航、子资源、桥接、授权与存储|待实现|无，未知规则直接拒绝|
+|NetworkGuard.kt，网络策略|分片与连接 → 新增普通文件仅在 Wi-Fi 下载，DownloadStore、DownloadEngine、RangeTransfer|前台按网络调度并禁止蜂窝，离线排队后自动恢复，手动暂停保持。排除解析、HLS、分轨、BT、上传与后台交接|已实现待测|ea86cda · 测试注入网络变化并核对文件内容与手动暂停，设备切网未测|
+|文件命名、子目录与冲突策略|任务长按 → 任务选项，TransferOptionsView、DownloadDestination|普通文件可选自动编号或遇同名停止，保留原件。无覆盖选项。外部目录先暂存再发布|已实现待测|DownloadEngine 测冲突重试、目录链接、外部复制，文件提供商撤权待测|
+
+## 新增能力
+
+|来源|入口和源码|适用条件与验收|状态|实测证据|
+|---|---|---|---|---|
+|[RFC 5854](https://www.rfc-editor.org/rfc/rfc5854.html) 与 aria2 设计，b687372|首页 → MetalinkView → 勾选 → 原队列，Metalink、DownloadEngine|UTF-8 清单 ≤512 KiB，最多 128 文件、各 16 个 HTTPS 地址，必须有长度及 SHA-256。按优先级失败切换，校验失败不得发布|已实现待测|Metalink、DownloadEngine，本地夹具与真实站点分开|
+|LanFetch 39b82c7|临时转存后 → TransferReceipt|记录丢失或目录不符禁止删除，可能留空目录或副本|已实现待测|TransferReceipt，未用用户网盘|
+|LanFetch 73bc93d|启动与任务更新 → DownloadArchive、Keychain|旧任务表和备份迁移、损坏回退、密钥锁定时保护原数据|已实现待测|3681563 · ArchiveTests，Apple 与 Linux 分开计|
+|[扩展清单](OPEN_SOURCE.md)|FTP/FTPS/SFTP、媒体扩展、BT 兼容与存储|每批先跑本地样例与构建成本评估|待实现|无嵌入外部引擎的结果|

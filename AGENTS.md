@@ -5,3 +5,10 @@
 - 只用授权样例和本地夹具。保护受限路径应在请求前拒绝，不引入绕过实现、共享应用密钥、令牌或真实账号。避免输出原始链接、Cookie、凭据与本地私有路径。
 - 修改下载逻辑需跑 CloudnKit 测试及本地 HTTP 集成测试，涉及 UI 需模拟器验证。分开记录编译、运行、真机与后台结果，更新能力矩阵、测试报告及 HANDOFF。
 - 修改第三方代码保留许可和出处。每次升级应对比导入清单，重新审查扩展、SDK、服务标识和工作流。
+
+## 接续开发
+
+- 先读 HANDOFF.md、docs/TEST_REPORT.md 与 docs/CAPABILITY_MATRIX.md。检查当前 worktree、远端、分支和未提交变更后再操作。需要并行时隔离模块或 worktree。
+- 默认运行 `bash scripts/test-core.sh`。Apple 专项在 CloudnKit 下执行 `swift test --filter 'RulePluginTests|ArchiveTests'`。界面或签名变更用干净的 iPhone 和 iPad 模拟器执行 `bash scripts/simulator.sh`，保留 job 链接。CI 只验证开发分支代码，不自动发布。
+- 扩展接入已有 DownloadRequest / DownloadEngine。授权、重定向、缓存与存储在请求和落盘时检查。不得把网页会话、Cookie 或 Token 暴露给插件、镜像、共享容器或诊断。
+- 新协议和处理库按 docs/OPEN_SOURCE.md 的选择记录逐项试验。Android、Windows 和 macOS 客户端留待后续独立项目。不得清除用户原件或私自迁移其他应用容器。

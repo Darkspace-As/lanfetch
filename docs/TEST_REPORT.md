@@ -1,0 +1,36 @@
+# 测试报告 · 2026-12-24
+
+[开发分支](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) · [Actions](https://github.com/Darkspace-As/lanfetch/actions/workflows/ios.yml)。当前工作站是 Windows，未安装 Xcode 或 Swift。核心测试实际由 GitHub 托管的 Swift 工具链执行，iOS 构建与启动由托管 Mac 执行。下表按 job 记录，个别绿色 job 所在的总工作流未通过，不能混用不同版本的结论。
+
+## 已完成的检查
+
+|阶段 / 提交|环境和证据|结果与边界|
+|---|---|---|
+|A · 0b3bc09|[Apple 核心](https://github.com/Darkspace-As/lanfetch/actions/runs/51578110786/job/159413095896)|630 项通过，含本地测试服务|
+|A · 0b3bc09|[Xcode 26.3](https://github.com/Darkspace-As/lanfetch/actions/runs/51578110786/job/159413095293)|原生主应用和两个扩展完成构建。两个模拟器均记录进程启动，iPad 尾部检查完成前主动取消该轮，不计完整通过|
+|B · 0679322|[模拟器 job 成功](https://github.com/Darkspace-As/lanfetch/actions/runs/51578696003/job/159415041882)|Xcode 26.3，iPhone 17 Pro 与 iPad Pro 13-inch (M5)。分别启动、下载、逐字节比对 5,242,919 字节、打开任务 URL、终止并再启动、检查文件仍在。该版独立核心 job 未获得 macOS 运行器|
+|C · 851f2ef / D · b687372|[第一轮](https://github.com/Darkspace-As/lanfetch/actions/runs/51579209236/job/159416755624) / [第二轮](https://github.com/Darkspace-As/lanfetch/actions/runs/51579573062/job/159417984956)|分别 638 与 641 项中有一项失败。零字节单流读取结束后重复领取工作，48d013f 修复。两轮旧模拟器校验取消|
+|C · 9eafcf2|[Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51580131520/job/159419875772)|644 项通过。该轮 Apple job 未获运行器|
+|E · 73bc93d|[Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51581346296/job/159423886913)|647 项通过，覆盖密钥不可用与临时副本保护。后续已知 Apple 类型冲突后取消排队校验|
+|C/E · ea86cda|[Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51582235692/job/159426884852) / [Apple](https://github.com/Darkspace-As/lanfetch/actions/runs/51582235692/job/159426884231)|649 项通过。Apple 编译中 AES 与包内同名类型冲突，3681563 明确使用 CryptoKit.AES.GCM 后重新验证|
+|C/E · 3681563|[Linux Swift 6.4.3](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770/job/159428051366)|651 项通过、0 失败。包含 Dropbox 独立回调、模拟插件完整文件链路、版本切换和回滚。测试桩有 Linux URLProtocol 的 Sendable 警告|
+|C/E · 3681563|[Apple 专项](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770/job/159428050806)|RulePluginTests 和 ArchiveTests 步骤通过，含 Apple Deflate 读取和 CryptoKit 迁移、篡改检测及备份回退|
+
+## 样本与验收方法
+
+1. 核心使用 `bash scripts/test-core.sh`。脚本在 127.0.0.1:8765 启动 [夹具服务](../CloudnKit/Tests/Server/test_server.py)，导出 CLOUDN_TEST_SERVER 后在包目录运行 `swift test`。直接运行 swift test 可能跳过服务器用例。
+2. iOS 使用全新测试模拟器，执行 `bash scripts/simulator.sh build` 和 `bash scripts/simulator.sh run`。脚本检查两个 .appex 均已嵌入，在 Debug 模拟器用固定参数调用 AppModel → DownloadStore → DownloadEngine。测试文件第 i 个字节为 `(7*i+3) % 251`。这条路径没有自动点按首页、预览、通知或授权弹窗。6c6b3a6 起还要求解锁并重新加载完成任务、校验归档前缀及文件名不以明文出现。
+3. [规则夹具](../Examples/README.md) 通过 URLProtocol 在本地提供登录、会话、JSON 资源和文件响应。testImportedRuleToSavedBytes 把单站规则导入本地库，选 hd 后重新加载，使用一次性测试码，在原下载队列确认最终文件内容和匿名下载。testInstallConfigureReopenUpgradeAndRollback 校验禁用状态、无效画质、版本固定、重载和回滚。实际外置插件和第三方服务未验证。
+4. [下载用例](../CloudnKit/Tests/CloudnKitTests/DownloadEngineTests.swift) 覆盖零字节、Range 不符、同名、暂停恢复、HLS、镜像失败、哈希错误和禁止重定向。testWiFiGateStopsAndResumesOnlyEligibleTasks 注入网络变化，检查排队、拒绝后台交接、断开、恢复、手动暂停保持和字节一致。testSameSizeNewETagRestarts 与 testBackgroundRejectsWrongIdentity 在 BackgroundHandoffTests。模拟后台委托不能证明系统调度成功。
+5. [转存用例](../CloudnKit/Tests/CloudnKitTests/TransferReceiptTests.swift) 使用内存记录核对路径、原件 ID、父目录和目录内容。未删除任何真实云端文件。未调用真实登录或受保护音乐测试。
+
+## 仍需单独验收
+
+|层级|未通过或未执行范围|
+|---|---|
+|界面|iOS 17 回退、分栏方向切换、窗口变化、快捷键、拖放、VoiceOver、大字、深色与减少动画。分享、实时活动必须在系统里交互验证|
+|设备|未签名安装到 iPhone 或 iPad。无升级、卸载重装、锁屏与首次解锁、低电量、满盘、长时内存和能耗结论|
+|后台|普通 HTTP/HTTPS 需分别测进入后台、系统回收、强退、断网、过期和响应改变。HLS、分轨、BT、上传、外部目录写入和网页录制需验证暂停、中断与用户可见结果|
+|平台|44 个启用的内容解析器、18 类网盘的适用操作、私有 GitHub、认证刷新、部分服务身份和资源授权均缺独立在线回归|
+|扩展|自定义与官方订阅、脚本或网页插件、原始第三方包、FTP/FTPS/SFTP 与可选库不计入实测|
+|分发|无签名 IPA、TestFlight 或正式 Release。未合并主分支、未更改可见性|

@@ -1,0 +1,24 @@
+# 澜取交接 · 2026-12-24
+
+只在 [codex/ios-cloudn-foundation](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) 接续。起点 main `edcea8a9fc0c2f41fffb089bab012c3dbe3c1390`。保留上游 SwiftUI 工程与 CloudnKit，开发仅限 iPhone 和 iPad。没有正式发布、合并或改写历史。
+
+|阶段|已推送的代码提交与范围|验收位置|
+|---|---|---|
+|A|[0b3bc09](https://github.com/Darkspace-As/lanfetch/commit/0b3bc09e0ce6b86826a5c4eda563763fd93ca8a7) 应用、扩展、资源、测试与许可|[引入差量](docs/upstream/IMPORT.md)，Xcode 构建与核心测试|
+|B|[0679322](https://github.com/Darkspace-As/lanfetch/commit/0679322351728fc08c2125a5013f2dfd04827b29) 身份、五区导航、分享收件箱、文件页，[b2dc073](https://github.com/Darkspace-As/lanfetch/commit/b2dc073bc1bbd9b8d9a15ef1cff25d12d0a25cb1) 独立 Dropbox|双设备模拟器回环下载。平台和无障碍回归未完成|
+|C|[851f2ef](https://github.com/Darkspace-As/lanfetch/commit/851f2ef7e112a2d14d0e97f7dea4ba539c310868) 调度与分片，[48d013f](https://github.com/Darkspace-As/lanfetch/commit/48d013f9c0a2271e8444745e1782630c70eaed85) 零字节，[9eafcf2](https://github.com/Darkspace-As/lanfetch/commit/9eafcf2c8cd69cdd2125fa66b9e20311c8bf139e) 本地规则，[ea86cda](https://github.com/Darkspace-As/lanfetch/commit/ea86cda83ffc1eb70dfa3a38274246eddc965a4f) Wi-Fi 和后台策略，[d2181c4](https://github.com/Darkspace-As/lanfetch/commit/d2181c42e10dc5a92939a4a8b049e3f3ad0df03e) 插件端到端夹具，[fbe3ff0](https://github.com/Darkspace-As/lanfetch/commit/fbe3ff03abe4eb7a32576f5649ff5b79a6596fd4) 任务保存选项|[能力矩阵](docs/CAPABILITY_MATRIX.md) 和 [规则说明](Examples/README.md)。仅单步规则子集|
+|D|[b687372](https://github.com/Darkspace-As/lanfetch/commit/b68737220ae0af82c145b6fbf315ec5b1e744356) Metalink 导入与保存校验|[扩展清单](docs/OPEN_SOURCE.md)。未引入第二个传输引擎|
+|E|[39b82c7](https://github.com/Darkspace-As/lanfetch/commit/39b82c7e2832753bbd2d0ae775d186620c4f9b37) 临时副本与 UC 限制，[73bc93d](https://github.com/Darkspace-As/lanfetch/commit/73bc93d68d4fd2c05e00f2555f0128cfa3ed5a4b) 存档，[3681563](https://github.com/Darkspace-As/lanfetch/commit/3681563fb9aa7f96d02be29c52ea7da356715c89) Apple 类型修复，[6c6b3a6](https://github.com/Darkspace-As/lanfetch/commit/6c6b3a64c58534f2eabe0da145e7834a839d6626) 重启检查|[测试报告](docs/TEST_REPORT.md)，真机与分发尚未验收|
+
+## 下轮顺序
+
+1. 进入原分支后检查 `git status -sb`、`git remote -v` 和最新 Actions。文档提交不触发代码 CI。按测试报告区分代码 SHA 与文档 SHA。
+2. 对照矩阵，用自有资源逐项补齐入口到落盘的设备回归。优先分享扩展、系统后台交接与重启、外部目录撤权、任务切网、账号过期与副本身份校验。留存失败类型和脱敏证据。
+3. 以已获许可的真实单站包验证旧格式，把固定官方源与用户源分别设计审查、缓存与撤销机制。网页与脚本执行前补充网络子资源、会话和存储隔离测试。新增协议按选型表逐批验证。
+4. 分发前处理应用图标、非商业表述与 AGPL 口径、商店协议、网页接口和依赖许可。核实版本更新渠道、安装、回滚与对应源码入口。保留说明和历史，勿从早期导入快照发版。
+
+## 最少外部条件
+
+- 真机需 Apple 团队签名权限、三项 App ID 和主应用与分享共用的 App Group，设备需可用于开发测试。标识与回调见 [架构决策](docs/ARCHITECTURE.md)。
+- 启用特定服务时才需要自有 Microsoft、Google、Dropbox 客户端注册与回调，以及获授权的口令服务配置。请在本机构建配置和系统授权页面完成，勿通过仓库、聊天或日志传输私钥、口令、Cookie 和访问令牌。
+- 线上验收需要专用测试账号、本人有权处理的样本、隔离目录与可审查的插件包。云端副本核验不符时会保留，可能留下空目录。禁止自动清除来源不明的遗留对象。
