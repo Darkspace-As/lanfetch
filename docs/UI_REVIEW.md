@@ -2,6 +2,8 @@
 
 本页记录改动、验收路径和判断标准。执行结果以 [测试报告](TEST_REPORT.md) 为准。未实际登录的平台、未启动的设备和未点按的界面均保留待测状态。
 
+[构建 4 的四组 XCUITest](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644574203) 已通过。原始截图见 [双设备对照](ui-v2/README.md)。以下表格也包含尚待设备与外部账号验证的步骤。
+
 ## 设计依据
 
 - [Cloudn 289586c](https://github.com/mengangs/Cloudn/tree/289586c48ada3ddd8656c95d589c84ee331da3fb) 的 ResolveView 输入、粘贴、链接识别与解析路径。沿用原生工程，保留用户已安装版本的持久化结构。
@@ -17,9 +19,9 @@
 |任务与详情|DownloadsView、TransferOptionsView、DownloadDebugView|切换分段和筛选，按大小翻转顺序，切换紧凑与常规，重开核对。多选不能误操作已移出筛选的任务。检查失败重试、展开分组、仅清记录与删除文件。|
 |平台与账号|AccountsView、PlatformLayoutView、AccountListView、各登录页|分段切换，排序后关闭再打开。用测试账号添加、设主、检测失效、退出、重新授权。切换账号应关闭旧目录，正常续期不应打断浏览。|
 |文件|LocalFilesView、MyDriveView、DriveShareSheet|在本机目录搜索及排序，切到已连接网盘，返回后核对文件与队列。核实权限受限时的管理操作、上传、分享、外部目录撤权和导出。|
-|预览|FilePreview、TextPreview|打开文本、图片和自有视频。核对文件名、关闭、分享、菜单、横屏。全屏操作不遮挡播放控件，开启读屏时视频顶栏不定时收起。|
+|预览|FilePreview、TextPreview|打开文本、图片和自有视频。核对文件名、关闭、分享、菜单、横屏。全屏操作不遮挡播放控件，开启读屏时视频顶栏不会自动隐藏。|
 |插件|PluginHubView、RuleLibraryView、RuleSourcesView|从文件和链接导入，在权限审阅处取消或继续。搜索 GitHub 示例，解析并勾选。核对无效摘要、跨来源、缓存、同标识多版本、启停、配置、更新、回滚和卸载。|
-|设置与帮助|SettingsView、ThemeView、NetworkProxyView、AuthBackupView|从首页直接进入各设置。用独立样例导入备份，确认错误口令不会覆盖账号。切换主题、重新选色与重启，检查代理、诊断、更新、关于、许可、隐私与帮助。|
+|设置与帮助|SettingsView、ThemeView、NetworkProxyView、AuthBackupView|从设置首页直接进入各分类。用独立样例导入备份，确认错误口令不会覆盖账号。切换主题、重新选色与重启，检查代理、诊断、更新、关于、许可、隐私与帮助。|
 |弹窗与操作|NativeEdges、系统 Sheet、Menu、确认对话框|取消选择、离开后异步回调、网络失败、空目录与无结果都有返回路径。iPad 上核对弹出菜单锚点和系统文件选择器。|
 
 ## 复现环境

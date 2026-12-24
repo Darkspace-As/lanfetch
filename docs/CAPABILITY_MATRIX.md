@@ -122,7 +122,7 @@
 |主屏与锁屏|QuickActions、Notifier、DownloadActivity、CloudnWidget|冷启动快捷入口、通知允许和拒绝、实时活动进度与结束|系统受限|已验证扩展嵌入，真机待测|
 |平台 → 多账号、设置 → 账号与备份|AccountListView、AccountStore、AuthBackupView、AuthBackup、Keychain|切换账号、过期、重新授权、本人导出后恢复，备份不含下载文件|已实现待测|CredentialRenewal、PasswordLogin，跨设备待测|
 |设置 → 更新、诊断|SettingsView、Theme、UpdateChecker、DownloadDebugView、Log|明暗主题、大字、读屏、减少动画，检查版本并审阅脱敏日志|已实现待测|UpdateChecker，无正式发行|
-|六区导航与 iPad|AppTabView、LocalFilesView、LinkDrop|首页、任务、平台、插件、文件、设置，分栏、窗口缩放、键盘和拖放分别验收|已实现待测|已测两种模拟器启动，交互与辅助功能待测|
+|六区导航与 iPad|AppTabView、LocalFilesView、LinkDrop|首页、任务、平台、插件、文件、设置，分栏、窗口缩放、键盘和拖放分别验收|已实现待测|两种模拟器启动与 iPhone 导航通过，分屏、硬件键盘和辅助功能待测|
 
 ## 吸收 Woodearth
 
@@ -168,3 +168,4 @@
 |澜取 a230afc|Xcode Release → [未签名设备包](https://github.com/Darkspace-As/lanfetch/actions/runs/51639927028/job/159619804893)|三个 arm64 可执行文件、目标系统及标识、16 份内置插件、IPA 完整性与散列|实测通过|[包核验](TEST_REPORT.md)，真机安装与签名另计|
 |澜取 18e2bff|[Release 设备作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644573601)|核验构建 4 的主应用与扩展平台、版本及内置资源|实测通过|[设备包验证](TEST_REPORT.md)，未签名，未真机安装|
 |澜取 18e2bff|[六栏目、主题与相关问题](ui-v2/README.md)|两种模拟器检查所示状态、图标对齐与单一返回栈。脚本独立验证下载、重启、收藏、历史、账号备份、深链与主题|实测通过|[双设备模拟器](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644574242)，无生产账号|
+|澜取 18e2bff|[四组 XCUITest](https://github.com/Darkspace-As/lanfetch/blob/18e2bffa1d6efeb9d36180e6b4e4b0cfc3e05282/LanFetchUITests/NavigationTests.swift)|实际点按加号、粘贴与本地下载，按大小升降序比较行坐标，切换历史、预览、插件搜索与勾选、网盘、设置与主题横屏|实测通过|[4 项零失败](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644574203)，仅限所列的 iPhone 模拟器动作|

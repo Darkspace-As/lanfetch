@@ -20,6 +20,17 @@
 - 验证内置插件数量和 16 组示例的真实本机解析。依次切换 8 个主题并核对默认色，设置青瓷、自定义颜色与深色外观，重启后回读。
 - [16 张原始截图](ui-v2/README.md) 已检查。iPhone 主题和相关问题页各一处返回箭头。iPad 主题为两行四列，六标签可见。两端首页输入图标、快捷操作和来源列对齐。截图包含本地测试文件与暂停状态，不能用于推断真实账号登录结果。
 
+### [iPhone 模拟器 XCUITest](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644574203)
+
+[构建 4 的四项作业全部通过](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371)。[本次 UI 测试源码](https://github.com/Darkspace-As/lanfetch/blob/18e2bffa1d6efeb9d36180e6b4e4b0cfc3e05282/LanFetchUITests/NavigationTests.swift) 在 19:51:54 至 19:55:46 UTC 执行，4 个用例，0 个失败，231.616 秒。以下操作由系统模拟器实际执行。
+
+|用例与用时|已验证操作|边界|
+|---|---|---|
+|testImportAndClipboard · 51.096 秒|从加号打开 Metalink 选择页并返回。系统 PasteButton 读取调试进程写入的回环地址，在任务的已下载分段查到 Clipboard.bin|未点选真实 iCloud 文件，未用用户剪贴板数据|
+|testSortHistoryAndPreview · 61.910 秒|读取 Alpha.txt 和 Zeta.txt 两行中心坐标。按文件大小降序后两行对调，升序后恢复。已下载分段只显示完成记录。打开 Done.txt 预览、关闭、返回下载任务并复核排序|排序用两条暂停记录和一条已完成记录。全部字段及状态的逻辑另见核心测试|
+|testPluginNavigationAndSelection · 59.929 秒|导入插件 → 链接导入 → 返回文件入口 → 内置插件。搜索 GitHub，进入详情、填入示例、本地解析得到一个文件，全选并检查入队按钮启用|此界面用例止于选择。实际下载、错误包、订阅来源与回滚见核心测试|
+|testPlatformsFilesAndSettings · 58.681 秒|切到视频平台、通过更多进入文件并选网盘、返回首页、通过更多进入设置与主题。检查自选颜色、单一导航栏，旋转为横屏后仍显示主题页并恢复竖屏|未向真实网盘发起操作。横屏仅覆盖这条路径|
+
 ### 待验收边界
 
 - 未在用户的真实设备进行签名、覆盖安装、升级回滚或侧载工具兼容性验证。未使用用户旧版容器。临时目录与旧格式记录可验证兼容路径，不能证明跨签名后仍能访问旧钥匙串。

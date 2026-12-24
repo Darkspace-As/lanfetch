@@ -6,6 +6,8 @@ LanFetch — 原生多来源下载、网盘管理与插件扩展工具
 
 本轮从原开发分支 `codex/ios-cloudn-foundation` 的 [f27d0e4](https://github.com/Darkspace-As/lanfetch/commit/f27d0e46996393d24adec77675519d97b69822fc) 接续。已有账号、主题、任务存档和插件仍使用原来的存储位置。范围、回归证据和安装前提见 [更新日志](CHANGELOG.md)、[测试报告](docs/TEST_REPORT.md) 和 [交接](HANDOFF.md)。
 
+[0.2.0 (4) 构建记录](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371) 包含真实 Release 设备构建、663 个核心用例、双设备模拟器下载与重启和 4 组 iPhone 界面交互。设备包未签名，需沿用自己的侧载签名。未发布正式版本。
+
 ## 在模拟器运行
 
 在有 Xcode 26 和 iOS 模拟器的 Mac 上执行以下命令。真机须先配置自己的开发团队、应用组和标识。构建无需接入网盘或第三方账号。

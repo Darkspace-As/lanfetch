@@ -14,6 +14,7 @@
 
 - [18e2bff](https://github.com/Darkspace-As/lanfetch/commit/18e2bffa1d6efeb9d36180e6b4e4b0cfc3e05282) 统一紧凑宽度的文件和设置返回栈。iPad 限制过长的行宽，八个主题在常规宽度分两排展示。界面测试拆分为四条独立路径。
 - [设备构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644573601) 生成未签名 IPA，共 9,613,682 字节，SHA-256 为 `2be987972aeff52b04eb61948634dd2a67dac72e4bc93858195a4f9337a2ab41`。实际 CFBundleVersion 为 4。三份 iOS arm64 可执行文件与 16 份内置插件已经核验。旧版 0.2.0 (3) 请勿作为当前验收版本。
+- [18e2bff 的四项 CI 作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371) 全部通过。[四组交互](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644574203) 用时 231.616 秒，覆盖 Metalink 入口和粘贴下载、真实行位置、文件预览、插件多级页面、文件和设置跳转及主题横屏。`6afc4bc` 的后续变化只涉及测试与日志，不改变 IPA。
 - [双设备截图](docs/ui-v2/README.md) 取自构建 4 的隔离调试数据。下载和重启验证在普通测试目录独立执行。
 
 ## 0.2.0 (3) · 原生界面与任务历史
