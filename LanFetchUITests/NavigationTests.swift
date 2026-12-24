@@ -13,8 +13,6 @@ final class NavigationTests: XCTestCase {
     }
 
     @MainActor private func locate(_ name: String, _ fallback: String = "") -> XCUIElement {
-        let identified = app.descendants(matching: .any).matching(identifier: name).firstMatch
-        if identified.exists { return identified }
         let predicate = NSPredicate(format: "identifier == %@ OR label == %@ OR label == %@", name, name, fallback.isEmpty ? name : fallback)
         return app.descendants(matching: .any).matching(predicate).firstMatch
     }
