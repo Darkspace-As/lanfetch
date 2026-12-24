@@ -77,21 +77,23 @@ public final class GuangYaResolver: ShareResolver, @unchecked Sendable {
     }
 
     public func cleanup(token: String) async {
-        guard let cred = try? await credential() else { return }
-        _ = try? await call("file/delete_file", .object([("fileIds", .array([.string(token)]))]), fallback: "删除失败", cred: cred)
+        await TransferReceipt.clean(token, using: self)
     }
 
     // MARK: 受限分享：临时转存 → 个人盘取链
 
     private func transferAndLink(_ session: ShareSession, file: ShareFile, cred: GuangYaCredential) async throws -> DownloadLink {
-        let folder = try await createDir(parent: "", name: "Cloudn临时转存_\(UUID().uuidString.prefix(8))", cred: cred)
+        let name = TransferReceipt.folderName()
+        let folder = try await createDir(parent: "", name: name, cred: cred)
+        var receipt: String?
         do {
             try await restore(session, ids: [file.fid], to: folder, cred: cred)
             let target = try await pollCopied(folder: folder, source: file, cred: cred)
+            receipt = TransferReceipt.token(parent: "", folder: folder, name: name, file: target.fid, original: file.fid)
             let data = try await call("get_res_download_url", .object([("fileId", .string(target.fid))]), fallback: "获取下载地址失败", cred: cred)
-            return try Self.personalLink(data, file: file, cleanupToken: folder)
+            return try Self.personalLink(data, file: file, cleanupToken: receipt)
         } catch {
-            await Task.detached { [self] in await cleanup(token: folder) }.value
+            if let token = receipt { await Task.detached { [self] in await cleanup(token: token) }.value }
             throw error
         }
     }

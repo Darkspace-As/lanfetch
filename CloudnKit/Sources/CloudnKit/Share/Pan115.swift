@@ -14,7 +14,7 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
     public static let webUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36"
     public static let cookieDomains = ["115.com"]
     static let referer = "https://115.com/"
-    static let tempDirName = "Cloudn临时转存"
+    static let tempDirName = "澜取临时转存"
     static let pageLimit = 100
 
     private let credentials: CredentialStore
@@ -101,11 +101,8 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
         }
     }
 
-    /// cleanupToken = "<临时根目录 cid>|<本次子目录 cid>"
     public func cleanup(token: String) async {
-        let parts = token.components(separatedBy: "|")
-        guard parts.count == 2, let cookie = await loginCookie() else { return }
-        _ = try? await post(apiBase + "/rb/delete", [("pid", parts[0]), ("fid[0]", parts[1]), ("ignore_warn", "1")], cookie: cookie)
+        await TransferReceipt.clean(token, using: self)
     }
 
     // MARK: 账号
@@ -141,7 +138,7 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
                             headers: downloadHeaders(login: cookie, cdn: Self.cdnCookie(r.header("Set-Cookie")), ua: ua))
     }
 
-    /// 转存到「Cloudn临时转存/tr_<唯一>」→ 按文件名认领 pickcode → 电脑端接口取链；cleanupToken 交给下载完成后清理
+    /// 转存到「澜取临时转存/tr_<唯一>」→ 按文件名认领 pickcode → 电脑端接口取链；cleanupToken 交给下载完成后清理
     private func viaTempTransfer(_ shareCode: String, code: String, file: ShareFile, cookie: String) async throws -> DownloadLink {
         let root = try await listPersonal(cid: "0", cookie: cookie)
         let tempRoot: String
@@ -150,8 +147,9 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
         } else {
             tempRoot = try await createDir(Self.tempDirName, parent: "0", cookie: cookie)
         }
-        let sub = try await createDir("tr_\(Int64(Date().timeIntervalSince1970 * 1000))_\(Int.random(in: 0..<1_000_000))", parent: tempRoot, cookie: cookie)
-        let cleanupToken = "\(tempRoot)|\(sub)"
+        let name = TransferReceipt.folderName()
+        let sub = try await createDir(name, parent: tempRoot, cookie: cookie)
+        var cleanupToken: String?
         do {
             let json = try await post(apiBase + "/share/receive", [("share_code", shareCode), ("receive_code", code), ("file_id", file.fid), ("cid", sub)],
                                       cookie: cookie)
@@ -163,11 +161,12 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
                 saved = (try? await listPersonal(cid: sub, cookie: cookie))?.first { !$0.isDirectory && Self.matches($0.name, file.name) }
             }
             guard let saved, !saved.token.isEmpty else { throw CloudnError("分享文件转存后未找到，请稍后重试") }
+            cleanupToken = TransferReceipt.token(parent: tempRoot, folder: sub, name: name, file: saved.fid, original: file.fid)
             let link = try await appDownloadLink(pickCode: saved.token, cookie: cookie)
             return DownloadLink(fileName: file.name, url: link.url, size: link.size > 0 ? link.size : file.size,
                                 headers: link.headers, cleanupToken: cleanupToken)
         } catch {
-            await Task.detached { [self] in await cleanup(token: cleanupToken) }.value
+            if let token = cleanupToken { await Task.detached { [self] in await cleanup(token: token) }.value }
             throw error
         }
     }

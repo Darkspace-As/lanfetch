@@ -15,7 +15,7 @@ public final class BaiduResolver: ShareResolver, @unchecked Sendable {
     public static let webUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     static let netdiskUA = "netdisk;12.24.6;piano;android-android;16;JSbridge4.4.0;jointBridge;1.1.0"
     static let appId = "250528"
-    static let tempDirName = "Cloudn临时转存"
+    static let tempDirName = "澜取临时转存"
 
     private let credentials: CredentialStore
     let client: HTTPClient
@@ -78,20 +78,12 @@ public final class BaiduResolver: ShareResolver, @unchecked Sendable {
         }
         let info = try await shareInfo(session, cookie: cookie)
         let bdstoken = try await self.bdstoken(cookie)
-        let dir = await createTempDir(cookie: cookie, bdstoken: bdstoken)
-        let saved: String
-        do {
-            guard let first = try await transfer(info: info, sekey: session.stoken, fsIds: [file.fid], toDir: dir, cookie: cookie, bdstoken: bdstoken).first else {
-                throw CloudnError("转存失败：未返回新文件")
-            }
-            saved = first
-        } catch {
-            if dir != "/" {
-                await Task.detached { [self] in await delete(dir, cookie: cookie, bdstoken: bdstoken) }.value
-            }
-            throw error
+        let dir = try await createTempDir(cookie: cookie, bdstoken: bdstoken)
+        let paths = try await transfer(info: info, sekey: session.stoken, fsIds: [file.fid], toDir: dir, cookie: cookie, bdstoken: bdstoken)
+        guard paths.count == 1, let saved = paths.first, Self.isTemporaryCopy(saved, in: dir) else {
+            throw CloudnError("转存结果不在本任务目录，已停止，不会删除文件")
         }
-        let cleanupTarget = dir != "/" ? dir : saved
+        let cleanupTarget = saved
         let link: String
         do {
             link = try await locateDownload(saved, cookie: cookie)
@@ -188,13 +180,23 @@ public final class BaiduResolver: ShareResolver, @unchecked Sendable {
         return token
     }
 
-    /// 为每次转存创建独立的临时子目录（并发安全且无需先列根目录）；创建失败退回根目录
-    private func createTempDir(cookie: String, bdstoken: String) async -> String {
-        let dir = "/\(Self.tempDirName)/tr_\(Int64(Date().timeIntervalSince1970 * 1000))_\(Int.random(in: 1000...9999))"
+    static func isTemporaryCopy(_ path: String, in folder: String) -> Bool {
+        let root = "/\(tempDirName)/LanFetch-"
+        guard folder.hasPrefix(root), UUID(uuidString: String(folder.dropFirst(root.count))) != nil,
+              path.hasPrefix(folder + "/") else { return false }
+        let leaf = String(path.dropFirst(folder.count + 1))
+        return !leaf.isEmpty && leaf != "." && leaf != ".." && !leaf.contains("/") && !leaf.contains("\\")
+    }
+
+    private func createTempDir(cookie: String, bdstoken: String) async throws -> String {
+        let dir = "/\(Self.tempDirName)/\(TransferReceipt.folderName())"
         let create = "https://pan.baidu.com/api/create?a=commit&channel=chunlei&web=1&app_id=\(Self.appId)&clienttype=0&bdstoken=\(bdstoken)"
         let r = try? await client.send(.postForm(create, [("path", dir), ("isdir", "1"), ("block_list", "[]"), ("method", "post"), ("dataType", "json")],
                                                  headers: [("Cookie", cookie), ("User-Agent", Self.netdiskUA), ("Referer", "https://yun.baidu.com/disk/main")]))
-        return r?.json?["errno"].int == 0 && r?.json?.has("errno") == true ? dir : "/"
+        guard let json = r?.json, json.has("errno"), json["errno"].int == 0, json["path"].string == dir else {
+            throw CloudnError("无法确认临时目录，已停止转存")
+        }
+        return dir
     }
 
     /// 同步转存，返回转存后的完整路径（与 fsIds 同序）

@@ -116,7 +116,7 @@ public final class XunleiResolver: ShareResolver, @unchecked Sendable {
         "ASr0zCl6v8W4aidjPK5KHd1Lq3t+vBFf41dqv5+fnOd", "wQlozdg6r1qxh0eRmt3QgNXOvSZO6q/GXK",
         "gmirk+ciAvIgA/cxUUCema47jr/YToixTT+Q6O", "5IiCoM9B1/788ntB", "P07JH0h6qoM6TSUAK2aL9T5s2QBVeY9JWvalf", "+oK0AN"
     ]
-    static let tempDirName = "Cloudn临时转存"
+    static let tempDirName = "澜取临时转存"
 
     private let credentials: CredentialStore
     private let client: HTTPClient
@@ -196,16 +196,20 @@ public final class XunleiResolver: ShareResolver, @unchecked Sendable {
     public func downloadLink(_ session: ShareSession, file: ShareFile) async throws -> DownloadLink {
         let id = try await loginIdentity()
         let dir = try await ensureTempDir(id)
-        let restored = try await restore(session, ids: [file.fid], to: dir, identity: id)
+        let name = TransferReceipt.folderName()
+        let created = try await pan("POST:/drive/v1/files", url: panBase + "/drive/v1/files",
+                                    body: Self.createFolderBody(name: name, parent: dir), identity: id)
+        let folder = created["file"]["id"].string.nilIfBlank ?? created["id"].string
+        guard !folder.isEmpty, folder != dir else { throw CloudnError("无法建立独立转存目录") }
+        let restored = try await restore(session, ids: [file.fid], to: folder, identity: id)
         // params.trace_file_ids 是 JSON 字符串：{"分享文件 id":"转存后新 id"}
         let trace = JSON(text: restored["params"]["trace_file_ids"].string)
         let savedId = trace?[file.fid].string.nilIfBlank ?? restored["file_id"].string
         guard !savedId.isEmpty else { throw CloudnError("迅雷转存失败，请稍后重试") }
+        if savedId == file.fid { throw CloudnError("转存未确认创建新副本") }
+        let receipt = TransferReceipt.token(parent: dir, folder: folder, name: name, file: savedId, original: file.fid)
         defer {
-            Task.detached { [self] in
-                let del = OrderedJSON.object([("ids", .array([.string(savedId)])), ("space", .string(""))])
-                _ = try? await pan("POST:/drive/v1/files:batchDelete", url: panBase + "/drive/v1/files:batchDelete", body: del, identity: id)
-            }
+            if let receipt { Task { await TransferReceipt.clean(receipt, using: self) } }
         }
         let detailURL = panBase + "/drive/v1/files/\(savedId)?_magic=2021&usage=PLAY&thumbnail_size=SIZE_LARGE&with=public_share_tag"
         let detail = try await pan("GET:/drive/v1/files/\(savedId)", url: detailURL, identity: id)

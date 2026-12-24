@@ -82,7 +82,7 @@ public final class QuarkFamilyResolver: ShareResolver, @unchecked Sendable {
     let client: HTTPClient
     private let state = State()
 
-    static let tempDirName = "Cloudn临时转存"
+    static let tempDirName = "澜取临时转存"
     /// __puus 约 3 小时过期，提前到 90 分钟主动续期
     static let refreshInterval: TimeInterval = 90 * 60
     static let trackedCookies: Set<String> = ["__puus", "__pus"]
@@ -196,11 +196,6 @@ public final class QuarkFamilyResolver: ShareResolver, @unchecked Sendable {
     public func downloadLink(_ session: ShareSession, file: ShareFile) async throws -> DownloadLink {
         guard let cookie = await freshCookie() else { return try await guestLink(session, file: file) }
 
-        if config.platform == .uc, FileNames.kind(of: file.name) == .video,
-           let preview = try? await ucVideoPreview(session, file: file, cookie: cookie) {
-            // UC 非会员下载视频会被换成宣传片；分享态 video_preview 给的是原画直链
-            return preview
-        }
         if !options.directFirst && config.transferFallback {
             return try await transferAndLink(session, file: file, cookie: cookie)
         }
@@ -263,30 +258,17 @@ public final class QuarkFamilyResolver: ShareResolver, @unchecked Sendable {
         }
     }
 
-    private func ucVideoPreview(_ session: ShareSession, file: ShareFile, cookie: String) async throws -> DownloadLink? {
-        let q = "?pr=UCBrowser&fr=h5&pwd_id=\(session.shareId.urlQueryEncoded)&stoken=\(session.stoken.urlQueryEncoded)" +
-            "&fid=\(file.fid.urlQueryEncoded)&fid_token=\(file.token.urlQueryEncoded)"
-        let r = try await client.send(.get("\(config.apiBase)/1/clouddrive/share/sharepage/video_preview" + q,
-                                           headers: apiHeaders(cookie) + [("Origin", config.webOrigin), ("Referer", config.referer)]))
-        guard let json = r.json, json["status"].int == 200 || json["code"].int == 0 else { return nil }
-        let info = json["data"]["play_info"]
-        let direct = info["url"].string
-        guard !direct.isEmpty else { return nil }
-        return DownloadLink(fileName: file.name, url: direct, size: info["size"].int64 > 0 ? info["size"].int64 : file.size,
-                            headers: loginDownloadHeaders(cookie))
-    }
-
-    /// 夸克兜底：转存到「Cloudn临时转存/tr_<唯一>」→ 取直链；唯一子目录绕开转存去重（否则会拿到已删 fid）
+    /// 夸克兜底：转存到「澜取临时转存/tr_<唯一>」→ 取直链；唯一子目录绕开转存去重（否则会拿到已删 fid）
     private func transferAndLink(_ session: ShareSession, file: ShareFile, cookie: String) async throws -> DownloadLink {
         let base = try await ensureTempDir(cookie: cookie)
-        let subName = "tr_\(Int(Date().timeIntervalSince1970 * 1000))_\(Int.random(in: 0..<1_000_000))"
+        let subName = TransferReceipt.folderName()
         let sub = try await createFolder(subName, parent: base, cookie: cookie)
         let savedFid = try await saveShare(session, files: [file], parent: file.parentId, to: sub, cookie: cookie, attempts: 10)
         let r = try await client.send(.postJSON(config.downloadURL, ["fids": [savedFid]], headers: apiHeaders(cookie)))
         await absorbCookies(r, cookie: cookie)
         let current = await freshCookieNoRefresh() ?? cookie
         let link = try parseLink(r, file: file, headers: loginDownloadHeaders(current)) { _, m in m }
-        return DownloadLink(fileName: link.fileName, url: link.url, size: link.size, headers: link.headers, cleanupToken: sub)
+        return DownloadLink(fileName: link.fileName, url: link.url, size: link.size, headers: link.headers, cleanupToken: TransferReceipt.token(parent: base, folder: sub, name: subName, file: savedFid, original: file.fid))
     }
 
     private func ensureTempDir(cookie: String) async throws -> String {
@@ -352,12 +334,8 @@ public final class QuarkFamilyResolver: ShareResolver, @unchecked Sendable {
         return nil
     }
 
-    /// 下载完成后删除临时转存子目录（连同其中文件）；失败不影响下载结果
     public func cleanup(token: String) async {
-        guard !token.isEmpty, let cookie = await loginCookie() else { return }
-        _ = try? await client.send(.postJSON(url("/1/clouddrive/file/delete", "&uc_param_str="), [
-            "action_type": 2, "filelist": [token], "exclude_fids": [String]()
-        ], headers: apiHeaders(cookie)))
+        await TransferReceipt.clean(token, using: self)
     }
 
     // MARK: 账号
@@ -494,11 +472,6 @@ extension QuarkFamilyResolver: DriveManager {
     public func driveDownloadLink(_ file: ShareFile) async throws -> DownloadLink {
         guard !file.isDirectory else { throw CloudnError("文件夹不能直接下载") }
         guard let cookie = await freshCookie() else { throw config.platform.loginRequired }
-        if config.platform == .uc, FileNames.kind(of: file.name) == .video,
-           let preview = try? await ucVideoLinkViaShare(file, cookie: cookie) {
-            // UC 非会员下载视频会被换成宣传片：自动建 1 天分享，走分享态 video_preview 拿原画直链
-            return preview
-        }
         do {
             return try await personalLink(file, cookie: cookie)
         } catch {
@@ -632,19 +605,6 @@ extension QuarkFamilyResolver: DriveManager {
         await absorbCookies(r, cookie: cookie)
         let current = await freshCookieNoRefresh() ?? cookie
         return try parseLink(r, file: file, headers: loginDownloadHeaders(current)) { _, m in m }
-    }
-
-    /// UC 视频：建 1 天无提取码分享 → share/password 取 pwd_id → 分享解析 → video_preview 原画直链
-    private func ucVideoLinkViaShare(_ file: ShareFile, cookie: String) async throws -> DownloadLink? {
-        let shareId = try await createShareId([file], expiredType: 2, cookie: cookie)
-        // share_id 是内部 id，分享解析要用对外的 pwd_id
-        let info = try? await shareInfo(shareId, cookie: cookie)
-        let pwdId = info?["pwd_id"].string.nilIfBlank ?? shareId
-        let session = try await openSession(ParsedShare(shareId: pwdId, pwd: nil, platform: config.platform, url: ""), pwd: nil)
-        let items = try await list(session, dirId: "0")
-        guard let target = items.first(where: { $0.fid == file.fid }) ?? items.first(where: { !$0.isDirectory }) else { return nil }
-        guard let link = try await ucVideoPreview(session, file: target, cookie: cookie) else { return nil }
-        return DownloadLink(fileName: file.name, url: link.url, size: link.size, headers: link.headers)
     }
 
     /// 创建分享是异步任务：拿 task_id 轮询到 share_id
