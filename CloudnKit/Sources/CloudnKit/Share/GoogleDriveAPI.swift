@@ -65,7 +65,7 @@ extension GoogleDriveResolver {
         let reason = error["errors"][0]["reason"].string
         let message = error["message"].string
         switch (r.status, reason) {
-        case (401, _): return CloudnError("Google 云端硬盘登录已失效，请到「网盘」页重新登录", code: 401)
+        case (401, _): return CloudnError("Google 云端硬盘登录已失效，请到「平台」页重新登录", code: 401)
         case (_, "storageQuotaExceeded"), (_, "quotaExceeded"): return CloudnError("Google 云端硬盘空间不足")
         case (404, _): return CloudnError("文件不存在或没有权限访问")
         case (_, "exportSizeLimitExceeded"): return CloudnError("Google 文档超过 10MB，无法导出，请到网页版下载")

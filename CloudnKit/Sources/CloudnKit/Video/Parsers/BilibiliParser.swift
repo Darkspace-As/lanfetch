@@ -268,7 +268,7 @@ extension BilibiliParser {
         switch code {
         case -352: return VideoParseError(.blocked, "B站动态接口触发风控（-352），请稍后重试")
         case 4101152, 4101131, 4101105: return VideoParseError(.notFound, "B站动态不存在或不可见（\(code)）")
-        case -101: return VideoParseError(.unsupported, "该动态需要登录后查看，请先到「网盘」→「视频平台」登录哔哩哔哩")
+        case -101: return VideoParseError(.unsupported, "该动态需要登录后查看，请先到「平台」→「视频平台」登录哔哩哔哩")
         default: return VideoParseError(.unknown, "B站动态接口返回 code=\(code) \(message)")
         }
     }

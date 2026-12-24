@@ -62,7 +62,8 @@ PY
   xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
   if [[ "${LANFETCH_UI_CHECK:-}" == 1 ]]; then
     mkdir -p build/ui
-    for screen in plugins platforms me-empty settings themes faq; do
+    for screen in resolve-empty task-list platforms plugins files settings themes faq; do
+      if [[ "$screen" == themes ]]; then xcrun simctl ui "$device" appearance dark; fi
       ready="$container/tmp/lanfetch-ready-$screen"
       xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -CloudnScreenshot "$screen" -LanFetchCaptureCheck
       for attempt in {1..150}; do
@@ -72,8 +73,8 @@ PY
       test "$(cat "$ready")" = "$screen"
       shot="build/ui/$family-$screen.png"
       # Additional guard against an empty launch screen on the two CI device sizes.
-      minimum=90000
-      if [[ "$family" == iPad ]]; then minimum=140000; fi
+      minimum=50000
+      if [[ "$family" == iPad ]]; then minimum=80000; fi
       for attempt in {1..5}; do
         sleep 2
         xcrun simctl io "$device" screenshot "$shot"

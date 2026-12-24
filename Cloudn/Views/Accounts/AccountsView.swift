@@ -3,19 +3,14 @@ import CloudnKit
 import SwiftUI
 
 struct AccountsView: View {
-    var drivesOnly = false
     @Environment(AppModel.self) private var app
     @State private var loginKind: AccountKind?
     @State private var manualKind: AccountKind?
     @State private var passwordKind: AccountKind?
-    @State private var drivePlatform: SharePlatform?
     @State private var listKind: AccountKind?
     /// 在账号列表里点了「添加账号」：等列表收起（onDismiss）后再弹登录页
     @State private var addAfterList: AccountKind?
     @State private var logoutKind: AccountKind?
-    @State private var exporting = false
-    @State private var importing = false
-    @State private var importData: ImportData?
     /// 容量：先显示上次缓存的，后台取到新的再替换（取失败保留旧值），避免进页面时整块消失再出现
     @State private var quotas: [String: CachedQuota] = CachedQuota.load()
     /// 上次取容量的时间与当时的账号：切回本页时 10 分钟内不重复请求
@@ -28,9 +23,7 @@ struct AccountsView: View {
     @AppStorage("accounts.videoPinned") private var videoPinned = ""
     @AppStorage("accounts.drivePinnedSet") private var drivePinnedSet = false
     @AppStorage("accounts.videoPinnedSet") private var videoPinnedSet = false
-    @State private var platformGroup: PlatformLayout.Group = .drives
     @State private var layoutGroup: PlatformLayout.Group?
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     private func hasAccount(_ kind: AccountKind) -> Bool { app.accounts.accounts[kind] != nil }
 
@@ -59,60 +52,50 @@ struct AccountsView: View {
     }
 
     var body: some View {
+        @Bindable var model = app
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    if drivesOnly {
-                        Picker("平台类型", selection: $platformGroup) {
-                            Text("个人网盘").tag(PlatformLayout.Group.drives)
-                            Text("视频平台").tag(PlatformLayout.Group.videos)
-                        }
-                        .pickerStyle(.segmented)
-                        if platformGroup == .drives { driveList } else { videoList }
-                    } else {
-                        personalLinks
-                    }
+            List {
+                Picker("平台类别", selection: $model.platformGroup) {
+                    Text("网盘").tag(PlatformLayout.Group.drives)
+                    Text("视频平台").tag(PlatformLayout.Group.videos)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 24)
-                .readableWidth()
+                .pickerStyle(.segmented).accessibilityIdentifier("platform.mode")
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+
+                let cloud = app.platformGroup == .drives
+                let kinds = cloud ? shownDrives : shownVideos
+                let total = cloud ? allDrives.count : videoKinds.count
+                Section {
+                    ForEach(kinds) { kind in
+                        platformRow(kind)
+                    }
+                    if total > kinds.count {
+                        Button { layoutGroup = app.platformGroup } label: {
+                            Label("显示更多平台（\(total - kinds.count)）", systemImage: "plus.circle")
+                        }
+                    }
+                } header: {
+                    Text(cloud ? "网盘 · \(loggedInSummary)" : "视频平台 · 已登录 \(videoKinds.filter(hasAccount).count) 个")
+                }
+                .paperRow()
             }
-            .background(Color.paper)
+            .nativePage("平台")
             .onChange(of: loggedKinds) { old, new in
                 // 自定义过显示哪些：新登录的平台自动显示，免得登录完找不到
-                guard drivesOnly else { return }
                 let added = new.subtracting(old)
                 guard !added.isEmpty else { return }
                 if drivePinnedSet { drivePinned = (PlatformLayout.split(drivePinned) + added.filter(\.isDrive).map(\.rawValue)).joined(separator: ",") }
                 if videoPinnedSet { videoPinned = (PlatformLayout.split(videoPinned) + added.filter { !$0.isDrive }.map(\.rawValue)).joined(separator: ",") }
             }
-            .task(id: accountsKey) { if drivesOnly { await refreshStatus() } }
-            .navigationTitle(drivesOnly ? "网盘" : "我的")
-            #if DEBUG && targetEnvironment(simulator)
-            .onAppear { if ScreenshotMode.screen == .platforms { platformGroup = .videos } }
-            #endif
+            .task(id: accountsKey + app.platformGroup.rawValue) { await refreshStatus() }
             .toolbar {
-                if drivesOnly {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { layoutGroup = platformGroup } label: {
-                            Label("排序与显示", systemImage: "slider.horizontal.3")
-                        }
-                    }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { layoutGroup = app.platformGroup } label: {
+                        Label("排序与显示", systemImage: "slider.horizontal.3")
+                    }.accessibilityIdentifier("platform.layout")
                 }
             }
             .sheet(item: $layoutGroup) { PlatformLayoutView(group: $0) }
-            .sheet(isPresented: $exporting) { AuthExportView() }
-            .sheet(item: $importData) { AuthImportView(data: $0.data) }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .json]) { result in
-                guard case .success(let url) = result else { return }
-                let accessing = url.startAccessingSecurityScopedResource()
-                defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-                if let data = try? Data(contentsOf: url) {
-                    importData = ImportData(data: data)
-                } else {
-                    app.show("无法读取所选文件", error: true)
-                }
-            }
             // 登录页没登成就关掉：撤销「添加账号」标记，免得之后别处重新登录被当成附加账号、主账号不更新
             .sheet(item: $loginKind, onDismiss: clearPendingAdd) { kind in
                 if let provider = kind.oauth {
@@ -127,7 +110,6 @@ struct AccountsView: View {
             .sheet(item: $passwordKind, onDismiss: clearPendingAdd) { kind in
                 PasswordLoginView(kind: kind)
             }
-            .navigationDestination(item: $drivePlatform) { MyDriveView(platform: $0) }
             // 同一时刻只能展示一个 sheet：列表完全收起后再弹登录页（固定延时在慢设备上会赶在收起之前，登录页弹不出来）
             .sheet(item: $listKind, onDismiss: {
                 guard let add = addAfterList else { return }
@@ -143,208 +125,56 @@ struct AccountsView: View {
         }
     }
 
-    /// 网盘卡片：点按进入我的网盘（未登录则去登录），长按管理账号
-    private func driveTile(_ kind: AccountKind) -> some View {
-        let account = app.accounts.accounts[kind]
-        let platform = kind.drivePlatform
-        let quota = platform.flatMap { quotas[$0.rawValue] }.flatMap { $0.owner == account?.nickname ? $0.quota : nil }
-        let expired = app.accounts.isExpired(kind)
-        return Menu {
-            accountMenu(kind)
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    PlatformTile(mark: .account(kind), size: 34, dimmed: account == nil)
-                    Spacer()
-                    if account != nil {
-                        statusDot(kind)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(kind.displayName).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
-                    if account != nil, expired {
-                        Text("登录已失效，点按重新登录").font(.caption).foregroundStyle(Color.clayInk).lineLimit(1)
-                    } else if let account {
-                        let count = app.accounts.count(for: kind)
-                        Text(account.nickname + (count > 1 ? " 等 \(count) 个" : ""))
-                            .font(.caption).foregroundStyle(Color.ink2).lineLimit(1)
-                    } else {
-                        Text("未登录").font(.caption).foregroundStyle(Color.ink3)
-                    }
-                }
-                if let quota, quota.total > 0 {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ProgressLine(value: min(1, Double(quota.used) / Double(quota.total)))
-                        Text("\(ByteFormat.string(quota.used)) / \(ByteFormat.string(quota.total))")
-                            .font(.figuresSmall).foregroundStyle(Color.ink3).lineLimit(1).minimumScaleFactor(0.8)
-                            .contentTransition(.numericText())
-                    }
-                    .animation(.snappy, value: quota)
-                } else {
-                    Text(account == nil ? "点按登录" : " ").font(.caption).foregroundStyle(Color.ink3)
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card()
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16, style: .continuous))
-        } primaryAction: {
-            if account == nil || expired {
-                app.accounts.pendingAdd = nil
-                startLogin(kind)
-            } else if let platform, app.resolvers.manager(for: platform) != nil {
-                drivePlatform = platform
-            } else {
-                listKind = kind
-            }
-        }
-        .buttonStyle(.plain)
-        .modifier(LogoutDialog(kind: kind, logoutKind: $logoutKind))
-    }
-
-    /// 视频平台：一行一个，右侧是登录状态 / 登录键
-    private func videoRow(_ kind: AccountKind) -> some View {
-        let account = app.accounts.accounts[kind]
-        return HStack(spacing: 12) {
-            PlatformTile(mark: .account(kind), size: 32, dimmed: account == nil)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(kind.displayName).font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
-                let expired = app.accounts.isExpired(kind)
-                Text(account.map { expired ? "登录已失效 · \($0.nickname)" : "已登录 · \($0.nickname)" } ?? kind.benefit)
-                    .font(.caption)
-                    .foregroundStyle(account == nil ? Color.ink3 : (expired ? Color.clayInk : Color.success))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            if account == nil {
-                Menu { loginOptions(kind) } label: {
-                    Text("登录")
-                } primaryAction: {
-                    app.accounts.pendingAdd = nil
-                    startLogin(kind)
-                }
-                .buttonStyle(PillButtonStyle(kind: .secondary, height: 30))
-                .font(.footnote)
-            } else {
-                Menu { accountMenu(kind) } label: {
-                    IconView(.more, size: 20).foregroundStyle(Color.ink2).frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .accessibilityLabel("\(kind.displayName)账号操作")
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .modifier(LogoutDialog(kind: kind, logoutKind: $logoutKind))
-    }
-
     private var loggedKinds: Set<AccountKind> { Set(app.accounts.accounts.keys) }
 
-    private var driveList: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(title: "网盘", trailing: loggedInSummary)
-            // 辅助字号下一行一张，网盘名与容量不被截断
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2),
-                      spacing: 10) {
-                ForEach(shownDrives) { driveTile($0) }
-                moreTile(hidden: allDrives.count - shownDrives.count)
-            }
-            .animation(.snappy, value: shownDrives)
-        }
-    }
-
-    private var videoList: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            let loggedVideos = videoKinds.filter(hasAccount).count
-            SectionLabel(title: "视频平台", trailing: loggedVideos == 0 ? "未登录" : "已登录 \(loggedVideos) 个")
-            VStack(spacing: 0) {
-                ForEach(shownVideos) { kind in
-                    videoRow(kind)
-                    RowDivider(leading: 60)
+    private func platformRow(_ kind: AccountKind) -> some View {
+        let account = app.accounts.accounts[kind]
+        let expired = app.accounts.isExpired(kind)
+        let quota = kind.drivePlatform.flatMap { quotas[$0.rawValue] }.flatMap { $0.owner == account?.nickname ? $0.quota : nil }
+        return HStack(spacing: 12) {
+            Button {
+                if account == nil || expired {
+                    app.accounts.pendingAdd = nil
+                    startLogin(kind)
+                } else {
+                    listKind = kind
                 }
-                moreVideosRow(hidden: videoKinds.count - shownVideos.count)
-            }
-            .card()
-            .animation(.snappy, value: shownVideos)
-        }
-    }
-
-    @ViewBuilder private var personalLinks: some View {
-        VStack(spacing: 0) {
-            NavigationLink { ThemeView() } label: {
-                HubRow("paintpalette", "主题", "\(app.settings.palette.name) · \(app.settings.appearance.title)")
-            }
-            RowDivider(leading: 66)
-            NavigationLink { SettingsView() } label: {
-                HubRow("gearshape", "设置", "下载、解析、网络与存储")
-            }
-            RowDivider(leading: 66)
-            NavigationLink { AccountFAQView() } label: {
-                HubRow("questionmark.circle", "相关问题", "登录、凭据安全与使用帮助")
-            }
-        }.buttonStyle(.plain).card()
-
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(title: "账号备份")
-            VStack(spacing: 0) {
-                Button { exporting = true } label: {
-                    HubRow("lock.doc", "导出加密备份", app.accounts.accounts.isEmpty ? "登录平台后可导出凭据" : "用密码保护登录凭据")
+            } label: {
+                HStack(spacing: 12) {
+                    PlatformTile(mark: .account(kind), size: 32, dimmed: account == nil)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(kind.displayName).font(.body).foregroundStyle(Color.ink)
+                            if account != nil { statusDot(kind) }
+                        }
+                        if let account {
+                            let n = app.accounts.count(for: kind)
+                            Text(expired ? "登录已失效，点按重新登录" : account.nickname + (n > 1 ? " 等 \(n) 个账号" : ""))
+                                .font(.subheadline).foregroundStyle(expired ? Color.clayInk : Color.ink2)
+                            if let quota, quota.total > 0, !expired {
+                                ProgressView(value: min(1, max(0, Double(quota.used) / Double(quota.total))))
+                                Text("\(ByteFormat.string(quota.used)) / \(ByteFormat.string(quota.total))")
+                                    .font(.caption.monospacedDigit()).foregroundStyle(Color.ink2)
+                            }
+                        } else {
+                            Text(kind.isDrive ? "登录网盘" : kind.benefit)
+                                .font(.subheadline).foregroundStyle(Color.ink2)
+                        }
+                    }
+                    Spacer(minLength: 0)
                 }
-                .disabled(app.accounts.accounts.isEmpty)
-                .opacity(app.accounts.accounts.isEmpty ? 0.55 : 1)
-                RowDivider(leading: 66)
-                Button { importing = true } label: {
-                    HubRow("square.and.arrow.down", "从备份导入", "选择已有的账号备份文件")
-                }
-            }.buttonStyle(.plain).card()
-        }
-    }
-
-    /// 网格末尾的「更多网盘」：虚线框，点开排序与显示
-    private func moreTile(hidden: Int) -> some View {
-        Button { layoutGroup = .drives } label: {
-            VStack(spacing: 8) {
-                Image(systemName: hidden > 0 ? "plus" : "arrow.up.arrow.down")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Color.ink2)
-                    .frame(width: 34, height: 34)
-                    .background(Color.fillMuted, in: Circle())
-                Text(hidden > 0 ? "更多网盘" : "排序与显示").font(.subheadline.weight(.medium)).foregroundStyle(Color.ink2)
-                if hidden > 0 {
-                    Text("\(hidden) 个未显示").font(.caption).foregroundStyle(Color.ink3)
-                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if account != nil, !expired, let drive = kind.drivePlatform, app.resolvers.manager(for: drive) != nil {
+                Button { app.showFiles(.cloud, drive: drive) } label: {
+                    Image(systemName: "folder").frame(width: 40, height: 44)
+                }.buttonStyle(.borderless).accessibilityLabel("打开\(kind.displayName)文件")
             }
-            .padding(14)
-            // 和旁边的网盘卡片同高
-            .frame(maxWidth: .infinity, minHeight: 140)
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.hairline, style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Menu { accountMenu(kind) } label: {
+                Image(systemName: "ellipsis.circle").frame(width: 40, height: 44)
+            }.buttonStyle(.borderless).accessibilityLabel("\(kind.displayName)账号操作")
         }
-        .buttonStyle(.plain)
-    }
-
-    /// 视频平台卡片的最后一行：「更多视频平台」
-    private func moreVideosRow(hidden: Int) -> some View {
-        Button { layoutGroup = .videos } label: {
-            HStack(spacing: 12) {
-                Image(systemName: hidden > 0 ? "plus" : "arrow.up.arrow.down")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Color.ink2)
-                    .frame(width: 32, height: 32)
-                    .background(Color.fillMuted, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                Text(hidden > 0 ? "更多视频平台" : "排序与显示").font(.subheadline.weight(.medium)).foregroundStyle(Color.ink2)
-                Spacer(minLength: 0)
-                if hidden > 0 { Text("\(hidden) 个未显示").font(.caption).foregroundStyle(Color.ink3) }
-                IconView(.chevronRight, size: 12).foregroundStyle(Color.ink3)
-            }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .modifier(LogoutDialog(kind: kind, logoutKind: $logoutKind))
     }
 
     @ViewBuilder
@@ -355,7 +185,7 @@ struct AccountsView: View {
             Button { layoutGroup = kind.isDrive ? .drives : .videos } label: { Label("排序与显示…", systemImage: "arrow.up.arrow.down") }
         } else {
             if let platform = kind.drivePlatform, app.resolvers.manager(for: platform) != nil {
-                Button { drivePlatform = platform } label: { Label("我的网盘", glyph: .cloud) }
+                Button { app.showFiles(.cloud, drive: platform) } label: { Label("我的网盘", glyph: .cloud) }
             }
             Button { listKind = kind } label: { Label("账号管理 / 添加账号", glyph: .user) }
             Button { layoutGroup = kind.isDrive ? .drives : .videos } label: { Label("排序与显示…", systemImage: "arrow.up.arrow.down") }
@@ -378,7 +208,7 @@ struct AccountsView: View {
     /// 进入本页时：取容量（10 分钟内不重复），取到容量的网盘即视为登录有效；
     /// 其余已登录的平台按 6 小时一次的频率检测登录态
     private func refreshStatus() async {
-        guard drivesOnly else {
+        guard app.platformGroup == .drives else {
             await app.accounts.checkHealth(videoKinds, resolvers: app.resolvers)
             return
         }
@@ -463,7 +293,7 @@ struct AccountsView: View {
     }
 }
 
-/// 按平台选首选的登录方式：网页登录 → 应用内账号密码 → 手动粘贴。供其他页面就地弹出登录，不必跳到「网盘」
+/// 按平台选首选的登录方式：网页登录 → 应用内账号密码 → 手动粘贴。供其他页面就地弹出登录，不必跳到「平台」
 struct LoginSheet: View {
     let kind: AccountKind
 
@@ -591,32 +421,61 @@ struct CachedQuota: Codable, Equatable {
     }
 }
 
+struct AccountBackupView: View {
+    @Environment(AppModel.self) private var app
+    @State private var exporting = false
+    @State private var importing = false
+    @State private var importData: ImportData?
+
+    var body: some View {
+        List {
+            Section {
+                Button { exporting = true } label: { HubRow("lock.doc", "导出加密备份", "使用密码保护登录凭据") }
+                    .disabled(app.accounts.accounts.isEmpty)
+                Button { importing = true } label: { HubRow("square.and.arrow.down", "从备份导入") }
+            } footer: {
+                Text("仅备份已登录的账号凭据。请单独保存下载文件，并妥善保管备份和密码。")
+            }.paperRow()
+            Section("账号安全") {
+                NavigationLink { AccountFAQView() } label: { HubRow("questionmark.circle", "相关问题", "登录、凭据安全与文件位置") }
+            }.paperRow()
+        }
+        .nativePage("账号与备份", inline: true)
+            .sheet(isPresented: $exporting) { AuthExportView() }
+            .sheet(item: $importData) { AuthImportView(data: $0.data) }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .json]) { result in
+                guard case .success(let url) = result else { return }
+                let accessing = url.startAccessingSecurityScopedResource()
+                defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) {
+                    importData = ImportData(data: data)
+                } else {
+                    app.show("无法读取所选文件", error: true)
+                }
+            }
+    }
+}
+
 struct AccountFAQView: View {
     private let questions = [
         ("一定要登录吗？", "不登录也能解析大部分公开链接。登录后，部分网盘允许下载大文件或转存到个人盘。视频清晰度和访问范围取决于平台及账号权限。"),
-        ("在哪里登录视频平台？", "打开「网盘」并切换到「视频平台」，轻点对应平台登录。要调整显示的项目或排序，点右上角的调节按钮。"),
+        ("在哪里登录视频平台？", "打开「平台」并切换到「视频平台」，轻点对应平台登录。要调整显示的项目或排序，点右上角的调节按钮。"),
         ("凭据保存在哪里？", "登录凭据保存在本机钥匙串，供对应平台请求使用。任务记录可能包含授权链接，请妥善保护设备和导出的文件。"),
-        ("换设备怎样恢复账号？", "先在「我的」导出加密备份，在新设备上选择「从备份导入」。备份只包含账号凭据，下载的文件请单独保存。失效的账号需重新登录。"),
+        ("换设备怎样恢复账号？", "先在「设置」的「账号与备份」中导出加密备份，在新设备上选择「从备份导入」。备份只包含账号凭据，下载的文件请单独保存。失效的账号需重新登录。"),
         ("插件能读取我的账号吗？", "内置插件只处理你提供的文字或文件。导入的规则插件有独立权限，安装前请核对来源、授权网址和允许访问的资源。"),
         ("下载完成后去哪里找？", "在「文件」中查看应用内下载。指定了外部目录的文件，请到系统「文件」App 中查看。保存位置可以在「设置」的「下载与保存」中更改。")
     ]
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                ForEach(questions, id: \.0) { item in
-                    DisclosureGroup {
-                        Text(item.1).font(.callout).foregroundStyle(Color.ink2)
-                            .lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                    } label: {
-                        Text(item.0).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                    }
-                    .card(padding: 16)
-                }
-            }.padding(16).readableWidth()
+        List {
+            ForEach(questions, id: \.0) { item in
+                DisclosureGroup {
+                    Text(item.1).font(.callout).foregroundStyle(Color.ink2).padding(.vertical, 4)
+                } label: { Text(item.0) }
+                .paperRow()
+            }
         }
-        .background(Color.paper)
-        .navigationTitle("相关问题")
+        .nativePage("相关问题", inline: true)
         .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -74,7 +74,7 @@ public final class BaiduResolver: ShareResolver, @unchecked Sendable {
     /// 转存到临时目录 → locatedownload 取 appall 明文直链（自带签名，删除转存后仍有效）→ 立即删除转存
     public func downloadLink(_ session: ShareSession, file: ShareFile) async throws -> DownloadLink {
         guard let cookie = await loginCookie() else {
-            throw CloudnError("百度网盘需要登录后才能下载，请到「网盘」页登录百度网盘")
+            throw CloudnError("百度网盘需要登录后才能下载，请到「平台」页登录百度网盘")
         }
         let info = try await shareInfo(session, cookie: cookie)
         let bdstoken = try await self.bdstoken(cookie)
@@ -174,7 +174,7 @@ public final class BaiduResolver: ShareResolver, @unchecked Sendable {
     func bdstoken(_ cookie: String) async throws -> String {
         if let cached = await state.bdstoken[cookie] { return cached }
         guard let token = await templateVariable(cookie, fields: #"["bdstoken"]"#)?["bdstoken"].string, !token.isEmpty else {
-            throw CloudnError("百度网盘登录已失效，请到「网盘」页重新登录")
+            throw CloudnError("百度网盘登录已失效，请到「平台」页重新登录")
         }
         await state.setToken(cookie, token)
         return token
@@ -684,7 +684,7 @@ extension BaiduResolver: DriveUploader {
                                                                      ("Referer", Self.diskReferer)]))
         guard let json = r.json, json.isObject else { throw CloudnError("响应解析失败（HTTP \(r.status)）") }
         let errno = json["errno"].int
-        if errno == -6 || errno == 111 { throw CloudnError("百度网盘登录已失效，请到「网盘」页重新登录", code: errno) }
+        if errno == -6 || errno == 111 { throw CloudnError("百度网盘登录已失效，请到「平台」页重新登录", code: errno) }
         try Self.check(json, fallback: fallback)
         return json
     }

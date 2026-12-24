@@ -6,16 +6,16 @@ import SwiftUI
 import UIKit
 
 enum AppTab: String, CaseIterable, Hashable {
-    case resolve = "首页", downloads = "任务", drives = "网盘", plugins = "插件", files = "文件", me = "我的"
+    case resolve = "首页", downloads = "任务", platforms = "平台", plugins = "插件", files = "文件", settings = "设置"
 
     var symbol: String {
         switch self {
         case .resolve: "house"
         case .downloads: "arrow.down.circle"
-        case .drives: "icloud"
+        case .platforms: "square.grid.2x2"
         case .plugins: "puzzlepiece.extension"
         case .files: "folder"
-        case .me: "person.crop.circle"
+        case .settings: "gearshape"
         }
     }
 }
@@ -47,6 +47,31 @@ final class AppModel {
 
     var selectedTab: AppTab = .resolve
     var homeDraft = ""
+    var platformGroup: PlatformLayout.Group = .drives
+    var fileLocation: FileLocation = .local
+    var filePath = NavigationPath()
+    var showCompleted = false
+    var taskFilter = TaskFilter(rawValue: UserDefaults.standard.string(forKey: "tasks.filter") ?? "") ?? .all {
+        didSet { UserDefaults.standard.set(taskFilter.rawValue, forKey: "tasks.filter") }
+    }
+
+    func showTransfers(completed: Bool = false) {
+        showCompleted = completed
+        taskFilter = .all
+        selectedTab = .downloads
+    }
+
+    func showPlatforms(_ group: PlatformLayout.Group) {
+        platformGroup = group
+        selectedTab = .platforms
+    }
+
+    func showFiles(_ location: FileLocation, drive: SharePlatform? = nil) {
+        filePath = NavigationPath()
+        fileLocation = location
+        if let drive { filePath.append(drive) }
+        selectedTab = .files
+    }
     var toast: Toast?
     /// 当前页面底部浮动操作条的高度（按页面登记，取最高的）：轻提示抬到它上方，不盖住主按钮
     var toastLifts: [UUID: CGFloat] = [:]
@@ -268,7 +293,7 @@ final class AppModel {
             let link = try await resolver.downloadLink(session, file: file)
             downloads.enqueue(link: link, platform: share.platform, folder: "",
                               origin: ShareOrigin(platform: share.platform, shareURL: share.url, pwd: share.pwd ?? "", file: file))
-            selectedTab = .downloads
+            showTransfers()
             show("已开始下载 \(file.name)")
         } catch {
             var text = share.url
@@ -307,11 +332,16 @@ final class AppModel {
         }
         guard url.scheme == "lanfetch", let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
         // 点实时活动（锁屏 / 灵动岛）：直接到下载页
-        if comps.host == "downloads" {
-            selectedTab = .downloads
-            return
+        switch comps.host {
+        case "downloads", "tasks": showTransfers(completed: comps.path == "/completed")
+        case "platforms", "drives": showPlatforms(comps.path == "/videos" ? .videos : .drives)
+        case "files": showFiles(comps.path == "/cloud" ? .cloud : .local)
+        case "plugins": selectedTab = .plugins
+        case "settings", "me": selectedTab = .settings
+        case "resolve", "home": selectedTab = .resolve
+        default: return
         }
-        guard comps.host == "resolve" else { return }
+        guard comps.host == "resolve" || comps.host == "home" else { return }
         if let text = comps.queryItems?.first(where: { $0.name == "text" || $0.name == "url" })?.value, !text.isEmpty {
             pendingInput = text
             selectedTab = .resolve

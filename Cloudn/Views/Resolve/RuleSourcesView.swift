@@ -5,7 +5,6 @@ import CloudnKit
 struct RuleSourcesView: View {
     @Environment(AppModel.self) private var app
     let review: (RuleLibrary.Package) -> Void
-    @State private var expanded = false
     @State private var address = ""
     @State private var message: String?
     @State private var progress: String?
@@ -13,38 +12,34 @@ struct RuleSourcesView: View {
     @State private var reset = false
 
     var body: some View {
-        Section {
-            DisclosureGroup("插件源与订阅", isExpanded: $expanded) {
-                if let error = app.ruleCatalog.loadError {
-                    Text(error).foregroundStyle(.red)
-                    Button("重置来源缓存", role: .destructive) { reset = true }
-                } else {
-                    ForEach(app.ruleCatalog.feeds) { source in
-                        feed(source)
-                    }
+        Group {
+            if let error = app.ruleCatalog.loadError {
+                Text(error).foregroundStyle(.red)
+                Button("重置来源缓存", role: .destructive) { reset = true }
+            } else {
+                Section {
                     TextField("自定义 HTTPS 清单地址", text: $address, axis: .vertical)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("添加自定义订阅") {
-                        apply {
-                            try app.ruleCatalog.add(address)
-                            address = ""
-                        }
+                        apply { try app.ruleCatalog.add(address); address = "" }
                     }.disabled(address.isEmpty || operation != nil)
+                } footer: {
+                    Text("只在手动刷新时请求清单。选择版本后获取安装包，更新前会再次审阅权限。移除订阅会保留已安装的插件。")
+                }.paperRow()
+                ForEach(app.ruleCatalog.feeds) { source in
+                    Section { feed(source) }.paperRow()
                 }
-                if let progress {
-                    HStack {
-                        ProgressView()
-                        Text(progress)
-                        Spacer()
-                        Button("取消") { operation?.cancel() }
-                    }
-                }
-                if let message { Text(message).font(.footnote).foregroundStyle(.red) }
-                Text("添加时不联网。手动刷新只缓存清单，选择版本后才取包。安装与更新均需再次审阅权限。移除订阅后已安装的规则仍保留。")
-                    .font(.footnote).foregroundStyle(.secondary)
             }
+            if let progress {
+                HStack {
+                    ProgressView()
+                    Text(progress)
+                    Spacer()
+                    Button("取消") { operation?.cancel() }
+                }
+            }
+            if let message { Text(message).font(.footnote).foregroundStyle(.red) }
         }
-        .paperRow()
         .buttonStyle(.borderless)
         .confirmationDialog("移除所有订阅与清单缓存？", isPresented: $reset) {
             Button("重置来源", role: .destructive) { apply { try app.ruleCatalog.reset() } }
@@ -61,7 +56,7 @@ struct RuleSourcesView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             HStack {
-                Button("刷新清单") {
+                Button("刷新并检查更新") {
                     start("读取清单") { try await app.ruleCatalog.refresh(source.id) }
                 }
                 Spacer()

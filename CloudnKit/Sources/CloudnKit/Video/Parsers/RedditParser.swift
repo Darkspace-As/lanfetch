@@ -96,9 +96,9 @@ struct RedditParser: VideoParser {
             case 404, 410: throw VideoParseError(.notFound, "帖子不存在（HTTP \(r.status)）")
             case 403, 429:
                 if Self.hasLoginCookie(cookie) {
-                    throw VideoParseError(.blocked, "Reddit 拒绝了请求（HTTP \(r.status)），请稍后重试；若持续失败，请到「网盘」→「视频平台」重新登录 Reddit")
+                    throw VideoParseError(.blocked, "Reddit 拒绝了请求（HTTP \(r.status)），请稍后重试；若持续失败，请到「平台」→「视频平台」重新登录 Reddit")
                 }
-                throw VideoParseError(.blocked, "Reddit 拒绝了匿名请求（HTTP \(r.status)），请稍后重试或切换网络；到「网盘」→「视频平台」登录 Reddit 后可避开游客限制")
+                throw VideoParseError(.blocked, "Reddit 拒绝了匿名请求（HTTP \(r.status)），请稍后重试或切换网络；到「平台」→「视频平台」登录 Reddit 后可避开游客限制")
             default: throw VideoParseError(.unknown, "Reddit 接口请求失败（HTTP \(r.status)）")
             }
         }
@@ -247,8 +247,8 @@ struct RedditParser: VideoParser {
     static func postData(_ json: JSON) throws -> JSON {
         if json["error"].int == 403 || json["reason"].string.isEmpty == false {
             switch json["reason"].string {
-            case "quarantined": throw VideoParseError(.unknown, "该社区已被隔离，需要已确认进入该社区的 Reddit 账号才能查看，请到「网盘」→「视频平台」登录 Reddit")
-            case "private": throw VideoParseError(.unknown, "该社区为私密社区，需要已获准加入的 Reddit 账号才能查看，请到「网盘」→「视频平台」登录 Reddit")
+            case "quarantined": throw VideoParseError(.unknown, "该社区已被隔离，需要已确认进入该社区的 Reddit 账号才能查看，请到「平台」→「视频平台」登录 Reddit")
+            case "private": throw VideoParseError(.unknown, "该社区为私密社区，需要已获准加入的 Reddit 账号才能查看，请到「平台」→「视频平台」登录 Reddit")
             case "banned": throw VideoParseError(.notFound, "该社区已被封禁")
             default: throw VideoParseError(.blocked, "Reddit 拒绝访问（\(json["reason"].string)）")
             }

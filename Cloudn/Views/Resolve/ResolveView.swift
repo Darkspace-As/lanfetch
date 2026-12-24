@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// 解析页：输入框停在底部（单手够得着，随键盘上移），上面是收藏与最近记录
+/// 首页。系统粘贴、手动输入、分享和历史记录沿用同一条解析路径。
 struct ResolveView: View {
     @Environment(AppModel.self) private var app
     @State private var input = ""
@@ -26,6 +26,12 @@ struct ResolveView: View {
     @State private var torrentTarget: TorrentTarget?
     @State private var importingTorrent = false
     @State private var showBookmarks = false
+    @State private var showMetalink = false
+    @State private var showBatchImport = false
+    @State private var showHistory = false
+    @State private var historySelection: String?
+    @State private var batchSelection: [String] = []
+    @State private var exampleHint = ""
     /// 在收藏面板里点的那一条：面板收起后再打开，免得结果页 / 批量进度页在面板退场途中弹出而被系统丢掉
     @State private var bookmarkToOpen: String?
     /// 网页嗅探打开的地址
@@ -87,46 +93,36 @@ struct ResolveView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    if isFirstRun { firstRunCard }
-                    NavigationLink { MetalinkView() } label: {
-                        HubRow("doc.badge.plus", "导入 Metalink 清单", "选择文件并检查下载来源")
-                            .card()
-                    }.buttonStyle(.plain)
-                    if !app.batchJobs.isEmpty { batchSection }
-                    if !app.bookmarks.bookmarks.isEmpty { bookmarkSection }
-                    if !app.bookmarks.history.isEmpty { historySection }
-                    supportFooter
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .readableWidth()
+            List {
+                Section {
+                    composer
+                }.paperRow()
+                Section {
+                    shortcutGrid
+                }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                if !app.batchJobs.isEmpty { batchSection.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
+                if !app.bookmarks.bookmarks.isEmpty { bookmarkSection.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
+                if !app.bookmarks.history.isEmpty { historySection.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
+                Section("常用下载来源") {
+                    sourceGrid
+                }.paperRow()
             }
             .scrollDismissesKeyboard(.immediately)
-            // 点空白处收起键盘
-            .simultaneousGesture(TapGesture().onEnded { focused = false })
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 8) {
-                    if showsClipboardCard {
-                        clipboardCard.transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                    composer
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
-                .readableWidth()
-                .bottomBarBackdrop()
-                .animation(.spring(response: 0.35, dampingFraction: 0.86), value: clipboardOffer)
-                .animation(.spring(response: 0.35, dampingFraction: 0.86), value: detectionKey)
+            .nativePage("首页")
+            .navigationDestination(isPresented: $showMetalink) { MetalinkView() }
+            .sheet(isPresented: $showBatchImport, onDismiss: {
+                let links = batchSelection
+                batchSelection = []
+                guard !links.isEmpty else { return }
+                batchJob = app.startBatch(title: "批量下载 \(links.count) 个", entries: links.map { (title: "", url: $0) })
+            }) {
+                BatchImportView(text: input) { batchSelection = $0 }
             }
-            .background(Color.paper)
-            // 输入框浮在底部：提示出现在它上方
-            .liftsToast()
-            .navigationTitle("澜取")
+            .sheet(isPresented: $showHistory, onDismiss: {
+                guard let text = historySelection else { return }
+                historySelection = nil
+                open(text: text)
+            }) { allHistory }
             .safeAreaInset(edge: .top) { ShareInboxBanner() }
             .navigationDestination(item: $shareModel) { ShareBrowserView(model: $0) }
             // 离开分享页（返回或换了一个分享）：清掉预览 / 复制直链留下的临时转存
@@ -158,7 +154,7 @@ struct ResolveView: View {
                     resolveKouling(consented: true)
                 }
             } message: {
-                Text("夸克 / UC 口令需发给第三方「\(QuarkKouling.serviceName)」服务换取分享 ID，只发送口令文字，不含账号信息。可在「设置 › 解析」中更改。")
+                Text("夸克 / UC 口令需发给第三方「\(QuarkKouling.serviceName)」服务换取分享 ID，只发送口令文字，不含账号信息。可在「设置 › 解析偏好」中更改。")
             }
             .alert(sniffOffer?.message ?? "", isPresented: Binding(get: { sniffOffer != nil }, set: { if !$0 { sniffOffer = nil } })) {
                 // 需要登录时「去登录」排第一，嗅探是备选；其他失败首选嗅探，另给「重试」
@@ -225,15 +221,11 @@ struct ResolveView: View {
     // MARK: 输入框
 
     private var composer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !trimmed.isEmpty {
-                detectionRow.transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-            HStack(alignment: .bottom, spacing: 10) {
-                IconView(.link, size: 18)
-                    .foregroundStyle(Color.ink3)
-                    .frame(height: 34)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Image(systemName: "link").foregroundStyle(.tint)
                 TextField("粘贴链接或口令", text: $input, axis: .vertical)
+                    .accessibilityIdentifier("home.input")
                     .lineLimit(1...4)
                     .font(.body)
                     .padding(.vertical, 6)
@@ -248,69 +240,53 @@ struct ResolveView: View {
                         // 只有链接本身变了才清掉手改的提取码
                         if old.filter({ $0 != "\n" }) != new.filter({ $0 != "\n" }) { pwd = "" }
                     }
-                trailingControl
+                if !trimmed.isEmpty && !working {
+                    Button { input = ""; focused = true } label: {
+                        Label("清空", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
+                    }.foregroundStyle(.secondary).buttonStyle(.borderless)
+                }
             }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 7)
-        .padding(.vertical, 7)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(focused || canSubmit ? Color.ink3.opacity(0.6) : Color.hairline, lineWidth: 1)
-        }
-        .floatingShadow()
+            if !trimmed.isEmpty {
+                detectionRow
+            } else if showsClipboardCard {
+                HStack {
+                    Text("剪贴板中有链接，粘贴后自动识别").font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("忽略") { markClipboardHandled() }.buttonStyle(.borderless)
+                }
+            } else {
+                Text(exampleHint.isEmpty ? "自动识别网盘分享、视频、GitHub、磁力和文件直链" : exampleHint)
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Divider()
+            AdaptiveStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    composerPasteButton.labelStyle(.titleOnly).disabled(working)
+                    trailingControl.disabled(working)
+                }
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 2) }
+                if working {
+                    Button("取消解析", role: .cancel) { cancelWork() }.buttonStyle(.bordered)
+                } else {
+                    Button(trimmed.isEmpty ? "解析下载" : submitLabel, action: submit)
+                        .buttonStyle(.borderedProminent).disabled(!canSubmit)
+                        .accessibilityIdentifier("home.submit")
+                }
+            }
+        }.padding(.vertical, 6)
     }
 
-    @ViewBuilder
     private var trailingControl: some View {
-        if working {
-            // 转圈中间画 ×：点按是取消，不是暂停
-            Button { cancelWork() } label: {
-                ZStack {
-                    ProgressRing(value: nil, size: 30, glyph: false)
-                    IconView(.close, size: 10).foregroundStyle(.tint)
-                }
-                .frame(width: 34, height: 34)
-                .contentShape(Rectangle())
-            }
-                .buttonStyle(.plain)
-                .accessibilityLabel("正在解析，点按取消")
-        } else if trimmed.isEmpty {
-            // 输入框为空：一键粘贴（系统粘贴控件，不弹授权提示）。上方已有剪贴板卡片时不重复
-            if !showsClipboardCard {
-                // 辅助字号下只显示图标，免得把输入框挤得只剩一个字
-                if typeSize.isAccessibilitySize {
-                    composerPasteButton.labelStyle(.iconOnly)
-                } else {
-                    composerPasteButton.labelStyle(.titleOnly)
-                }
-            }
-            Menu {
-                Button { showBookmarks = true } label: { Label { Text("从收藏打开") } icon: { Image(icon: .star) } }
-                Button { importingTorrent = true } label: { Label { Text("打开种子文件") } icon: { Image(icon: .magnet) } }
-                Button { focused = true } label: { Label { Text("手动输入") } icon: { Image(icon: .pencil) } }
-            } label: {
-                IconView(.plus, size: 18)
-                    .frame(width: 34, height: 34)
-                    .foregroundStyle(Color.ink2)
-            }
-            .accessibilityLabel("更多来源")
-        } else {
-            HStack(spacing: 2) {
-                Button {
-                    input = ""
-                    focused = true
-                } label: {
-                    IconView(.close, size: 14).frame(width: 34, height: 34).contentShape(Rectangle().inset(by: -5)).foregroundStyle(Color.ink3)
-                }
-                .accessibilityLabel("清空")
-                Button(action: submit) { IconView(.arrowUp, size: 17) }
-                    .buttonStyle(CircleIconButtonStyle(size: 34, filled: canSubmit))
-                    .disabled(!canSubmit)
-                    .accessibilityLabel(submitLabel)
-            }
+        Menu {
+            Button("手动输入", systemImage: "pencil") { exampleHint = ""; focused = true }
+            Button("打开种子文件", systemImage: "doc") { importingTorrent = true }
+            Button("从收藏打开", systemImage: "star") { showBookmarks = true }
+            Button("批量导入", systemImage: "square.stack") { showBatchImport = true }
+            Button("导入 Metalink 清单", systemImage: "doc.badge.plus") { showMetalink = true }
+        } label: {
+            Image(systemName: "plus.circle").font(.title2).frame(width: 44, height: 44)
         }
+        .accessibilityLabel("更多下载方式").accessibilityIdentifier("home.more").buttonStyle(.borderless)
     }
 
     private var composerPasteButton: some View {
@@ -323,7 +299,7 @@ struct ResolveView: View {
         }
         .buttonBorderShape(.capsule)
         .tint(Self.pasteTint)
-        .controlSize(.small)
+        .controlSize(.regular)
     }
 
     /// 多行输入框里回车会插入换行：只敲了一个回车时当作「前往」——能解析就解析，否则收起键盘。粘贴进来的多行文案不受影响
@@ -466,72 +442,67 @@ struct ResolveView: View {
         }
     }
 
-    // MARK: 首次使用
-
-    /// 还没有任何收藏、最近记录与批量任务
-    private var isFirstRun: Bool {
-        app.batchJobs.isEmpty && app.bookmarks.bookmarks.isEmpty && app.bookmarks.history.isEmpty
-    }
-
-    /// 首次打开：告诉用户第一步做什么（下方输入框旁就是「粘贴」）
-    private var firstRunCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("粘贴一个链接").font(.cardTitle).foregroundStyle(Color.ink)
-            Text("网盘分享、短视频、网页视频、GitHub 或磁力链接都可以。复制后点下方的「粘贴」，澜取会自动识别并解析。")
-                .font(.subheadline)
-                .foregroundStyle(Color.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                IconView(.share, size: 14).foregroundStyle(Color.ink3)
-                Text("在其他 App 里点「分享」→ 澜取 也能直接打开")
-                    .font(.footnote)
-                    .foregroundStyle(Color.ink3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-        .accessibilityElement(children: .combine)
-    }
-
-    // MARK: 剪贴板
-
     private var showsClipboardCard: Bool { clipboardOffer && trimmed.isEmpty && app.settings.clipboardHint }
 
-    private var clipboardCard: some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Color.fillMuted)
-                .frame(width: 38, height: 38)
-                .overlay { IconView(.paste, size: 20).foregroundStyle(Color.ink) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("剪贴板里有一个链接").font(.subheadline)
-                Text("粘贴后自动识别并打开").font(.caption).foregroundStyle(Color.ink2)
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4)
+    }
+
+    private func shortcut(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                Image(systemName: symbol).font(.title3.weight(.medium))
+                    .foregroundStyle(.tint).frame(width: 36, height: 32)
+                Text(title).font(.subheadline).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: .infinity, minHeight: 64, alignment: .top).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private var shortcutGrid: some View {
+        LazyVGrid(columns: columns, spacing: 12) {
+            shortcut("批量", "square.stack") { showBatchImport = true }
+            shortcut("收藏", "star") { showBookmarks = true }
+            shortcut("历史", "clock") { showHistory = true }
+            shortcut("种子", "doc.badge.plus") { importingTorrent = true }
+        }.padding(.horizontal, 16).padding(.vertical, 4)
+    }
+
+    private var sourceGrid: some View {
+        LazyVGrid(columns: columns, spacing: 14) {
+            shortcut("网盘", "icloud") { app.showPlatforms(.drives) }
+            shortcut("视频", "play.rectangle") { app.showPlatforms(.videos) }
+            shortcut("GitHub", "chevron.left.forwardslash.chevron.right") {
+                exampleHint = "输入 GitHub 仓库、目录、Release 或文件链接"
+                focused = true
             }
-            Spacer(minLength: 0)
-            // 系统粘贴控件：读取剪贴板不弹授权提示
-            PasteButton(payloadType: String.self) { strings in
-                guard let text = strings.first else { return }
-                Task { @MainActor in
-                    markClipboardHandled()
-                    open(text: text)
+            shortcut("磁力", "link") {
+                exampleHint = "输入 magnet:? 开头的链接，读取元数据后选择文件"
+                focused = true
+            }
+        }.padding(.vertical, 4)
+    }
+
+    private var allHistory: some View {
+        NavigationStack {
+            List {
+                if app.bookmarks.history.isEmpty {
+                    ContentUnavailableView("暂无历史记录", systemImage: "clock")
                 }
+                ForEach(app.bookmarks.history) { item in
+                    Button {
+                        historySelection = item.text
+                        showHistory = false
+                    } label: {
+                        HubRow("clock", item.title, item.source)
+                    }.swipeActions {
+                        Button("删除", role: .destructive) { app.bookmarks.removeHistory(item.id) }
+                    }
+                }.paperRow()
             }
-            .labelStyle(.titleOnly)
-            .buttonBorderShape(.capsule)
-            // 系统粘贴按钮的文字固定是白色：深色模式下墨色是浅色，换成深暖灰，否则看不清（对比度不足时系统也会拒绝粘贴）
-            .tint(Self.pasteTint)
-            .controlSize(.small)
-            Button { markClipboardHandled() } label: {
-                IconView(.close, size: 12).frame(width: 36, height: 44).contentShape(Rectangle()).foregroundStyle(Color.ink3)
-            }
-            .accessibilityLabel("忽略")
+            .nativePage("历史记录", inline: true)
+            .toolbar { Button("完成") { showHistory = false } }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.vertical, 10)
-        .card()
     }
 
     private static let pasteTint = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0x57524A) : UIColor(hex: 0x1F1E1B) })
@@ -704,30 +675,6 @@ struct ResolveView: View {
         if shareCache.count > 500 { shareCache.removeAll() }
         shareCache[text] = share
         return share
-    }
-
-    private func glyphRows(_ marks: [PlatformMark], prefix: String) -> some View {
-        ForEach(Array(stride(from: 0, to: marks.count, by: 10)), id: \.self) { start in
-            HStack(spacing: 10) {
-                ForEach(start..<min(start + 10, marks.count), id: \.self) { PlatformGlyph(mark: marks[$0], size: 15) }
-            }
-            .id("\(prefix)\(start)")
-        }
-    }
-
-    /// 支持的平台：一排图标，不写长段文字
-    private var supportFooter: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // 网盘一组、视频平台一组，都按每行 10 个排：各行列对齐，窄屏也不溢出
-            glyphRows(SharePlatform.allCases.map(PlatformMark.share), prefix: "s")
-            glyphRows(VideoPlatform.available.map(PlatformMark.video) + [.github], prefix: "v")
-            Text("以及任意 http(s) 下载直链与 m3u8").font(.caption)
-        }
-        .foregroundStyle(Color.ink3)
-        .padding(.horizontal, 4)
-        .padding(.top, 6)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("支持 \(SharePlatform.allCases.count) 个网盘、\(VideoPlatform.available.count) 个视频平台、GitHub 与下载直链")
     }
 
     // MARK: 动作
@@ -1101,4 +1048,38 @@ private struct SniffOffer {
     var text = ""
     /// 可以就地登录的平台（需要登录 / 登录已失效时）
     var loginKind: AccountKind?
+}
+
+/// 批量入口沿用 Cloudn 的视频识别和 BatchJob，提交前列出实际识别的作品。
+private struct BatchImportView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var text: String
+    let confirm: ([String]) -> Void
+    @State private var links: [String] = []
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("每行粘贴一个视频作品链接", text: $text, axis: .vertical)
+                        .lineLimit(5...10).autocorrectionDisabled().textInputAutocapitalization(.never)
+                } footer: {
+                    Text("支持可识别的视频链接，按作品去重。网盘文件请在分享目录中多选。")
+                }
+                Section("已识别 \(links.count) 个作品") {
+                    ForEach(links, id: \.self) { url in
+                        Text(verbatim: url).font(.footnote).privacySensitive().lineLimit(2)
+                    }
+                }
+            }
+            .nativePage("批量导入", inline: true)
+            .onChange(of: text, initial: true) { _, value in links = ResolveView.videoLinks(in: value) }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("开始") { confirm(links); dismiss() }.disabled(links.isEmpty)
+                }
+            }
+        }
+    }
 }

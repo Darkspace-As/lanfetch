@@ -55,6 +55,23 @@ final class RuleCatalogTests: XCTestCase {
         XCTAssertEqual(RuleLibrary(directory: dir).entries.count, 1)
     }
 
+    @MainActor func testDirectPackageRejectsOtherOriginsAndBadDigest() throws {
+        let url = "https://files.example.org/sample.wdplugin"
+        let file = try sample("lanfetch-public.wdplugin")
+        for invalid in [source, url + "?token=secret", "http://example.org/pkg.wdplugin", "https://127.0.0.1/x.wdplugin"] {
+            XCTAssertThrowsError(try RuleCatalog.packageAddress(invalid))
+        }
+        XCTAssertThrowsError(try RuleCatalog.directPackage(file, source: url, checksum: String(repeating: "0", count: 64)))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let rules = RuleLibrary(directory: dir)
+        let direct = try RuleCatalog.directPackage(file, source: url, checksum: "")
+        try rules.install(direct)
+        let other = try RuleCatalog.directPackage(file, source: "https://example.org/sample.wdplugin", checksum: direct.checksum)
+        XCTAssertThrowsError(try rules.install(other)) { XCTAssertTrue($0.localizedDescription.contains("跨来源")) }
+        XCTAssertEqual(RuleLibrary(directory: dir).entries.first?.current.catalogAddress, "direct:" + url)
+    }
+
     func testRejectsUnsafeCatalogs() throws {
         for url in ["http://files.example.org/one.json", "https://127.0.0.1/list", "https://server.local/one",
                     "https://u@files.example.org/one", "https://example.org/a/../other",
@@ -83,6 +100,8 @@ final class RuleCatalogTests: XCTestCase {
         try await store.refresh(RuleCatalog.official)
         let offer = try XCTUnwrap(store.feeds.first?.offers.first)
         let package = try await store.obtain(offer, from: RuleCatalog.official)
+        let direct = try await store.obtainDirect(offer.url, expectedSHA256: offer.sha256)
+        XCTAssertEqual(direct.checksum, package.checksum)
         let library = RuleLibrary(directory: dir)
         try library.install(package)
         let saved = try XCTUnwrap(library.entries.first?.current)

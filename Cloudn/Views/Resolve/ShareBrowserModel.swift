@@ -54,7 +54,7 @@ final class ShareBrowserModel: Hashable, Identifiable {
     var title: String { session?.title ?? share.platform.displayName }
     var currentDir: String { crumbs.last?.id ?? session?.rootId ?? "0" }
 
-    /// 对应平台的主账号登录已失效（「网盘」页检测出来的）
+    /// 对应平台的主账号登录已失效（「平台」页检测出来的）
     var loginExpired: Bool {
         guard let kind = share.platform.accountKind else { return false }
         return app.accounts.isExpired(kind)

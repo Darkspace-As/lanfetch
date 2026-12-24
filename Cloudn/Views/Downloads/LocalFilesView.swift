@@ -2,16 +2,105 @@
 import SwiftUI
 import CloudnKit
 
-/// Documents 是最终文件的发布位置。工作目录、备份与授权链接不在这里展示。
+enum FileLocation: String, CaseIterable { case local = "本机", cloud = "网盘" }
+
+enum FileOrder: String, CaseIterable {
+    case name = "文件名称", size = "文件大小"
+
+    func before(_ a: String, _ bytesA: Int64, _ b: String, _ bytesB: Int64, ascending: Bool) -> Bool {
+        if self == .size && bytesA != bytesB { return ascending ? bytesA < bytesB : bytesA > bytesB }
+        return a.localizedStandardCompare(b) == (ascending ? .orderedAscending : .orderedDescending)
+    }
+}
+
+struct FileOrderMenu: View {
+    @AppStorage("files.order") private var order: FileOrder = .name
+    @AppStorage("files.ascending") private var ascending = true
+    var body: some View {
+        Menu {
+            Picker("排序依据", selection: $order) {
+                ForEach(FileOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            Picker("顺序", selection: $ascending) {
+                Label("升序", systemImage: "arrow.up").tag(true)
+                Label("降序", systemImage: "arrow.down").tag(false)
+            }
+        } label: { Label("文件排序", systemImage: "arrow.up.arrow.down") }
+    }
+}
+
+private struct FileLocationPicker: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Picker("文件位置", selection: Bindable(app).fileLocation) {
+            ForEach(FileLocation.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }.pickerStyle(.segmented).accessibilityIdentifier("files.mode")
+            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+    }
+}
+
 struct LocalFilesView: View {
     @Environment(AppModel.self) private var app
+
     var body: some View {
-        NavigationStack {
-            LocalFolder(directory: app.downloads.engine.downloadsDirectory, title: "文件")
-                .navigationDestination(for: URL.self) { folder in
-                    LocalFolder(directory: folder, title: folder.lastPathComponent)
+        NavigationStack(path: Bindable(app).filePath) {
+            Group {
+                if app.fileLocation == .local {
+                    LocalFolder(directory: app.downloads.engine.downloadsDirectory, title: "文件", root: true)
+                } else {
+                    CloudLocations()
                 }
+            }
+            .navigationDestination(for: URL.self) { folder in
+                LocalFolder(directory: folder, title: folder.lastPathComponent)
+            }
+            .navigationDestination(for: SharePlatform.self) { MyDriveView(platform: $0) }
         }
+        .onChange(of: app.accounts.accounts.map { "\($0.key.rawValue)-\($0.value.updatedAt)" }.sorted()) { _, _ in
+            if app.fileLocation == .cloud { app.filePath = NavigationPath() }
+        }
+    }
+}
+
+private struct CloudLocations: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage("accounts.driveOrder") private var driveOrder = ""
+
+    private var available: [AccountKind] {
+        PlatformLayout.ordered(AccountKind.allCases.filter { kind in
+            guard kind.isDrive, app.accounts.accounts[kind] != nil,
+                  let drive = kind.drivePlatform, !app.accounts.isExpired(kind) else { return false }
+            return app.resolvers.manager(for: drive) != nil
+        }, by: driveOrder)
+    }
+
+    var body: some View {
+        List {
+            FileLocationPicker()
+            Section("个人网盘") {
+                ForEach(available) { kind in
+                    if let drive = kind.drivePlatform {
+                        NavigationLink(value: drive) {
+                            HStack(spacing: 12) {
+                                PlatformTile(mark: .account(kind), size: 32)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(kind.displayName)
+                                    Text(app.accounts.accounts[kind]?.nickname ?? "").font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }.frame(minHeight: 44)
+                        }
+                    }
+                }
+                if available.isEmpty {
+                    ContentUnavailableView("没有可浏览的网盘", systemImage: "icloud",
+                        description: Text("登录支持个人文件管理的网盘后，就能在这里浏览文件。"))
+                }
+                Button("管理平台账号", systemImage: "person.crop.circle") { app.showPlatforms(.drives) }
+            }.paperRow()
+        }
+        .nativePage("文件")
     }
 }
 
@@ -29,9 +118,6 @@ private struct LocalEntry: Identifiable, Sendable {
             guard let info = try? url.resourceValues(forKeys: keys), info.isSymbolicLink != true,
                   info.isRegularFile == true || info.isDirectory == true else { return nil }
             return Self(url: url, folder: info.isDirectory == true, size: Int64(info.fileSize ?? 0))
-        }.sorted {
-            if $0.folder != $1.folder { return $0.folder }
-            return $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
         }
     }
 }
@@ -39,6 +125,9 @@ private struct LocalEntry: Identifiable, Sendable {
 private struct LocalFolder: View {
     let directory: URL
     let title: String
+    var root = false
+    @AppStorage("files.order") private var order: FileOrder = .name
+    @AppStorage("files.ascending") private var ascending = true
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
     @State private var entries: [LocalEntry] = []
@@ -49,11 +138,15 @@ private struct LocalFolder: View {
     @State private var loaded = false
     @State private var revision = UUID()
     private var matches: [LocalEntry] {
-        entries.filter { query.isEmpty || $0.url.lastPathComponent.localizedCaseInsensitiveContains(query) }
+        entries.filter { query.isEmpty || $0.url.lastPathComponent.localizedCaseInsensitiveContains(query) }.sorted {
+            if $0.folder != $1.folder { return $0.folder }
+            return order.before($0.url.lastPathComponent, $0.size, $1.url.lastPathComponent, $1.size, ascending: ascending)
+        }
     }
 
     var body: some View {
         List {
+            if root { FileLocationPicker() }
             ForEach(matches) { entry in
                 if entry.folder {
                     NavigationLink(value: entry.url) { label(entry) }
@@ -67,9 +160,7 @@ private struct LocalFolder: View {
                         .draggable(entry.url)
                         .accessibilityAction(named: "导出副本") { exporting = [entry.url] }
                 }
-            }
-        }
-        .overlay {
+            }.paperRow()
             if let errorText {
                 ContentUnavailableView("读取失败", systemImage: "exclamationmark.triangle", description: Text(errorText))
             } else if !loaded {
@@ -84,8 +175,9 @@ private struct LocalFolder: View {
             }
         }
         .searchable(text: $query, prompt: "搜索此文件夹")
-        .navigationTitle(title)
+        .nativePage(title, inline: !root)
         .toolbar {
+            FileOrderMenu()
             Button("刷新", systemImage: "arrow.clockwise") { revision = UUID() }
                 .keyboardShortcut("r", modifiers: .command)
         }

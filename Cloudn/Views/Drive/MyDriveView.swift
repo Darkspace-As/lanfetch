@@ -63,9 +63,14 @@ struct DriveFolderView: View {
     @State private var filePreview: RemoteFileItem?
     private var uploads: [UploadStore.Item] { app.uploads.items(in: platform, folder: folderId) }
 
+    @AppStorage("files.order") private var order: FileOrder = .name
+    @AppStorage("files.ascending") private var ascending = true
     private var visibleItems: [ShareFile] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? items : items.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        return items.filter { q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) }.sorted {
+            if $0.isDirectory != $1.isDirectory { return $0.isDirectory }
+            return order.before($0.name, $0.size, $1.name, $1.size, ascending: ascending)
+        }
     }
 
     enum NamingTarget: Identifiable {
@@ -111,15 +116,14 @@ struct DriveFolderView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .readableWidth()
-        .background(Color.paper)
+        .paperList()
         .overlay { if loading && items.isEmpty { Spinner(size: 28) } }
         .refreshable { await load() }
         .searchable(text: $query, prompt: "在当前文件夹中搜索")
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { FileOrderMenu() }
             ToolbarItem(placement: .topBarTrailing) {
                 if busy || preparingMedia {
                     Spinner()

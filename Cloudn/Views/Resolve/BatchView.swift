@@ -53,7 +53,7 @@ struct BatchView: View {
                 // 跑完了：直接去下载页看
                 if job.finished && job.doneCount > 0 {
                     Button {
-                        app.selectedTab = .downloads
+                        app.showTransfers()
                         dismiss()
                     } label: {
                         Label { Text("查看下载") } icon: { Image(icon: .download) }.frame(maxWidth: .infinity)

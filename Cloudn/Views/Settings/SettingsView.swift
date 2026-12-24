@@ -8,43 +8,34 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                section("任务与资源") {
-                    link(.transfer, "arrow.down.to.line", "同时下载 \(app.settings.maxConcurrentTasks) 个任务 · 失败重试 \(app.settings.retryCount) 次")
-                    RowDivider(leading: 66)
-                    link(.parsing, "link", "链接识别、多账号与文件命名")
-                    RowDivider(leading: 66)
-                    link(.network, "network", "代理、GitHub 镜像与 Tracker")
+        List {
+            Section("任务与资源") {
+                link(.transfer, "arrow.down.to.line", "同时下载 \(app.settings.maxConcurrentTasks) 个任务 · 失败重试 \(app.settings.retryCount) 次")
+                link(.parsing, "link", "链接识别、多账号与文件命名")
+                link(.network, "network", "代理、GitHub 与 Tracker")
+            }.paperRow()
+            Section("个性化") {
+                NavigationLink { ThemeView() } label: {
+                    HubRow("paintpalette", "主题", "\(app.settings.palette.name) · \(app.settings.appearance.title)")
+                }.accessibilityIdentifier("settings.theme")
+                link(.platforms, "square.grid.2x2", "图标样式、排序与显示")
+            }.paperRow()
+            Section("账号") {
+                NavigationLink { AccountBackupView() } label: {
+                    HubRow("person.badge.key", "账号与备份", "导入、加密导出与账号安全")
+                }.accessibilityIdentifier("settings.backup")
+            }.paperRow()
+            Section("应用") {
+                link(.maintenance, "externaldrive", "下载目录、缓存与诊断日志")
+                link(.about, "info.circle", "澜取 \(AppModel.currentVersion)")
+                NavigationLink { LicenseView() } label: { HubRow("doc.text", "开源许可") }
+                Link(destination: URL(string: "https://github.com/Darkspace-As/lanfetch/blob/feat/lanfetch-ui-rebuild/PRIVACY.md")!) {
+                    HubRow("hand.raised", "隐私信息")
                 }
-
-                section("个性化") {
-                    NavigationLink { ThemeView() } label: {
-                        HubRow("paintpalette", "主题", "\(app.settings.palette.name) · \(app.settings.appearance.title)")
-                    }
-                    RowDivider(leading: 66)
-                    link(.platforms, "square.grid.2x2", "图标样式、排序与显示")
-                }
-
-                section("应用") {
-                    link(.maintenance, "externaldrive", "下载目录、图片缓存与诊断日志")
-                    RowDivider(leading: 66)
-                    link(.about, "info.circle", "澜取 \(AppModel.currentVersion) · 更新、隐私与许可")
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(16).readableWidth()
+                NavigationLink { AccountFAQView() } label: { HubRow("questionmark.circle", "相关问题") }
+            }.paperRow()
         }
-        .background(Color.paper)
-        .navigationTitle("设置")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func section<Content: View>(_ title: String, @ViewBuilder rows: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(title: title)
-            VStack(spacing: 0, content: rows).card()
-        }
+        .nativePage("设置")
     }
 
     private func link(_ page: PreferencePage, _ symbol: String, _ subtitle: String) -> some View {
@@ -145,7 +136,7 @@ private struct PreferencesView: View {
                         PlatformIconStylePicker()
                         Button { showingLayout = true } label: {
                             HStack {
-                                Text("网盘与视频平台的排序和显示").foregroundStyle(Color.ink)
+                                Text("平台排序与显示").foregroundStyle(Color.ink)
                                 Spacer()
                                 IconView(.chevronRight, size: 13).foregroundStyle(Color.ink3)
                             }
@@ -195,23 +186,12 @@ private struct PreferencesView: View {
                     }
                     Section {
                         NavigationLink("关于澜取") { AboutView() }
-                        NavigationLink("开源许可") { LicenseView() }
-                        Link(destination: URL(string: "https://github.com/Darkspace-As/lanfetch/blob/codex/ios-cloudn-foundation/PRIVACY.md")!) {
-                            HStack {
-                                Text("隐私政策").foregroundStyle(Color.ink)
-                                Spacer()
-                                IconView(.share, size: 14).foregroundStyle(Color.ink3)
-                            }
-                        }
                     }
                 }
             }
             .listRowBackground(Color.surface)
         }
-        .scrollContentBackground(.hidden)
-        .readableWidth()
-        .background(Color.paper)
-        .navigationTitle(page.rawValue)
+        .nativePage(page.rawValue, inline: true)
         .sheet(isPresented: $showingLayout) { PlatformLayoutView() }
         .navigationBarTitleDisplayMode(.inline)
         .documentPicker(isPresented: $pickingFolder, types: [.folder], asCopy: false) { urls in
@@ -395,7 +375,7 @@ struct UpdateSheet: View {
     private func downloadFromGitHub() {
         let name = URL(string: release.ipaURL)?.lastPathComponent ?? "LanFetch.ipa"
         app.downloadGitHubFile(url: release.ipaURL, name: name.isEmpty ? "LanFetch.ipa" : name, size: release.ipaSize > 0 ? release.ipaSize : -1)
-        app.selectedTab = .downloads
+        app.showTransfers()
         dismiss()
     }
 

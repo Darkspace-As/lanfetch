@@ -99,7 +99,7 @@ extension OneDriveResolver {
         let code = error["code"].string
         let message = error["message"].string
         switch (r.status, code) {
-        case (401, _): return CloudnError("OneDrive 登录已失效，请到「网盘」页重新登录", code: 401)
+        case (401, _): return CloudnError("OneDrive 登录已失效，请到「平台」页重新登录", code: 401)
         case (_, "nameAlreadyExists"): return CloudnError("已有同名的文件或文件夹")
         case (_, "itemNotFound"): return CloudnError("文件不存在或已被删除")
         case (_, "quotaLimitReached"), (_, "insufficientStorage"): return CloudnError("OneDrive 空间不足")

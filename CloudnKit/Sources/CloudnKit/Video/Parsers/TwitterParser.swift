@@ -43,12 +43,12 @@ struct TwitterParser: VideoParser {
         switch r.status {
         case 200: break
         case 401, 403:
-            if loggedIn { throw VideoParseError(.unknown, "X 拒绝了请求（HTTP \(r.status)），登录可能已失效，请到「网盘」→「视频平台」重新登录 X") }
+            if loggedIn { throw VideoParseError(.unknown, "X 拒绝了请求（HTTP \(r.status)），登录可能已失效，请到「平台」→「视频平台」重新登录 X") }
             throw OverseasHTTP.loginRequired("X")
         case 404: throw VideoParseError(.notFound, "推文不存在（HTTP 404）")
         case 429:
             if loggedIn { throw VideoParseError(.blocked, "X 接口请求过于频繁（HTTP 429），请稍后重试") }
-            throw VideoParseError(.blocked, "X 游客接口请求过于频繁（HTTP 429），请稍后重试；到「网盘」→「视频平台」登录 X 后可避开游客限额")
+            throw VideoParseError(.blocked, "X 游客接口请求过于频繁（HTTP 429），请稍后重试；到「平台」→「视频平台」登录 X 后可避开游客限额")
         default: throw VideoParseError(.unknown, "X 接口请求失败（HTTP \(r.status)）")
         }
         guard let json = r.json else { throw VideoParseError(.unknown, "X 接口返回的不是合法 JSON") }
@@ -346,12 +346,12 @@ enum OverseasHTTP {
         VideoParseError(.unknown, "所在网络无法访问 \(site)，可在设置里配置网络代理")
     }
 
-    /// 支持在「网盘」→「视频平台」登录的海外站点（与 OverseasAccount.kinds 的 displayName 对应）
+    /// 支持在「平台」→「视频平台」登录的海外站点（与 OverseasAccount.kinds 的 displayName 对应）
     static let accountSites: Set<String> = ["X", "Instagram", "TikTok", "Reddit", "Facebook"]
 
     static func loginRequired(_ site: String, reason: String = "") -> VideoParseError {
         let prefix = reason.isEmpty ? "" : reason + "。"
-        let action = accountSites.contains(site) ? "，请先到「网盘」→「视频平台」登录 \(site)" : ""
+        let action = accountSites.contains(site) ? "，请先到「平台」→「视频平台」登录 \(site)" : ""
         return VideoParseError(.unknown, "\(prefix)该内容需要登录 \(site) 后才能查看\(action)")
     }
 

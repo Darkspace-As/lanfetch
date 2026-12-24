@@ -110,7 +110,7 @@ final class AppSettings {
     var platformIconStyle: PlatformIconStyle {
         didSet { defaults.set(platformIconStyle.rawValue, forKey: PlatformIconStyle.key) }
     }
-    /// 「网盘」页不显示的网盘（AccountKind.rawValue）；隐藏只影响展示，解析、下载照常
+    /// 「平台」页不显示的网盘（AccountKind.rawValue）；隐藏只影响展示，解析、下载照常
     var hiddenDrives: [String] {
         didSet { defaults.set(hiddenDrives, forKey: "hiddenDrives") }
     }

@@ -5,7 +5,12 @@ import UIKit
 
 struct DownloadsView: View {
     @Environment(AppModel.self) private var app
-    @State private var filter: Filter = .all
+    @AppStorage("tasks.order") private var sortOrder = TaskOrder.added
+    @AppStorage("tasks.history.order") private var historyOrder = TaskOrder.finished
+    @AppStorage("tasks.ascending") private var ascending = false
+    @AppStorage("tasks.compact") private var compact = false
+    @State private var showingSummary = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var previewURL: URL?
     @State private var selecting = false
     /// 要导出到「文件」App 的文件（非空时弹出系统导出界面）
@@ -24,30 +29,21 @@ struct DownloadsView: View {
     /// 已完成任务的文件信息（长按菜单用），按任务缓存，列表刷新时不查磁盘
     @State private var fileFacts = FileFactsCache()
 
-    enum Filter: String, CaseIterable, Identifiable {
-        case all = "全部", active = "进行中", done = "已完成", failed = "失败"
-        var id: String { rawValue }
+    private var items: [DownloadItem] {
+        let order = app.showCompleted ? historyOrder : sortOrder
+        return order.select(app.downloads.items, completed: app.showCompleted, filter: app.taskFilter, ascending: ascending)
     }
 
-    private var items: [DownloadItem] {
-        let all = app.downloads.items
-        switch filter {
-        case .all: return all
-        case .active: return all.filter { $0.status != .completed }
-        case .done: return all.filter { $0.status == .completed }
-        case .failed: return all.filter { $0.status == .failed }
-        }
-    }
+    private var order: Binding<TaskOrder> { app.showCompleted ? $historyOrder : $sortOrder }
+    private var dense: Bool { compact && !typeSize.isAccessibilitySize }
 
     /// 同一批次的任务收成一组（按首次出现的位置排列），其余单独成行
     private var entries: [DownloadEntry] {
         var result: [DownloadEntry] = []
         var grouped: [UUID: [DownloadItem]] = [:]
-        var order: [DownloadGroup] = []
         for item in items {
             if let group = item.request.group {
                 if grouped[group.id] == nil {
-                    order.append(group)
                     result.append(.group(group, []))
                 }
                 grouped[group.id, default: []].append(item)
@@ -63,8 +59,7 @@ struct DownloadsView: View {
         }
     }
 
-    /// 一个任务一张卡片：点按打开文件 / 暂停 / 继续，左滑删除，右滑暂停 / 继续，长按是全部操作；多选模式下点按勾选。
-    /// 卡片底色画在行内容上（不是列表的行背景），左右滑时整张卡片带着圆角一起移动
+    /// 任务行：点按打开文件 / 暂停 / 继续，左滑删除，右滑暂停 / 继续，长按是全部操作；多选模式下点按勾选。
     private func row(_ item: DownloadItem, inset: CGFloat = 0) -> some View {
         let on = selection.contains(item.id)
         let save = selecting ? nil : saveAction(item)
@@ -72,17 +67,10 @@ struct DownloadsView: View {
             if selecting {
                 SelectMark(on: on).transition(.move(edge: .leading).combined(with: .opacity))
             }
-            DownloadRow(item: item, refreshing: refreshing.contains(item.id), showsControl: !selecting, save: save)
+            DownloadRow(item: item, refreshing: refreshing.contains(item.id), showsControl: !selecting, save: save, compact: dense)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(on ? Color.claySoft.opacity(0.5) : Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.hairline), lineWidth: on ? 1.5 : 1)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .frame(minHeight: dense ? 44 : 60)
+        .contentShape(Rectangle())
         .onTapGesture { selecting ? toggle([item.id]) : primaryAction(item) }
         // 读屏：整张卡片读成一项，多选时报「已选定」
         .accessibilityElement(children: .combine)
@@ -105,9 +93,9 @@ struct DownloadsView: View {
             deleting = item
         }))
         .modifier(SwipeAction(edge: .leading, action: selecting ? nil : leadingAction(item)))
-        .listRowInsets(EdgeInsets(top: 4, leading: 16 + inset, bottom: 4, trailing: 16))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: dense ? 2 : 7, leading: 16 + inset, bottom: dense ? 2 : 7, trailing: 16))
+        .listRowBackground(on ? Color.claySoft : Color.surface)
+        .accessibilityIdentifier("task." + item.displayName)
     }
 
     /// 已完成任务行尾的「保存」：图片 / 视频保存到相册，其他文件保存到「文件」；多文件种子（目录）不给
@@ -153,21 +141,15 @@ struct DownloadsView: View {
                 .foregroundStyle(Color.ink3)
                 .rotationEffect(.degrees(open ? 90 : 0))
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .frame(minHeight: dense ? 44 : 56)
+        .contentShape(Rectangle())
         .onTapGesture { tapGroup(group.id, ids: ids, allOn: allOn, open: open) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selecting && allOn ? [.isButton, .isSelected] : [.isButton])
         .accessibilityHint(selecting ? "" : (open ? "收起" : "展开"))
         .accessibilityAction { tapGroup(group.id, ids: ids, allOn: allOn, open: open) }
         .contextMenu { groupMenu(members) }
-        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .paperRow()
     }
 
     private func tapGroup(_ id: UUID, ids: Set<UUID>, allOn: Bool, open: Bool) {
@@ -193,15 +175,27 @@ struct DownloadsView: View {
     }
 
     var body: some View {
+        @Bindable var model = app
         NavigationStack {
             List {
-                if !app.downloads.items.isEmpty {
-                    SummaryCard(items: app.downloads.items, sampler: speed)
-                        .plainListRow(top: 4, bottom: 6)
-                    filterChips
-                        .plainListRow(top: 4, bottom: 8)
+                Picker("任务分类", selection: $model.showCompleted) {
+                    Text("下载任务").tag(false)
+                    Text("已下载").tag(true)
                 }
-                if items.isEmpty { emptyState.plainListRow(top: 0, bottom: 0) }
+                .pickerStyle(.segmented).accessibilityIdentifier("tasks.mode")
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                .disabled(selecting)
+                if !app.showCompleted {
+                    taskOverview
+                    if !app.uploads.items.isEmpty {
+                        Section {
+                            DisclosureGroup("上传 · \(app.uploads.activeCount) 个进行中") {
+                                ForEach(app.uploads.items) { UploadRow(item: $0) }
+                            }
+                        }.paperRow()
+                    }
+                }
+                if items.isEmpty { emptyState.listRowBackground(Color.clear) }
                 ForEach(entries) { entry in
                     switch entry {
                     case .single(let item):
@@ -213,25 +207,22 @@ struct DownloadsView: View {
                         }
                     }
                 }
-                Color.clear.frame(height: selecting ? 96 : 16).plainListRow(top: 0, bottom: 0)
             }
-            .listStyle(.plain)
+            .nativePage("任务")
+            .onChange(of: app.showCompleted) { _, _ in resetSelection() }
+            .onChange(of: app.taskFilter) { _, _ in resetSelection() }
+            .onChange(of: Set(items.map(\.id))) { _, ids in selection.formIntersection(ids) }
             #if DEBUG
             // 截图模式：只看进行中、展开所有分组（看分组里的失败任务）
             .task {
                 guard ScreenshotMode.screen == .downloadsGroup else { return }
-                filter = .active
+                app.taskFilter = .all
                 for _ in 0..<50 where expanded.isEmpty {
                     expanded = Set(app.downloads.items.compactMap { $0.request.group?.id })
                     try? await Task.sleep(for: .milliseconds(100))
                 }
             }
             #endif
-            .scrollContentBackground(.hidden)
-            .environment(\.defaultMinListRowHeight, 0)
-            .readableWidth()
-            .background(Color.paper)
-            .navigationTitle("任务")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if selecting {
@@ -244,6 +235,7 @@ struct DownloadsView: View {
                         .disabled(visible.isEmpty)
                         Button("完成") { withAnimation(.snappy(duration: 0.25)) { selecting = false; selection = [] } }.fontWeight(.semibold)
                     } else {
+                        orderMenu
                         Menu {
                             Button { withAnimation(.snappy(duration: 0.25)) { selecting = true } } label: { Label("选择", glyph: .checkCircle) }
                             Button { app.downloads.resumeAll() } label: { Label("全部继续", glyph: .play) }
@@ -254,7 +246,7 @@ struct DownloadsView: View {
                                 Label("清除已完成记录", glyph: .trash)
                             }
                             .disabled(!app.downloads.items.contains { $0.status == .completed })
-                        } label: { Image(icon: .more).foregroundStyle(Color.ink) }
+                        } label: { Image(systemName: "ellipsis.circle") }
                         .accessibilityLabel("更多")
                         .disabled(app.downloads.items.isEmpty)
                         .rowDialog("清除已完成的记录？", isPresented: $confirmClear, message: "只清除列表里的记录，已下载的文件保留") {
@@ -359,60 +351,70 @@ struct DownloadsView: View {
         }
     }
 
-    private var filterChips: some View {
-        let all = app.downloads.items
-        var completed = 0
-        var failed = 0
-        for item in all {
-            if item.status == .completed { completed += 1 }
-            else if item.status == .failed { failed += 1 }
-        }
-        let active = all.count - completed
-        // 大字号下三个胶囊放不下一行：可以横向滑动，文字不截断
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                FilterChip(title: "全部 \(all.count)", selected: filter == .all) { filter = .all }
-                FilterChip(title: "进行中 \(active)", selected: filter == .active) { filter = .active }
-                FilterChip(title: "已完成 \(completed)", selected: filter == .done) { filter = .done }
-                // 有失败的才出现：失败多了不用在「进行中」里翻
-                if failed > 0 || filter == .failed {
-                    FilterChip(title: "失败 \(failed)", selected: filter == .failed) { filter = .failed }
-                }
-            }
-        }
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .sensoryFeedback(.selection, trigger: filter)
+    private func resetSelection() {
+        selection.removeAll()
+        selecting = false
     }
 
-    private var emptyTitle: String {
-        switch filter {
-        case .all: return "还没有下载"
-        case .active: return "没有进行中的任务"
-        case .done: return "还没有完成的任务"
-        case .failed: return "没有失败的任务"
-        }
+    private var taskOverview: some View {
+        Section {
+            HStack {
+                Menu {
+                    Picker("筛选", selection: Bindable(app).taskFilter) {
+                        ForEach(TaskFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                } label: {
+                    Label("\(app.taskFilter.rawValue) · \(items.count)", systemImage: "line.3.horizontal.decrease.circle")
+                }.buttonStyle(.borderless).disabled(selecting).accessibilityIdentifier("tasks.filter")
+                Spacer()
+                if !app.downloads.items.isEmpty {
+                    Button { showingSummary.toggle() } label: {
+                        let rate = app.downloads.items.filter { $0.status == .running }.reduce(0.0) { $0 + $1.speed }
+                        Label(ByteFormat.speed(rate), systemImage: "waveform.path.ecg")
+                            .font(.subheadline.monospacedDigit())
+                    }
+                    .buttonStyle(.borderless).accessibilityLabel("传输统计")
+                }
+            }
+            if showingSummary { SummaryCard(items: app.downloads.items, sampler: speed) }
+        }.paperRow()
+    }
+
+    private var orderMenu: some View {
+        Menu {
+            Section("排序依据") {
+                Picker("排序依据", selection: order) {
+                    ForEach(TaskOrder.allCases, id: \.self) { key in
+                        if app.showCompleted ? (key != .speed && key != .status) : key != .finished {
+                            Text(key.rawValue).tag(key)
+                        }
+                    }
+                }.pickerStyle(.inline)
+            }
+            Picker("顺序", selection: $ascending) {
+                Label("升序", systemImage: "arrow.up").tag(true)
+                Label("降序", systemImage: "arrow.down").tag(false)
+            }.pickerStyle(.inline)
+            Picker("显示", selection: $compact) {
+                Label("常规列表", systemImage: "list.bullet").tag(false)
+                Label("紧凑列表", systemImage: "list.bullet.below.rectangle").tag(true)
+            }.pickerStyle(.inline)
+        } label: {
+            Label("排序与显示", systemImage: "arrow.up.arrow.down")
+        }.accessibilityIdentifier("tasks.sort")
     }
 
     private var emptyState: some View {
-        VStack(spacing: 10) {
-            IconView(.download, size: 28).foregroundStyle(Color.ink3)
-            Text(emptyTitle)
-                .font(.cardTitle)
-                .foregroundStyle(Color.ink)
-            if filter == .all {
-                Text("在「解析」页粘贴链接即可开始").font(.footnote).foregroundStyle(Color.ink2)
-                Button("去解析") { app.selectedTab = .resolve }
-                    .buttonStyle(PillButtonStyle(kind: .secondary, height: 38))
-                    .padding(.top, 4)
+        ContentUnavailableView {
+            Label(app.showCompleted ? "还没有已下载的文件" : (app.taskFilter == .all ? "没有下载任务" : "没有符合条件的任务"),
+                  systemImage: app.showCompleted ? "checkmark.circle" : "arrow.down.circle")
+        } actions: {
+            if !app.showCompleted && app.taskFilter != .all {
+                Button("查看全部任务") { app.taskFilter = .all }
             } else {
-                Button("查看全部任务") { filter = .all }
-                    .buttonStyle(PillButtonStyle(kind: .secondary, height: 38))
-                    .padding(.top, 4)
+                Button("去首页添加") { app.selectedTab = .resolve }
             }
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
     }
 
     private func primaryAction(_ item: DownloadItem) {
@@ -613,7 +615,7 @@ private struct SummaryCard: View {
         VStack(alignment: .leading, spacing: 12) {
             if active.isEmpty {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(items.contains { $0.status == .failed } ? "有任务未完成" : "全部完成")
+                    Text(items.contains { $0.status != .completed } ? "暂无传输" : "全部完成")
                         .font(.cardTitle)
                         .foregroundStyle(Color.ink)
                     Spacer()
@@ -645,8 +647,7 @@ private struct SummaryCard: View {
                 }
             }
         }
-        .padding(16)
-        .card()
+        .padding(.vertical, 6)
     }
 }
 
@@ -748,14 +749,15 @@ struct DownloadRow: View {
     var refreshing = false
     var showsControl = true
     var save: Save?
+    var compact = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 12) {
             FileIcon(name: item.displayName, isDirectory: isFolder)
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: compact ? 3 : 6) {
                 Text(item.displayName)
-                    .lineLimit(2)
+                    .lineLimit(compact ? 1 : 2)
                     .truncationMode(.middle)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color.ink)
@@ -787,7 +789,7 @@ struct DownloadRow: View {
                 if item.status == .failed, let message = item.errorMessage {
                     // 直链失效的：说清点重试会自动换链（平台原文让人「重新解析」，其实不必）
                     Text(item.needsFreshLink ? "\(message.prefix(8)) · 直链已失效，点重试会重新获取" : message)
-                        .font(.caption2).foregroundStyle(Color.clayInk).lineLimit(3)
+                        .font(.caption2).foregroundStyle(Color.clayInk).lineLimit(compact ? 1 : 3)
                 }
                 if let exported = item.exportedTo {
                     Label("已移到：\(exported)", glyph: .folder).font(.caption2).foregroundStyle(Color.ink3).lineLimit(2)
@@ -805,7 +807,6 @@ struct DownloadRow: View {
                         .foregroundStyle(Color.ink)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 32)
-                        .overlay { Capsule().strokeBorder(Color.hairline, lineWidth: 1) }
                         .expandedHitArea(6)
                     }
                     .buttonStyle(.plain)
@@ -815,7 +816,7 @@ struct DownloadRow: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, compact ? 0 : 4)
         // 下载页里看着任务完成时轻轻一下（行尾换成「保存」，进度环不在了，所以放在整行上）
         .sensoryFeedback(.success, trigger: item.status) { old, new in DownloadStateControl.justCompleted(old, new) }
     }

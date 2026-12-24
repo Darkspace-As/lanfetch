@@ -42,7 +42,7 @@ extension DouyinParser {
             // 未登录时网页版常常只给第一页（约 18 个），还报「没有更多」
             notice = Self.isLoggedIn(cookie: cookie)
                 ? "只加载到前 \(posts.entries.count) 个作品（抖音要求验证或加载超时），可稍后重试"
-                : "未登录抖音时网页版通常只给第一页作品，到「网盘」→「视频平台」登录抖音后可获取全部"
+                : "未登录抖音时网页版通常只给第一页作品，到「平台」→「视频平台」登录抖音后可获取全部"
         }
         return VideoParseResult(platform: platform, title: title, author: nickname, cover: posts.entries.first?.cover ?? "",
                                 url: pageURL, notice: notice, entries: posts.entries)

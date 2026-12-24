@@ -4,7 +4,23 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct RuleLibraryView: View {
-    let input: String
+    enum Page { case imports, link, sources, installed(String) }
+    let page: Page
+    @Environment(\.dismiss) private var dismiss
+    @State private var address = ""
+    @State private var checksum = ""
+    @State private var operation: Task<Void, Never>?
+    @State private var removing = false
+
+    private var title: String {
+        switch page {
+        case .imports: return "导入插件"
+        case .link: return "链接导入"
+        case .sources: return "插件源与订阅"
+        case .installed(let id): return app.rules.entries.first { $0.id == id }?.current.name ?? "插件详情"
+        }
+    }
+
     @Environment(AppModel.self) private var app
     @State private var choosing = false
     @State private var review: RuleReview?
@@ -20,55 +36,29 @@ struct RuleLibraryView: View {
 
     var body: some View {
         List {
-            Section {
-                Button("从文件导入 .wdplugin", systemImage: "square.and.arrow.down") { choosing = true }
-                    .disabled(app.rules.loadError != nil)
-                if let text = app.rules.loadError ?? message { Text(text).foregroundStyle(.red) }
-            } footer: {
-                Text("仅支持单步 JSON 规则。版本固定，重新导入较新版本可更新。每次安装均需重新确认权限。")
-            }
-            .paperRow()
-            RuleSourcesView { package in prepare(package, rollback: false) }
-            ForEach(app.rules.entries) { entry in
+            if let text = app.rules.loadError ?? message { Text(text).foregroundStyle(.red) }
+            switch page {
+            case .imports:
                 Section {
-                    if let rule = try? RulePlugin(package: entry.current.archive) {
-                        Toggle("启用 \(rule.name)", isOn: Binding(get: { entry.enabled }, set: { value in
-                            var changed = entry
-                            changed.enabled = value
-                            apply { try app.rules.update(changed) }
-                        }))
-                        DisclosureGroup("版本、来源与权限") { details(entry.current, rule) }
-                        if !rule.qualityOptions.isEmpty {
-                            Picker("画质", selection: Binding(get: { entry.quality }, set: { quality in
-                                var changed = entry
-                                changed.quality = quality
-                                apply { try app.rules.update(changed) }
-                            })) {
-                                ForEach(rule.qualityOptions, id: \.self) { Text($0).tag($0) }
-                            }
-                        }
-                        if entry.enabled {
-                            NavigationLink("输入链接并解析") {
-                                RunRuleView(rule: rule, entry: entry, input: input)
-                            }
-                        }
-                        Button("导出当前版本") {
-                            apply {
-                                let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(entry.id)-v\(entry.current.version).wdplugin")
-                                try entry.current.archive.write(to: file, options: .atomic)
-                                exporting = [file]
-                            }
-                        }
-                        if let previous = entry.previous {
-                            Button("回滚到 v\(previous.version)") { prepare(previous, rollback: true) }
-                        }
-                        Button("移除插件与缓存", role: .destructive) { apply { try app.rules.update(entry, remove: true) } }
-                    }
-                }.paperRow()
+                    Button { choosing = true } label: {
+                        HubRow("doc", "文件导入", "选择 .wdplugin 文件")
+                    }.accessibilityIdentifier("plugins.file")
+                    NavigationLink { RuleLibraryView(page: .link) } label: {
+                        HubRow("link", "链接导入", "校验 HTTPS 地址和安装包")
+                    }.accessibilityIdentifier("plugins.link")
+                } footer: {
+                    Text("仅支持单步 JSON 规则。安装、更新和回滚前请核对来源与权限。")
+                }.paperRow().disabled(app.rules.loadError != nil)
+            case .link: linkImport
+            case .sources:
+                RuleSourcesView { package in prepare(package, rollback: false) }
+            case .installed(let id):
+                if let entry = app.rules.entries.first(where: { $0.id == id }) { installed(entry) }
+                else { Text("此插件已移除").foregroundStyle(.secondary) }
             }
         }
-        .paperList().readableWidth().background(Color.paper)
-        .navigationTitle("已安装与插件源").navigationBarTitleDisplayMode(.inline)
+        .nativePage(title, inline: true)
+        .onDisappear { operation?.cancel() }
         .documentPicker(isPresented: $choosing, types: [.data]) { urls in
             guard let url = urls.first else { return }
             apply {
@@ -83,7 +73,7 @@ struct RuleLibraryView: View {
                     Section(candidate.rule.name) { details(candidate.package, candidate.rule) }
                     Text("仅向此站发起请求。授权码与登录会话限本次解析使用，下载不带登录信息。请先核实文件来源。")
                     Button(candidate.rollback ? "允许并回滚" : "允许并安装") {
-                        if !candidate.rollback, let address = candidate.package.catalogAddress,
+                        if !candidate.rollback, let address = candidate.package.catalogAddress, !address.hasPrefix("direct:"),
                            !app.ruleCatalog.feeds.contains(where: {
                                $0.id == address && $0.offers.contains { $0.sha256 == candidate.package.checksum }
                            }) {
@@ -92,7 +82,10 @@ struct RuleLibraryView: View {
                             return
                         }
                         review = nil
-                        apply { try app.rules.install(candidate.package, rollback: candidate.rollback) }
+                        apply {
+                            try app.rules.install(candidate.package, rollback: candidate.rollback)
+                            app.show("已安装 \(candidate.rule.name) v\(candidate.rule.version)")
+                        }
                     }
                 }
                 .paperList()
@@ -102,9 +95,102 @@ struct RuleLibraryView: View {
         }
     }
 
+    @ViewBuilder private var linkImport: some View {
+        Section("插件直链") {
+            TextField("https://…/plugin.wdplugin", text: $address, axis: .vertical)
+                .accessibilityIdentifier("plugin.url")
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            TextField("预期 SHA-256（可选）", text: $checksum, axis: .vertical)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+        }.disabled(operation != nil).paperRow()
+        Section {
+            if operation != nil {
+                HStack { ProgressView(); Spacer(); Button("取消") { operation?.cancel() } }
+            } else {
+                Button("获取并校验") { fetch(address, digest: checksum) }
+                    .disabled(address.isEmpty || app.rules.loadError != nil)
+            }
+        } footer: {
+            Text("只访问填写的 HTTPS 文件地址，无凭据、不跟随跳转。若有可信的发布摘要，建议同时填写。未提供摘要时需自行比对。")
+        }.paperRow()
+    }
+
+    @MainActor private func fetch(_ source: String, digest: String) {
+        guard operation == nil else { return }
+        message = nil
+        operation = Task {
+            defer { operation = nil }
+            do {
+                let package = try await app.ruleCatalog.obtainDirect(source, expectedSHA256: digest)
+                try Task.checkCancellation()
+                prepare(package, rollback: false)
+            } catch { if !Task.isCancelled { message = error.localizedDescription } }
+        }
+    }
+
+    @ViewBuilder private func installed(_ entry: RuleLibrary.Entry) -> some View {
+        if let rule = try? RulePlugin(package: entry.current.archive) {
+            Section {
+                Toggle("启用 \(rule.name)", isOn: Binding(get: { entry.enabled }, set: { value in
+                    var changed = entry
+                    changed.enabled = value
+                    apply { try app.rules.update(changed) }
+                }))
+                DisclosureGroup("版本、来源与权限") { details(entry.current, rule) }
+                if !rule.qualityOptions.isEmpty {
+                    Picker("画质", selection: Binding(get: { entry.quality }, set: { quality in
+                        var changed = entry
+                        changed.quality = quality
+                        apply { try app.rules.update(changed) }
+                    })) {
+                        ForEach(rule.qualityOptions, id: \.self) { Text($0).tag($0) }
+                    }
+                }
+                if entry.enabled {
+                    NavigationLink("输入链接并解析") {
+                        RunRuleView(rule: rule, entry: entry, input: app.homeDraft)
+                    }
+                }
+                Button("导出当前版本") {
+                    apply {
+                        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(entry.id)-v\(entry.current.version).wdplugin")
+                        try entry.current.archive.write(to: file, options: .atomic)
+                        exporting = [file]
+                    }
+                }
+                if let previous = entry.previous {
+                    Button("回滚到 v\(previous.version)") { prepare(previous, rollback: true) }
+                }
+                if let address = entry.current.catalogAddress {
+                    if address.hasPrefix("direct:") {
+                        Button(operation == nil ? "从原链接检查更新" : "正在检查…") { fetch(entry.current.source, digest: "") }
+                            .disabled(operation != nil)
+                    } else {
+                        NavigationLink("检查更新与选择版本") { RuleLibraryView(page: .sources) }
+                    }
+                } else {
+                    Button("选择新版本文件") { choosing = true }
+                }
+            }.paperRow()
+            Section {
+                Button("卸载插件", role: .destructive) { removing = true }
+                    .confirmationDialog("卸载插件并清除本地版本？", isPresented: $removing) {
+                        Button("卸载", role: .destructive) {
+                            apply { try app.rules.update(entry, remove: true); dismiss() }
+                        }
+                    }
+            }.paperRow()
+        } else {
+            Text("安装包校验失败，已停用相关操作。").foregroundStyle(.red)
+        }
+    }
+
     @ViewBuilder private func details(_ package: RuleLibrary.Package, _ rule: RulePlugin) -> some View {
         LabeledContent("版本", value: "\(package.id) · v\(package.version)")
-        if let address = package.catalogAddress {
+        if package.catalogAddress?.hasPrefix("direct:") == true {
+            LabeledContent("来源", value: "HTTPS 直链")
+            Text(verbatim: package.source).font(.caption).textSelection(.enabled)
+        } else if let address = package.catalogAddress {
             Text(address == RuleCatalog.official ? "澜取固定源" : "自定义订阅")
             Text(verbatim: address).font(.caption).textSelection(.enabled)
             Text(verbatim: package.source).font(.caption).textSelection(.enabled)
@@ -117,6 +203,11 @@ struct RuleLibraryView: View {
     }
 
     private func prepare(_ package: RuleLibrary.Package, rollback: Bool) {
+        if case .installed(let id) = page, package.id != id { message = "文件与当前插件标识不匹配"; return }
+        if !rollback, let old = app.rules.entries.first(where: { $0.id == package.id }) {
+            guard old.current.catalogAddress == package.catalogAddress else { message = "不能跨来源更新已安装的插件"; return }
+            guard old.current.version < package.version else { message = "已固定相同或更高版本"; return }
+        }
         apply { review = RuleReview(package: package, rule: try RulePlugin(package: package.archive), rollback: rollback) }
     }
 
@@ -174,7 +265,7 @@ private struct RunRuleView: View {
                     Button("加入前台下载") {
                         app.downloads.enqueue(result)
                         dismiss()
-                        app.selectedTab = .downloads
+                        app.showTransfers()
                     }
                 }
             }

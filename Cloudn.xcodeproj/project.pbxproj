@@ -13,6 +13,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		D20000000000000000000002 /* LanFetchUITests */ = {isa = PBXContainerItemProxy; containerPortal = C1000000000000000000000C; proxyType = 1; remoteGlobalIDString = C10000000000000000000008; remoteInfo = Cloudn; };
 		C10000000000000000000017 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C1000000000000000000000C /* Project object */;
@@ -45,12 +46,14 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D20000000000000000000004 /* LanFetchUITests */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = LanFetchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C10000000000000000000003 /* Cloudn.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cloudn.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C10000000000000000000014 /* CloudnShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CloudnShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C10000000000000000000021 /* CloudnWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CloudnWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		D20000000000000000000005 /* LanFetchUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LanFetchUITests; sourceTree = "<group>"; };
 		C10000000000000000000004 /* Cloudn */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Cloudn;
@@ -69,6 +72,7 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		D20000000000000000000007 /* LanFetchUITests */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		C10000000000000000000005 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -98,6 +102,7 @@
 			isa = PBXGroup;
 			children = (
 				C10000000000000000000004 /* Cloudn */,
+				D20000000000000000000005 /* LanFetchUITests */,
 				C10000000000000000000015 /* CloudnShare */,
 				C10000000000000000000024 /* CloudnWidget */,
 				C10000000000000000000007 /* Products */,
@@ -108,6 +113,7 @@
 			isa = PBXGroup;
 			children = (
 				C10000000000000000000003 /* Cloudn.app */,
+				D20000000000000000000004 /* LanFetchUITests */,
 				C10000000000000000000014 /* CloudnShare.appex */,
 				C10000000000000000000021 /* CloudnWidget.appex */,
 			);
@@ -117,6 +123,14 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		D20000000000000000000001 /* LanFetchUITests */ = {isa = PBXNativeTarget; buildConfigurationList = D2000000000000000000000B;
+            buildPhases = (D20000000000000000000006, D20000000000000000000007, D20000000000000000000008,);
+            dependencies = (D20000000000000000000003,);
+            fileSystemSynchronizedGroups = (D20000000000000000000005,);
+            name = LanFetchUITests;
+            productName = LanFetchUITests;
+            productReference = D20000000000000000000004;
+            productType = "com.apple.product-type.bundle.ui-testing"; };
 		C10000000000000000000008 /* Cloudn */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = C1000000000000000000000B /* Build configuration list for PBXNativeTarget "Cloudn" */;
@@ -193,6 +207,7 @@
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					D20000000000000000000001 = {CreatedOnToolsVersion = 26.0; TestTargetID = C10000000000000000000008; };
 					C10000000000000000000008 = {
 						CreatedOnToolsVersion = 16.0;
 					};
@@ -222,6 +237,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				D20000000000000000000001 /* LanFetchUITests */,
 				C10000000000000000000008 /* Cloudn */,
 				C10000000000000000000018 /* CloudnShare */,
 				C10000000000000000000023 /* CloudnWidget */,
@@ -230,6 +246,7 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		D20000000000000000000008 /* LanFetchUITests */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		C1000000000000000000000A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -254,6 +271,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		D20000000000000000000006 /* LanFetchUITests */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		C10000000000000000000009 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -278,6 +296,7 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		D20000000000000000000003 /* LanFetchUITests */ = {isa = PBXTargetDependency; target = C10000000000000000000008; targetProxy = D20000000000000000000002; };
 		C10000000000000000000019 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = C10000000000000000000018 /* CloudnShare */;
@@ -291,6 +310,26 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		D2000000000000000000000A /* LanFetchUITests */ = {isa = XCBuildConfiguration; buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                GENERATE_INFOPLIST_FILE = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                PRODUCT_BUNDLE_IDENTIFIER = "io.github.darkspace-as.lanfetch.uitests";
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                TEST_TARGET_NAME = Cloudn;
+            }; name = Release; };
+		D20000000000000000000009 /* LanFetchUITests */ = {isa = XCBuildConfiguration; buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                GENERATE_INFOPLIST_FILE = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                PRODUCT_BUNDLE_IDENTIFIER = "io.github.darkspace-as.lanfetch.uitests";
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                TEST_TARGET_NAME = Cloudn;
+            }; name = Debug; };
 		C1000000000000000000000F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -350,7 +389,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -371,7 +410,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.1;
+				MARKETING_VERSION = 0.2.0;
 				CODE_SIGN_ENTITLEMENTS = Config/LanFetch.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.darkspace-as.lanfetch;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -389,7 +428,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -410,7 +449,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.1;
+				MARKETING_VERSION = 0.2.0;
 				CODE_SIGN_ENTITLEMENTS = Config/LanFetch.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.darkspace-as.lanfetch;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -427,7 +466,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/ShareExtension-Info.plist";
@@ -437,7 +476,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.1;
+				MARKETING_VERSION = 0.2.0;
 				CODE_SIGN_ENTITLEMENTS = Config/Share.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.darkspace-as.lanfetch.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -455,7 +494,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/ShareExtension-Info.plist";
@@ -465,7 +504,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.1;
+				MARKETING_VERSION = 0.2.0;
 				CODE_SIGN_ENTITLEMENTS = Config/Share.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.darkspace-as.lanfetch.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -483,7 +522,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Widget-Info.plist";
@@ -493,7 +532,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.1;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.darkspace-as.lanfetch.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -510,7 +549,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Widget-Info.plist";
@@ -520,7 +559,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.1;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.darkspace-as.lanfetch.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -535,6 +574,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		D2000000000000000000000B /* LanFetchUITests */ = {isa = XCConfigurationList; buildConfigurations = (D20000000000000000000009, D2000000000000000000000A,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		C1000000000000000000000B /* Build configuration list for PBXNativeTarget "Cloudn" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

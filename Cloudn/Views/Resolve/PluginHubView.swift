@@ -5,67 +5,62 @@ import UniformTypeIdentifiers
 
 struct PluginHubView: View {
     @Environment(AppModel.self) private var app
+    var body: some View {
+        List {
+            Section {
+                NavigationLink { RuleLibraryView(page: .imports) } label: {
+                    HubRow("square.and.arrow.down", "导入插件", "从文件或 HTTPS 链接导入")
+                }.accessibilityIdentifier("plugins.import")
+            }.paperRow()
+            Section {
+                NavigationLink { BuiltInCatalogView() } label: {
+                    HubRow("shippingbox", "内置插件", "搜索和运行本地解析规则")
+                }.accessibilityIdentifier("plugins.builtin")
+            }.paperRow()
+            Section {
+                NavigationLink { RuleLibraryView(page: .sources) } label: {
+                    HubRow("dot.radiowaves.left.and.right", "插件源与订阅", "管理来源、检查更新和选择版本")
+                }.accessibilityIdentifier("plugins.sources")
+            }.paperRow()
+            Section("已安装插件") {
+                if let error = app.rules.loadError {
+                    Text(error).foregroundStyle(.red)
+                } else if app.rules.entries.isEmpty {
+                    Text("还没有安装外部插件").foregroundStyle(.secondary)
+                }
+                ForEach(app.rules.entries) { entry in
+                    NavigationLink { RuleLibraryView(page: .installed(entry.id)) } label: {
+                        HubRow("puzzlepiece.extension", entry.current.name,
+                               "v\(entry.current.version) · \(entry.enabled ? "已启用" : "已停用")")
+                    }
+                }
+            }.paperRow()
+        }.nativePage("插件")
+    }
+}
+
+struct BuiltInCatalogView: View {
     @State private var query = ""
-    @State private var category = "全部"
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                NavigationLink {
-                    RuleLibraryView(input: app.homeDraft)
-                } label: {
-                    HubRow("shippingbox", "已安装与插件源", "已安装 \(app.rules.entries.count) 个 · 导入、订阅与更新")
-                        .card()
-                }.buttonStyle(.plain)
-
-                switch BuiltInPlugin.catalog {
-                case .success(let plugins):
-                    catalog(plugins)
-                case .failure(let error):
-                    Text(error.localizedDescription).foregroundStyle(Color.clayInk).card(padding: 16)
+        List {
+            switch BuiltInPlugin.catalog {
+            case .failure(let error):
+                Text(error.localizedDescription).foregroundStyle(.red)
+            case .success(let plugins):
+                let matches = plugins.filter {
+                    query.isEmpty || "\($0.category) \($0.title) \($0.summary) \($0.id)".localizedCaseInsensitiveContains(query)
                 }
-            }.padding(16).readableWidth()
-        }
-        .scrollDismissesKeyboard(.immediately)
-        .background(Color.paper)
-        .navigationTitle("插件")
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索内置插件")
-    }
-
-    @ViewBuilder private func catalog(_ plugins: [BuiltInPlugin]) -> some View {
-        let categories = ["全部"] + Set(plugins.map(\.category)).sorted()
-        let matches = plugins.filter {
-            (category == "全部" || $0.category == category) &&
-            (query.isEmpty || "\($0.title) \($0.summary) \($0.id)".localizedCaseInsensitiveContains(query))
-        }
-        VStack(alignment: .leading, spacing: 12) {
-            SectionLabel(title: "内置插件", trailing: "\(matches.count) 项 · 本地解析")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(categories, id: \.self) { name in
-                        let current = name == category
-                        Button { category = name } label: {
-                            Text(name).font(.subheadline.weight(.medium))
-                                .foregroundStyle(current ? app.settings.accentColor : Color.ink2)
-                                .padding(.vertical, 8).padding(.horizontal, 15)
-                                .background(current ? app.settings.accentColor.opacity(0.13) : Color.surface, in: Capsule())
-                                .frame(minHeight: 44)
-                        }.buttonStyle(.plain).accessibilityAddTraits(current ? .isSelected : [])
-                    }
+                if matches.isEmpty { ContentUnavailableView.search(text: query) }
+                ForEach(Set(matches.map(\.category)).sorted(), id: \.self) { name in
+                    Section(name) {
+                        ForEach(matches.filter { $0.category == name }) { BuiltInRow(plugin: $0) }
+                    }.paperRow()
                 }
             }
-            if matches.isEmpty {
-                ContentUnavailableView("没有匹配的插件", systemImage: "magnifyingglass",
-                                       description: Text("试试其他关键词或类别"))
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(matches) { plugin in
-                        if plugin.id != matches.first?.id { RowDivider(leading: 66) }
-                        BuiltInRow(plugin: plugin)
-                    }
-                }.card()
-            }
         }
+        .nativePage("内置插件", inline: true)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索内置插件")
     }
 }
 
@@ -83,7 +78,7 @@ private struct BuiltInRow: View {
             BuiltInRunView(plugin: plugin, enabled: $enabled)
         } label: {
             HubRow(plugin.symbol, plugin.title, enabled ? plugin.summary : "已停用 · 点此管理")
-        }.buttonStyle(.plain)
+        }.accessibilityIdentifier("builtin." + plugin.id)
     }
 }
 
@@ -102,26 +97,21 @@ private struct BuiltInRunView: View {
     @FocusState private var typing: Bool
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle(isOn: $enabled) {
-                        Label("随应用内置 · v\(plugin.version)", systemImage: plugin.symbol)
-                            .font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
-                    }
-                    Text(plugin.summary).foregroundStyle(Color.ink)
-                    Text("只在本机解析。仅接受无参数的公开 HTTPS 文件地址。下载不携带账号凭据，不跟随跳转。")
-                        .font(.footnote).foregroundStyle(Color.ink2)
-                }.card(padding: 16)
-                if enabled {
-                    editor
-                    if let message { Text(message).foregroundStyle(Color.clayInk).font(.callout) }
-                    if let selection { results(selection) }
-                }
-            }.padding(16).readableWidth()
+        Form {
+            Section {
+                Toggle("启用插件", isOn: $enabled)
+                LabeledContent("来源", value: "随应用内置 · v\(plugin.version)")
+                Text(plugin.summary)
+            } footer: {
+                Text("本地解析公开 HTTPS 文件地址。不携带登录凭据，不跟随跳转，不支持带参数的地址。")
+            }.paperRow()
+            if enabled {
+                Section { editor }.paperRow()
+                if let message { Text(message).foregroundStyle(Color.clayInk).font(.callout) }
+                if let selection { results(selection) }
+            }
         }
-        .background(Color.paper)
-        .navigationTitle(plugin.title).navigationBarTitleDisplayMode(.inline)
+        .nativePage(plugin.title, inline: true)
         .scrollDismissesKeyboard(.immediately)
         .onChange(of: enabled) { _, _ in invalidate() }
         .onChange(of: input) { _, _ in invalidate() }
@@ -143,7 +133,7 @@ private struct BuiltInRunView: View {
                     guard let selection, enabled else { return }
                     for file in selection.files where selected.contains(file.url) { app.downloads.enqueue(file) }
                     dismiss()
-                    app.selectedTab = .downloads
+                    app.showTransfers()
                 } label: {
                     Text("加入前台下载（\(selected.count)）").frame(maxWidth: .infinity)
                 }
@@ -173,8 +163,8 @@ private struct BuiltInRunView: View {
                 .padding(12).background(Color.fillMuted, in: RoundedRectangle(cornerRadius: 12))
             Button(action: parse) {
                 Text(parsing ? "正在解析…" : "本地解析").frame(maxWidth: .infinity)
-            }.buttonStyle(PillButtonStyle()).disabled(input.isEmpty || parsing)
-        }.card(padding: 16)
+            }.buttonStyle(.borderedProminent).disabled(input.isEmpty || parsing).accessibilityIdentifier("builtin.run")
+        }
     }
 
     @ViewBuilder private func results(_ result: BuiltInPlugin.Selection) -> some View {
@@ -188,7 +178,7 @@ private struct BuiltInRunView: View {
         if result.rejected > 0 {
             Text("已排除 \(result.rejected) 个不符合条件的地址").font(.footnote).foregroundStyle(Color.ink2)
         }
-        LazyVStack(spacing: 10) {
+        Section {
             ForEach(result.files, id: \.url) { file in
                 Button {
                     if !selected.insert(file.url).inserted { selected.remove(file.url) }
@@ -199,7 +189,7 @@ private struct BuiltInRunView: View {
                             Text(file.fileName).font(.body.weight(.medium)).foregroundStyle(Color.ink)
                             Text(verbatim: file.url).font(.footnote).foregroundStyle(Color.ink2).privacySensitive()
                         }.frame(maxWidth: .infinity, alignment: .leading)
-                    }.card(padding: 15)
+                    }.padding(.vertical, 4)
                 }.buttonStyle(.plain).accessibilityAddTraits(selected.contains(file.url) ? .isSelected : [])
             }
         }

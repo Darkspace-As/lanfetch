@@ -118,7 +118,7 @@ extension Pan115Resolver: DriveOfflineDownloader {
         case 10010: return "离线配额已用完，需要会员"
         case 10004: return "链接无效"
         case 10008: return "该任务已存在"
-        case 99, 990001: return "115 登录已过期，请到「网盘」页重新登录"
+        case 99, 990001: return "115 登录已过期，请到「平台」页重新登录"
         case 911: return "115 需要安全验证，请在官方 App 中完成验证后重试"
         default: return nil
         }

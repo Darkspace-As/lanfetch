@@ -161,7 +161,7 @@ public struct PikPakCredential: Equatable, Sendable {
 enum PikPakAuth {
     static let userBase = "https://user.mypikpak.net"
     static let expiredCode = 4126
-    static var expired: CloudnError { CloudnError("PikPak 登录已失效，请到「网盘」页重新登录", code: expiredCode) }
+    static var expired: CloudnError { CloudnError("PikPak 登录已失效，请到「平台」页重新登录", code: expiredCode) }
 
     /// 本机固定的设备号（重复登录不被当成新设备）
     static var localDevice: String { DeviceFingerprint.hex("pikpak.device") }
@@ -296,7 +296,7 @@ enum PikPakAuth {
         switch err {
         case "invalid_account_or_password": return CloudnError("PikPak 账号或密码错误")
         case "invalid_grant": return expired
-        case "unauthenticated": return CloudnError("PikPak 登录已失效，请到「网盘」页重新登录", code: expiredCode)
+        case "unauthenticated": return CloudnError("PikPak 登录已失效，请到「平台」页重新登录", code: expiredCode)
         case "file_space_not_enough": return CloudnError("PikPak 网盘空间不足")
         case "file_not_found", "file_in_recycle_bin": return CloudnError("PikPak 文件不存在或已删除")
         case "permission_denied": return CloudnError("PikPak：没有权限执行该操作")
@@ -306,7 +306,7 @@ enum PikPakAuth {
         }
         if isCaptchaError(json) { return CloudnError("PikPak 人机验证未通过，请稍后重试") }
         if code == 10 { return CloudnError(desc.nilIfBlank.map { "PikPak：\($0)" } ?? "PikPak 操作过于频繁，请稍后再试") }
-        if [16, 4121, 4122].contains(code) { return CloudnError("PikPak 登录已失效，请到「网盘」页重新登录", code: expiredCode) }
+        if [16, 4121, 4122].contains(code) { return CloudnError("PikPak 登录已失效，请到「平台」页重新登录", code: expiredCode) }
         return CloudnError("PikPak：" + (desc.nilIfBlank ?? err.nilIfBlank ?? "请求失败（HTTP \(status)）"))
     }
 }

@@ -66,7 +66,8 @@ enum ScreenshotMode {
         case meEmpty = "me-empty"
         case accountList = "account-list"
         case drive
-        case settings, themes, plugins, platforms, faq
+        case settings, themes, plugins, platforms, faq, files
+        case uiTest = "ui-test", taskList = "task-list"
         /// 真实网络：GitHub 仓库（和粘贴链接后的正常流程一样）
         case github
 
@@ -74,14 +75,16 @@ enum ScreenshotMode {
             switch self {
             case .downloads, .downloadsEmpty, .downloadsGroup, .previewImage, .previewText: return .downloads
             case .plugins: return .plugins
-            case .platforms: return .drives
-            case .me, .meEmpty, .accountList, .drive, .settings, .themes, .faq: return .me
+            case .files: return .files
+            case .taskList: return .downloads
+            case .platforms: return .platforms
+            case .me, .meEmpty, .accountList, .drive, .settings, .themes, .faq: return .settings
             default: return .resolve
             }
         }
 
         /// 首次使用：不预置任何记录、下载与账号
-        var isFresh: Bool { [Screen.resolveEmpty, .clipboard, .downloadsEmpty, .meEmpty, .themes, .plugins, .platforms, .settings, .faq].contains(self) }
+        var isFresh: Bool { [Screen.resolveEmpty, .clipboard, .downloadsEmpty, .meEmpty, .themes, .plugins, .platforms, .settings, .faq, .uiTest, .taskList, .files].contains(self) }
 
         var isShare: Bool { [Screen.share, .shareSelect, .sharePassword, .shareExpired, .shareGuest, .save].contains(self) }
     }
@@ -139,6 +142,7 @@ enum ScreenshotMode {
         applyDefaults(screen)
         let port: UInt16 = server.start() ? server.port : 0
         let images = writeMedia(media: media, documents: documents)
+        if screen == .uiTest || screen == .taskList { writeDownloads(support: support, port: 0) }
         if !screen.isFresh {
             writeBookmarks(support: support)
             writeDownloads(support: support, port: port)
@@ -163,7 +167,7 @@ enum ScreenshotMode {
 
     /// 偏好设置写进参数域（优先级最高、不落盘，退出即失效）
     private static func applyDefaults(_ screen: Screen) {
-        // 哔哩哔哩的登录已失效（「网盘」页红点、作品页的重新登录提示），其余有效
+        // 哔哩哔哩的登录已失效（「平台」页红点、作品页的重新登录提示），其余有效
         let health: [String: AccountStore.HealthRecord] = Dictionary(uniqueKeysWithValues: demoAccounts.map {
             ($0.kind.rawValue, AccountStore.HealthRecord(expired: $0.kind == .bilibili, checkedAt: Date()))
         })
@@ -187,7 +191,7 @@ enum ScreenshotMode {
         ]
         if let data = try? JSONEncoder().encode(health) { overrides["accountHealth"] = data }
         if !screen.isFresh {
-            // 「网盘」页网盘卡片上的容量（上次取到的缓存）
+            // 「平台」页网盘卡片上的容量（上次取到的缓存）
             let tb: Int64 = 1 << 40
             let quotas = [
                 "quark": CachedQuota(used: tb * 138 / 100, total: tb * 6, owner: "云端小陈"),
@@ -332,6 +336,18 @@ enum ScreenshotMode {
             if status == .completed { item["outputPath"] = folder.isEmpty ? name : folder + "/" + name }
             if let error { item["errorMessage"] = error }
             list.append(item)
+        }
+
+        if screen == .uiTest || screen == .taskList {
+            add("Zeta.txt", source: "本机测试", total: 8000, status: .paused, ago: 90)
+            add("Alpha.txt", source: "本机测试", total: 2000, status: .paused, ago: 10)
+            add("Done.txt", source: "本机测试", total: 50, status: .completed, ago: 120, finishedAgo: 40)
+            if let data = try? JSONSerialization.data(withJSONObject: list) {
+                try? data.write(to: support.appendingPathComponent("downloads.json"), options: .atomic)
+                try? Data(repeating: 65, count: 50).write(to: support.deletingLastPathComponent()
+                    .appendingPathComponent("documents/Done.txt"), options: .atomic)
+            }
+            return
         }
 
         let mb: Int64 = 1024 * 1024
@@ -734,7 +750,7 @@ struct ScreenshotRootView: View {
     }
 
     var body: some View {
-        AppTabView { resolveTab } me: { meTab }
+        AppTabView { resolveTab } settings: { settingsTab }
         .background(Color.paper)
         .background(WindowSceneReader { ToastWindowPresenter.shared.install(in: $0, model: model) })
         .background(WindowTint(color: model.settings.accentUIColor))
@@ -795,29 +811,30 @@ struct ScreenshotRootView: View {
     }
 
     @ViewBuilder
-    private var meTab: some View {
+    private var settingsTab: some View {
         switch screen {
         case .themes:
-            PushedStack(rootTitle: "我的") { ThemeView() }
+            PushedStack(rootTitle: "设置") { ThemeView() }
         case .faq:
-            PushedStack(rootTitle: "我的") { AccountFAQView() }
+            PushedStack(rootTitle: "设置") { AccountFAQView() }
         case .settings:
-            PushedStack(rootTitle: "我的") { SettingsView() }
+            NavigationStack { SettingsView() }
         case .drive:
             let service = ScreenshotMode.shareService(for: .quark)
-            PushedStack(rootTitle: "我的") {
+            PushedStack(rootTitle: "设置") {
                 if let service {
                     DriveFolderView(platform: .quark, manager: service, folderId: service.driveRootId, title: SharePlatform.quark.displayName,
                                     quota: DriveQuota(used: (1 << 40) * 138 / 100, total: (1 << 40) * 6))
                 }
             }
         default:
-            AccountsView()
+            NavigationStack { SettingsView() }
         }
     }
 
     /// 停到指定页面后要做的事：打开链接、弹出面板、进入多选等
     private func setUp() {
+        if screen == .platforms { model.platformGroup = .videos }
         model.selectedTab = screen.tab
         if screen.isShare, shareModel == nil, let share = ShareLinkParser.parse(ScreenshotMode.demoLink) {
             shareModel = ShareBrowserModel(app: model, share: share, pwd: share.pwd, sourceText: ScreenshotMode.demoLink)

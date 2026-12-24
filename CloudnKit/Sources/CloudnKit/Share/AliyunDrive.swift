@@ -95,7 +95,7 @@ extension AliyunResolver {
             if !json["resource_drive_id"].string.isEmpty { return json }
             if fallback == nil { fallback = json }
         }
-        guard let fallback else { throw CloudnError("阿里云盘账号信息获取失败，请到「网盘」页重新登录") }
+        guard let fallback else { throw CloudnError("阿里云盘账号信息获取失败，请到「平台」页重新登录") }
         return fallback
     }
 

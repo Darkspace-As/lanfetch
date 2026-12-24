@@ -97,6 +97,31 @@ import FoundationNetworking
         try apply(list)
     }
 
+    /// Direct packages have a separate, exact origin identity. They cannot take over
+    /// a local file or a version pinned to a subscription, even with the same plugin ID.
+    public nonisolated static func packageAddress(_ input: String) throws -> URL {
+        let url = try address(input.trimmed)
+        guard url.pathExtension.lowercased() == "wdplugin" else { throw CloudnError("请输入 .wdplugin 文件的 HTTPS 直链") }
+        return url
+    }
+
+    public func obtainDirect(_ input: String, expectedSHA256: String = "") async throws -> RuleLibrary.Package {
+        let target = try Self.packageAddress(input).absoluteString
+        let checksum = expectedSHA256.trimmed.lowercased()
+        guard checksum.isEmpty || (checksum.utf8.count == 64 && checksum.allSatisfy { $0.isASCII && $0.isHexDigit })
+        else { throw CloudnError("SHA-256 应为 64 位十六进制字符串") }
+        let data = try await Self.get(target)
+        try Task.checkCancellation()
+        return try Self.directPackage(data, source: target, checksum: checksum)
+    }
+
+    nonisolated static func directPackage(_ data: Data, source: String, checksum: String) throws -> RuleLibrary.Package {
+        let url = try packageAddress(source).absoluteString
+        guard data.count <= RuleArchive.limit + 4096,
+              checksum.isEmpty || SHA256Hasher.hex(data) == checksum else { throw CloudnError("安装包超限或 SHA-256 不匹配") }
+        return try RuleLibrary.Package(data: data, filename: url, catalogAddress: "direct:" + url)
+    }
+
     public func obtain(_ offer: Offer, from source: String) async throws -> RuleLibrary.Package {
         guard offers(offer, from: source) else { throw CloudnError("来源或版本已变更") }
         let data = try await Self.get(offer.url)

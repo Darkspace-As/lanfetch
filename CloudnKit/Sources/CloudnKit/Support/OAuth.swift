@@ -107,7 +107,7 @@ public struct OAuthProvider: Sendable, Equatable {
         let access = json["access_token"].string
         guard r.isSuccess, !access.isEmpty else {
             let code = json["error"].string
-            if code == "invalid_grant" { throw CloudnError("\(name) 登录已失效，请到「网盘」页重新登录", code: 401) }
+            if code == "invalid_grant" { throw CloudnError("\(name) 登录已失效，请到「平台」页重新登录", code: 401) }
             throw CloudnError("\(name) 登录失败：\(Self.brief(json["error_description"].string).nilIfBlank ?? code.nilIfBlank ?? "HTTP \(r.status)")")
         }
         let lifetime = json["expires_in"].int64 > 0 ? json["expires_in"].int64 : 3600

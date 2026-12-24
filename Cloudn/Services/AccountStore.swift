@@ -142,7 +142,7 @@ final class AccountStore {
     private(set) var extras: [AccountKind: [Account]] = [:]
     @ObservationIgnored private(set) var vault: AccountVault!
     /// 正在为该平台「添加账号」：接下来这次登录作为附加账号保存。
-    /// 登录成功时清除；登录页没登成就关掉时由「网盘」页清除（sheet 的 onDismiss）
+    /// 登录成功时清除；登录页没登成就关掉时由「平台」页清除（sheet 的 onDismiss）
     @ObservationIgnored var pendingAdd: AccountKind?
     /// 主账号的登录态检测结果；存进 UserDefaults，重启后不必重测
     private(set) var health: [AccountKind: HealthRecord] = AccountStore.loadHealth()
@@ -159,7 +159,7 @@ final class AccountStore {
 
     func reload() async {
         let all = await vault.all(), allExtras = await vault.allExtras()
-        // 没变就不写，免得观察者（「网盘」页）白白重算、重取容量
+        // 没变就不写，免得观察者（「平台」页）白白重算、重取容量
         if all != accounts { accounts = all }
         if allExtras != extras { extras = allExtras }
     }
@@ -226,7 +226,7 @@ final class AccountStore {
 
 // MARK: - 登录态检测
 
-/// 只在「网盘」页出现时检测，同一平台 6 小时内最多一次（手动检测除外），每次只发一个轻量请求
+/// 只在「平台」页出现时检测，同一平台 6 小时内最多一次（手动检测除外），每次只发一个轻量请求
 /// （和登录校验同一个接口）。容量能取到的网盘直接算有效，不再额外请求。
 /// 请求失败时先看网络是否通：连不上平台算「未知」，保留上次结果，不会因为断网把账号标成失效
 extension AccountStore {

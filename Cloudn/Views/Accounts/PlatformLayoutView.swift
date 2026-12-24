@@ -2,7 +2,7 @@
 import CloudnKit
 import SwiftUI
 
-/// 「网盘」页平台的顺序与显示，存在 UserDefaults（逗号分隔的 rawValue）
+/// 「平台」页平台的顺序与显示，存在 UserDefaults（逗号分隔的 rawValue）
 enum PlatformLayout {
     enum Group: String, CaseIterable, Identifiable {
         case drives = "网盘", videos = "视频平台"
@@ -29,7 +29,7 @@ enum PlatformLayout {
     }
 }
 
-/// 排序与显示：系统列表的拖动把手排序（拖到边缘会自动滚动），开关决定是否在「网盘」页显示
+/// 排序与显示：系统列表的拖动把手排序（拖到边缘会自动滚动），开关决定是否在「平台」页显示
 struct PlatformLayoutView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -67,7 +67,7 @@ struct PlatformLayoutView: View {
                     }
                 } footer: {
                     Text(group == .drives
-                         ? "关掉的网盘不在「网盘」页显示，登录状态保留，解析与下载照常。蓝奏云、蓝奏优享、光鸭的公开分享无需登录；其余网盘未登录也能浏览分享。"
+                         ? "关掉的网盘不在「平台」页显示，登录状态保留，解析与下载照常。蓝奏云、蓝奏优享、光鸭的公开分享无需登录；其余网盘未登录也能浏览分享。"
                          : "小红书、知乎需要登录；抖音登录后可获取主页全部作品；X、Instagram、TikTok、Reddit、Facebook 登录可选，登录后可解析受限内容；其余平台无需登录。")
                 }
                 .listRowBackground(Color.surface)
@@ -129,7 +129,7 @@ struct PlatformLayoutView: View {
                 .lineLimit(1)
             }
             Spacer(minLength: 8)
-            Toggle("在「网盘」页显示\(kind.displayName)", isOn: Binding(
+            Toggle("在「平台」页显示\(kind.displayName)", isOn: Binding(
                 get: { on },
                 set: { show in
                     withAnimation(.snappy) { if show { pinned.insert(kind) } else { pinned.remove(kind) } }

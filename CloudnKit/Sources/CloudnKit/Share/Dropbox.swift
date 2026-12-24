@@ -17,7 +17,7 @@ public final class DropboxResolver: ShareResolver, @unchecked Sendable {
     /// 只有一个条目的分享（单文件 / 未登录时打包的文件夹）根目录标记
     static let singleRoot = "#single"
     static let rootFileId = "#root"
-    static let expired = CloudnError("Dropbox 登录已失效，请到「网盘」页重新登录", code: 401)
+    static let expired = CloudnError("Dropbox 登录已失效，请到「平台」页重新登录", code: 401)
 
     let credentials: CredentialStore
     let client: HTTPClient
@@ -239,7 +239,7 @@ public final class DropboxResolver: ShareResolver, @unchecked Sendable {
                 // 登录失效：公开链接仍可免登录下载
             }
         }
-        guard password.isEmpty else { throw CloudnError("带密码的 Dropbox 分享需要先到「网盘」页登录 Dropbox") }
+        guard password.isEmpty else { throw CloudnError("带密码的 Dropbox 分享需要先到「平台」页登录 Dropbox") }
         return try await openAnonymous(link)
     }
 
@@ -326,7 +326,7 @@ public final class DropboxResolver: ShareResolver, @unchecked Sendable {
         let type = (r.header("Content-Type") ?? "").lowercased()
         if type.contains("text/html") || !(200..<300).contains(r.status) {
             if r.url.contains("/password") || r.text.contains("password") && r.text.contains("shared_link") {
-                return CloudnError("这个 Dropbox 分享设置了密码，请先到「网盘」页登录 Dropbox，再输入密码")
+                return CloudnError("这个 Dropbox 分享设置了密码，请先到「平台」页登录 Dropbox，再输入密码")
             }
             return CloudnError("Dropbox 没有返回文件：分享可能已失效、设置了密码或仅限指定的人访问（登录 Dropbox 后可再试）")
         }

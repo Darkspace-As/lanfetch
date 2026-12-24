@@ -57,7 +57,7 @@ struct InstagramParser: VideoParser {
             post = try await fetchLoggedIn(code, cookie: cookie)
         } catch is RateLimited {
             guard !cookie.isEmpty else {
-                throw VideoParseError(.blocked, "Instagram 游客请求过于频繁（HTTP 429），请稍后重试；到「网盘」→「视频平台」登录 Instagram 后可避开游客限额")
+                throw VideoParseError(.blocked, "Instagram 游客请求过于频繁（HTTP 429），请稍后重试；到「平台」→「视频平台」登录 Instagram 后可避开游客限额")
             }
             post = try await fetchLoggedIn(code, cookie: cookie)
         }
@@ -69,7 +69,7 @@ struct InstagramParser: VideoParser {
         do {
             return try await fetch(code, cookie: cookie)
         } catch let again as Restricted {
-            throw VideoParseError(.unknown, "\(again.message)（登录可能已失效，请到「网盘」→「视频平台」重新登录 Instagram）")
+            throw VideoParseError(.unknown, "\(again.message)（登录可能已失效，请到「平台」→「视频平台」重新登录 Instagram）")
         } catch is RateLimited {
             throw VideoParseError(.blocked, "Instagram 请求过于频繁（HTTP 429），请稍后重试")
         }

@@ -91,7 +91,7 @@ extension AppDelegate {
         let isDownload = response.notification.request.content.threadIdentifier == Notifier.threadIdentifier
         DispatchQueue.main.async {
             if isDownload {
-                MainActor.assumeIsolated { AppModel.shared.selectedTab = .downloads }
+                MainActor.assumeIsolated { AppModel.shared.showTransfers() }
             }
             completionHandler()
         }

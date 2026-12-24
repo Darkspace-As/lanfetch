@@ -55,7 +55,7 @@ struct MetalinkView: View {
             Button("下载（\(selected.count)）") {
                 for index in selected.sorted() { app.downloads.enqueue(files[index]) }
                 dismiss()
-                app.selectedTab = .downloads
+                app.showTransfers()
             }.disabled(selected.isEmpty)
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { result in

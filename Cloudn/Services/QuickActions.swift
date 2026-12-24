@@ -47,7 +47,7 @@ enum QuickActions {
                 }
             }
         case downloads:
-            model.selectedTab = .downloads
+            model.showTransfers()
         case bookmark:
             guard let text = item.userInfo?["text"] as? String, !text.isEmpty else { return false }
             model.pendingInput = text

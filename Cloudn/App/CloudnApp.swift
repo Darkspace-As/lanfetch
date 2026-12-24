@@ -8,7 +8,6 @@ struct CloudnApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        Typeface.applyNavigationBarFonts()
         // 清理 MKV 转换缓存：超过 7 天没看的、总量超过 2GB 的旧文件
         Task.detached(priority: .background) { ConvertedCache.trim() }
     }
@@ -43,7 +42,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        AppTabView { ResolveView() } me: { AccountsView() }
+        AppTabView { ResolveView() } settings: { NavigationStack { SettingsView() } }
         .acceptsLinkDrop()
         .safeAreaInset(edge: .top) {
             if model.downloads.engine.stateLocked {
@@ -69,47 +68,34 @@ struct RootView: View {
     }
 }
 
-/// 紧凑宽度不使用 UITabBar 的「更多」，六个目的地都可直达。
-struct AppTabView<Resolve: View, Me: View>: View {
+/// The system owns tab layout, compact overflow, keyboard focus and scroll-edge presentation.
+struct AppTabView<Resolve: View, Settings: View>: View {
     @ViewBuilder var resolve: Resolve
-    @ViewBuilder var me: Me
+    @ViewBuilder var settings: Settings
     @Environment(AppModel.self) private var model
-    @Environment(\.horizontalSizeClass) private var width
-    @State private var visited = Set<AppTab>()
 
     var body: some View {
+        let selection = Bindable(model).selectedTab
         Group {
-            if #available(iOS 18.0, *), width == .regular {
-                TabView(selection: Bindable(model).selectedTab) {
+            if #available(iOS 18.0, *) {
+                TabView(selection: selection) {
                     Tab("首页", systemImage: AppTab.resolve.symbol, value: AppTab.resolve) { resolve }
                     Tab("任务", systemImage: AppTab.downloads.symbol, value: AppTab.downloads) { DownloadsView() }
-                        .badge(model.downloads.activeCount)
-                    Tab("网盘", systemImage: AppTab.drives.symbol, value: AppTab.drives) { AccountsView(drivesOnly: true) }
+                        .badge(model.downloads.activeCount + model.uploads.activeCount)
+                    Tab("平台", systemImage: AppTab.platforms.symbol, value: AppTab.platforms) { AccountsView() }
                     Tab("插件", systemImage: AppTab.plugins.symbol, value: AppTab.plugins) { NavigationStack { PluginHubView() } }
                     Tab("文件", systemImage: AppTab.files.symbol, value: AppTab.files) { LocalFilesView() }
-                    Tab("我的", systemImage: AppTab.me.symbol, value: AppTab.me) { me }
+                    Tab("设置", systemImage: AppTab.settings.symbol, value: AppTab.settings) { settings }
                 }
                 .tabViewStyle(.sidebarAdaptable)
             } else {
-                ZStack {
-                    ForEach(AppTab.allCases, id: \.self) { tab in
-                        let active = model.selectedTab == tab
-                        if active || visited.contains(tab) {
-                            page(tab)
-                                .opacity(active ? 1 : 0)
-                                .allowsHitTesting(active)
-                                .accessibilityHidden(!active)
-                                .zIndex(active ? 1 : 0)
-                        }
-                    }
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) { FloatingTabs() }
-                .onChange(of: model.selectedTab, initial: true) { old, new in
-                    visited.insert(new)
-                    if old != new {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
-                                                        to: nil, from: nil, for: nil)
-                    }
+                TabView(selection: selection) {
+                    resolve.destinationTab(.resolve)
+                    DownloadsView().destinationTab(.downloads).badge(model.downloads.activeCount + model.uploads.activeCount)
+                    AccountsView().destinationTab(.platforms)
+                    NavigationStack { PluginHubView() }.destinationTab(.plugins)
+                    LocalFilesView().destinationTab(.files)
+                    settings.destinationTab(.settings)
                 }
             }
         }
@@ -121,84 +107,11 @@ struct AppTabView<Resolve: View, Me: View>: View {
             }
         }
     }
-
-    @ViewBuilder private func page(_ tab: AppTab) -> some View {
-        switch tab {
-        case .resolve: resolve
-        case .downloads: DownloadsView()
-        case .drives: AccountsView(drivesOnly: true)
-        case .plugins: NavigationStack { PluginHubView() }
-        case .files: LocalFilesView()
-        case .me: me
-        }
-    }
 }
 
-private struct FloatingTabs: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-    @Namespace private var indicator
-    @State private var typing = false
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(AppTab.allCases, id: \.self) { tab in
-                let active = tab == model.selectedTab
-                let count = tab == .downloads ? model.downloads.activeCount : 0
-                Button { model.selectedTab = tab } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.symbol)
-                            .symbolVariant(active ? .fill : .none)
-                            .font(.system(size: 19, weight: .medium))
-                            .frame(height: 22)
-                            .overlay(alignment: .topTrailing) {
-                                if count > 0 {
-                                    Text(count > 99 ? "99+" : "\(count)")
-                                        .font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
-                                        .padding(.horizontal, 4).frame(minHeight: 15)
-                                        .background(Color.swipeDestructive, in: Capsule()).offset(x: 11, y: -4)
-                                }
-                            }
-                        Text(tab.rawValue).font(.caption2.weight(.semibold))
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .foregroundStyle(active ? model.settings.accentColor : Color.ink2)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background {
-                        if active {
-                            Capsule().fill(model.settings.accentColor.opacity(0.14))
-                                .matchedGeometryEffect(id: "selection", in: indicator)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tab.rawValue)
-                .accessibilityValue(count > 0 ? "\(count) 个进行中" : "")
-                .accessibilityAddTraits(active ? .isSelected : [])
-                .accessibilityShowsLargeContentViewer { Label(tab.rawValue, systemImage: tab.symbol) }
-            }
-        }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: model.selectedTab)
-        .padding(5)
-        .background {
-            if opaque {
-                Capsule().fill(Color.surface)
-            } else if #available(iOS 26.0, *) {
-                Color.clear.glassEffect(.regular, in: Capsule())
-            } else {
-                Capsule().fill(.regularMaterial)
-            }
-        }
-        .overlay(Capsule().strokeBorder(Color.hairline.opacity(0.65)))
-        .shadow(color: .black.opacity(0.09), radius: 10, y: 4)
-        .frame(maxWidth: 520)
-        .padding(.horizontal, 12).padding(.vertical, 5)
-        .frame(height: typing ? 0 : nil).clipped(antialiased: false)
-        .accessibilityHidden(typing)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+private extension View {
+    func destinationTab(_ tab: AppTab) -> some View {
+        tabItem { Label(tab.rawValue, systemImage: tab.symbol) }.tag(tab)
     }
 }
 

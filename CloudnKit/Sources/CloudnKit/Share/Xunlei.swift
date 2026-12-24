@@ -249,18 +249,18 @@ public final class XunleiResolver: ShareResolver, @unchecked Sendable {
     /// 读取登录凭据；access_token 即将过期（< 60s）时先用 refresh_token 续期并回写账号
     private func loginIdentity() async throws -> Identity {
         guard let raw = await credentials.cookie(for: .xunlei), var cred = XunleiCredential.parse(raw) else {
-            throw CloudnError("迅雷网盘需要登录后才能下载，请到「网盘」页登录迅雷网盘")
+            throw CloudnError("迅雷网盘需要登录后才能下载，请到「平台」页登录迅雷网盘")
         }
         let exp = XunleiCredential.jwtClaim(cred.accessToken, "exp").int64
         if cred.accessToken.isEmpty || (exp > 0 && exp - Int64(Date().timeIntervalSince1970) < 60) {
             // refresh_token 用过即换新：并发请求合并成一次续期（CredentialRenewal）
             let current = cred
             let renewedRaw = try await CredentialRenewal.shared.renew(.xunlei, raw: raw) { [self] in
-                guard let renewed = await refresh(current) else { throw CloudnError("迅雷登录已过期，请到「网盘」页重新登录") }
+                guard let renewed = await refresh(current) else { throw CloudnError("迅雷登录已过期，请到「平台」页重新登录") }
                 await credentials.updateCookie(renewed.serialized, replacing: raw, for: .xunlei)
                 return renewed.serialized
             }
-            guard let renewed = XunleiCredential.parse(renewedRaw) else { throw CloudnError("迅雷登录已过期，请到「网盘」页重新登录") }
+            guard let renewed = XunleiCredential.parse(renewedRaw) else { throw CloudnError("迅雷登录已过期，请到「平台」页重新登录") }
             cred = renewed
         }
         let device = cred.deviceId.nilIfBlank ?? guestDevice
@@ -387,10 +387,10 @@ public final class XunleiResolver: ShareResolver, @unchecked Sendable {
             }
             if !anonymous && captchaError && id.web {
                 // 网页登录的凭据：验证 token 要由网页端脚本签名申请，应用里续不上
-                throw CloudnError("迅雷网页登录的验证已过期。请到「网盘」页退出迅雷后改用「账号密码登录」，之后可长期使用")
+                throw CloudnError("迅雷网页登录的验证已过期。请到「平台」页退出迅雷后改用「账号密码登录」，之后可长期使用")
             }
             if r.status == 401 || err == "unauthenticated" {
-                throw CloudnError(anonymous ? "迅雷拒绝了匿名访问，请稍后重试" : "迅雷登录已失效，请到「网盘」页重新登录")
+                throw CloudnError(anonymous ? "迅雷拒绝了匿名访问，请稍后重试" : "迅雷登录已失效，请到「平台」页重新登录")
             }
             let msg = json.string("error_description", "message").nilIfBlank ?? err.nilIfBlank ?? "迅雷请求失败（HTTP \(r.status)）"
             throw CloudnError(msg)
