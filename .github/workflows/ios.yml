@@ -24,6 +24,9 @@ jobs:
       - name: Check Apple archive decoding and session boundaries
         run: cd CloudnKit && swift test --filter 'RulePluginTests|ArchiveTests'
       - name: Compile app and both extensions
+        id: app
+        if: "!cancelled()"
         run: bash scripts/simulator.sh build
       - name: Launch, verify local download bytes and relaunch on iPhone and iPad
+        if: "!cancelled() && steps.app.outcome == 'success'"
         run: bash scripts/simulator.sh run

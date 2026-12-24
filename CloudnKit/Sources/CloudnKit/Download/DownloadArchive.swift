@@ -14,7 +14,7 @@ public struct DownloadArchive: Sendable {
     func seal(_ data: Data) throws -> Data {
         #if canImport(CryptoKit)
         guard available, let key,
-              let bytes = try AES.GCM.seal(data, using: SymmetricKey(data: key), authenticating: Self.prefix).combined else {
+              let bytes = try CryptoKit.AES.GCM.seal(data, using: SymmetricKey(data: key), authenticating: Self.prefix).combined else {
             throw CloudnError("任务加密不可用")
         }
         return Self.prefix + bytes
@@ -26,8 +26,8 @@ public struct DownloadArchive: Sendable {
     func open(_ data: Data) throws -> Data {
         #if canImport(CryptoKit)
         guard available, let key, data.starts(with: Self.prefix) else { throw CloudnError("任务存档不可用") }
-        let sealed = try AES.GCM.SealedBox(combined: Data(data.dropFirst(Self.prefix.count)))
-        return try AES.GCM.open(sealed, using: SymmetricKey(data: key), authenticating: Self.prefix)
+        let sealed = try CryptoKit.AES.GCM.SealedBox(combined: Data(data.dropFirst(Self.prefix.count)))
+        return try CryptoKit.AES.GCM.open(sealed, using: SymmetricKey(data: key), authenticating: Self.prefix)
         #else
         throw CloudnError("当前测试环境没有 CryptoKit")
         #endif

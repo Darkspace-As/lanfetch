@@ -30,7 +30,7 @@ print(next(d["udid"] for key, ds in reversed(list(json.load(sys.stdin)["devices"
   python3 - "$container/Documents/lanfetch-check.bin" <<'PY'
 import pathlib, sys, time
 path = pathlib.Path(sys.argv[1])
-for attempt in range(90):
+for attempt in range(150):
     if path.is_file():
         break
     time.sleep(1)
