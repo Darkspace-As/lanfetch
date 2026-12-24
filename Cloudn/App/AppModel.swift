@@ -437,7 +437,9 @@ extension AppModel {
         settings.palette = jade
         settings.accentHex = "324EAD"
         settings.appearance = .dark
-        selectedTab = .downloads
+        guard let route = URL(string: "lanfetch://downloads") else { return }
+        handle(url: route)
+        guard selectedTab == .downloads else { return }
         downloads.enqueue(DownloadRequest(url: "http://127.0.0.1:8765/file/5242919",
                                           fileName: "lanfetch-check.bin", source: "本机测试"))
     }

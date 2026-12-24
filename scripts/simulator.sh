@@ -42,7 +42,8 @@ if path.read_bytes() != bytes((i * 7 + 3) % 251 for i in range(5242919)):
     raise SystemExit("Different file content")
 print("Verified Documents/lanfetch-check.bin (5242919 bytes)")
 PY
-  xcrun simctl openurl "$device" lanfetch://downloads
+  # The system confirmation for simctl openurl stays above subsequent screens.
+  # The Debug launch checks the application's route before enqueuing the file.
   sleep 3
   xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
   xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -LanFetchReopenCheck
