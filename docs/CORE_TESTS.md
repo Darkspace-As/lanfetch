@@ -1,6 +1,6 @@
 # 核心测试索引
 
-实际执行版本 [6c6b3a6](https://github.com/Darkspace-As/lanfetch/commit/6c6b3a64c58534f2eabe0da145e7834a839d6626)，[运行日志](https://github.com/Darkspace-As/lanfetch/actions/runs/51583836222/job/159432206966)。按 Swift 6.4.3 在 Linux 上输出的 XCTest 用例成功记录汇总，73 个类共 653 项。仅表示所列夹具断言通过。Apple 专属用例见 [测试报告](TEST_REPORT.md)。
+实际执行版本 [e7cb24f](https://github.com/Darkspace-As/lanfetch/commit/e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c)，[运行日志](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337553)。按 Swift 6.4.3 在 Linux 上输出的 XCTest 用例成功记录汇总，74 个类共 656 项。第一步 655 通过、1 项跳过、0 失败，第二步单独运行先前跳过的 testFirstPartyOnline 并通过。仅表示所列夹具断言通过。Apple 专属用例见 [测试报告](TEST_REPORT.md)。
 
 |测试类|通过项数|源文件|
 |---|---:|---|
@@ -57,6 +57,7 @@
 |QuarkKoulingTests|7|[QuarkKoulingTests.swift](../CloudnKit/Tests/CloudnKitTests/QuarkKoulingTests.swift)|
 |RangePlanTests|4|[RangePlanTests.swift](../CloudnKit/Tests/CloudnKitTests/RangePlanTests.swift)|
 |ResolveFlowTests|6|[ResolveFlowTests.swift](../CloudnKit/Tests/CloudnKitTests/ResolveFlowTests.swift)|
+|RuleCatalogTests|3|[RuleCatalogTests.swift](../CloudnKit/Tests/CloudnKitTests/RuleCatalogTests.swift)|
 |RulePluginTests|4|[RulePluginTests.swift](../CloudnKit/Tests/CloudnKitTests/RulePluginTests.swift)|
 |SaveToDriveTests|4|[DrivePlatformTests.swift](../CloudnKit/Tests/CloudnKitTests/DrivePlatformTests.swift)|
 |ShareExpiryTests|6|[ShareExpiryTests.swift](../CloudnKit/Tests/CloudnKitTests/ShareExpiryTests.swift)|

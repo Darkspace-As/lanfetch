@@ -146,4 +146,5 @@
 |[RFC 5854](https://www.rfc-editor.org/rfc/rfc5854.html) 与 aria2 设计，b687372|首页 → MetalinkView → 勾选 → 原队列，Metalink、DownloadEngine|UTF-8 清单 ≤512 KiB，最多 128 文件、各 16 个 HTTPS 地址，必须有长度及 SHA-256。按优先级失败切换，校验失败不得发布|已实现待测|Metalink、DownloadEngine，本地夹具与真实站点分开|
 |LanFetch 39b82c7|临时转存后 → TransferReceipt|记录丢失或目录不符禁止删除，可能留空目录或副本|已实现待测|TransferReceipt，未用用户网盘|
 |LanFetch 73bc93d|启动与任务更新 → DownloadArchive、Keychain|旧任务表和备份迁移、损坏回退、密钥锁定时保护原数据|已实现待测|3681563 · ArchiveTests，Apple 与 Linux 分开计|
+|澜取公开样例 e7cb24f|固定源 → 获取规则 → 解析 → 下载 .meta4 → 按清单下载自制包|仅限本项目固定 HTTPS 路径，检查最终字节与标识|实测通过|[Linux Swift 原队列联网测试](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337553)，界面未自动点按|
 |[扩展清单](OPEN_SOURCE.md)|FTP/FTPS/SFTP、媒体扩展、BT 兼容与存储|每批先跑本地样例与构建成本评估|待实现|无嵌入外部引擎的结果|

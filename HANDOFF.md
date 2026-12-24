@@ -10,6 +10,11 @@
 |D|[b687372](https://github.com/Darkspace-As/lanfetch/commit/b68737220ae0af82c145b6fbf315ec5b1e744356) Metalink 导入与保存校验|[扩展清单](docs/OPEN_SOURCE.md)。未引入第二个传输引擎|
 |E|[39b82c7](https://github.com/Darkspace-As/lanfetch/commit/39b82c7e2832753bbd2d0ae775d186620c4f9b37) 临时副本与 UC 限制，[73bc93d](https://github.com/Darkspace-As/lanfetch/commit/73bc93d68d4fd2c05e00f2555f0128cfa3ed5a4b) 存档，[3681563](https://github.com/Darkspace-As/lanfetch/commit/3681563fb9aa7f96d02be29c52ea7da356715c89) Apple 类型修复，[6c6b3a6](https://github.com/Darkspace-As/lanfetch/commit/6c6b3a64c58534f2eabe0da145e7834a839d6626) 重启检查|[测试报告](docs/TEST_REPORT.md)，真机与分发尚未验收|
 
+## 已核验的里程碑
+
+- [3681563 全工作流](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770) 通过。Xcode 26.3、两个扩展、iPhone 与 iPad 模拟器回环下载、重启和归档保护检查通过。
+- [e7cb24f Swift 核心](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337553) 通过 655 个离线用例与 1 个独立联网用例。自有样本清单与规则包在 docs/examples 目录。
+
 ## 下轮顺序
 
 1. 进入原分支后检查 `git status -sb`、`git remote -v` 和最新 Actions。文档提交不触发代码 CI。按测试报告区分代码 SHA 与文档 SHA。

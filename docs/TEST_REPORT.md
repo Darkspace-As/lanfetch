@@ -14,9 +14,10 @@
 |E · 73bc93d|[Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51581346296/job/159423886913)|647 项通过，覆盖密钥不可用与临时副本保护。后续已知 Apple 类型冲突后取消排队校验|
 |C/E · ea86cda|[Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51582235692/job/159426884852) / [Apple](https://github.com/Darkspace-As/lanfetch/actions/runs/51582235692/job/159426884231)|649 项通过。Apple 编译中 AES 与包内同名类型冲突，3681563 明确使用 CryptoKit.AES.GCM 后重新验证|
 |C/E · 3681563|[Linux Swift 6.4.3](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770/job/159428051366)|651 项通过、0 失败。包含 Dropbox 独立回调、模拟插件完整文件链路、版本切换和回滚。测试桩有 Linux URLProtocol 的 Sendable 警告|
-|C/E · 3681563|[Apple 专项](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770/job/159428050806)|RulePluginTests 和 ArchiveTests 步骤通过，含 Apple Deflate 读取和 CryptoKit 迁移、篡改检测及备份回退|
-|C/E · 6c6b3a6|[Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51583836222/job/159432206966) · [逐类索引](CORE_TESTS.md)|653 项通过、0 失败，含同名拒绝与重新编号、原件字节保留、外部目录复制、拒绝目录链接。|
+|C/E · 3681563|[Apple 专项](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770/job/159428050806)|全工作流通过。Apple 专项 7 项通过，含 Deflate、CryptoKit 迁移、篡改检测及备份回退。Xcode 26.3 构建成功。iPhone 17 Pro 和 iPad Pro 13-inch (M5) 均下载 5,242,919 字节并逐字节比对成功，重启后文件与加密外层检查通过。该版未单独读取恢复后的列表|
+|C/E · 6c6b3a6|[Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51583836222/job/159432206966)|653 项通过、0 失败，含同名拒绝与重新编号、原件字节保留、外部目录复制、拒绝目录链接。|
 |C/E · 6c6b3a6|[Apple 构建和专项](https://github.com/Darkspace-As/lanfetch/actions/runs/51583836222/job/159432207284)|Apple 专项、主应用和两个扩展构建已通过。|
+|C/D · e7cb24f|[Swift 6.4.3 Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337553) · [逐类索引](CORE_TESTS.md)|655 个离线用例通过，1 个联网用例单独运行通过。共 656 个不同的用例通过。|
 
 ## 样本与验收方法
 
@@ -32,7 +33,7 @@
 
 ## 规则源与自有联网样本
 
-e7cb24f 增加 RuleCatalogTests。订阅测试使用临时目录，覆盖错误清单保留上次缓存、重载、跨来源更新拒绝、覆盖摘要拒绝、移除后不再接受旧清单条目和损坏缓存重置。联网用例仅允许使用本项目固定公开清单和样例。工作站已用匿名 HTTPS 取回清单 445 字节、规则包 536 字节、解析响应 163 字节与 Metalink 文件 878 字节，均直接 200 且逐字节匹配源文件。应用内操作步骤见 [规则说明](../Examples/README.md)。
+e7cb24f 增加 RuleCatalogTests。订阅测试使用临时目录，覆盖错误清单保留上次缓存、重载、跨来源更新拒绝、覆盖摘要拒绝、移除后不再接受旧清单条目和损坏缓存重置。联网用例仅允许使用本项目固定公开清单和样例。工作站已用匿名 HTTPS 取回清单 445 字节、规则包 536 字节、解析响应 163 字节与 Metalink 文件 878 字节，均直接 200 且逐字节匹配源文件。testFirstPartyOnline 实际读取固定源、下载审阅过的规则包并装入 RuleLibrary，经 RuleSession 解析 JSON，使用 DownloadEngine 下载 Metalink 后再次用同一引擎下载第一个文件，核对包 ID 与 SHA-256。2026-12-24 12:40 UTC 独立联网步骤通过。未运行真实第三方授权。应用内操作步骤见 [规则说明](../Examples/README.md)。
 
 ## 仍需单独验收
 
