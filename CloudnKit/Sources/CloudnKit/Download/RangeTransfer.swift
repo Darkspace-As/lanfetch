@@ -188,6 +188,8 @@ struct RangeTransfer {
                     while let index = scheduler.claim(progress: self.progress, splittable: splittable, minPiece: Self.minStealPiece) {
                         defer { scheduler.release(index) }
                         try await self.runChunk(index, scheduler: scheduler)
+                        // 空文件的终点同样为 -1。单流读到 EOF 后不再向调度器重复领任务。
+                        if !splittable { break }
                     }
                 }
             }
