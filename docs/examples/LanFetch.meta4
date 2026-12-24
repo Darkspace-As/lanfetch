@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metalink xmlns="urn:ietf:params:xml:ns:metalink">
+  <file name="sample.wdplugin">
+    <size>946</size>
+    <hash type="sha-256">bfd21b370a8b88035bb0ddd78203dbb45fc1ce96ff9725660c9197cc3fc6c4d6</hash>
+    <url priority="1">https://raw.githubusercontent.com/Darkspace-As/lanfetch/9eafcf2c8cd69cdd2125fa66b9e20311c8bf139e/Examples/sample.wdplugin</url>
+    <url priority="2">https://raw.githubusercontent.com/Darkspace-As/lanfetch/6c6b3a64c58534f2eabe0da145e7834a839d6626/Examples/sample.wdplugin</url>
+  </file>
+  <file name="sample-v2.wdplugin">
+    <size>946</size>
+    <hash type="sha-256">3aca11168afac840559e73959af535785b813f5777abd283b1caa7e6de6ae923</hash>
+    <url priority="1">https://raw.githubusercontent.com/Darkspace-As/lanfetch/d2181c42e10dc5a92939a4a8b049e3f3ad0df03e/Examples/sample-v2.wdplugin</url>
+  </file>
+</metalink>

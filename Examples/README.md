@@ -8,6 +8,12 @@
 |[sample-deflate.wdplugin](sample-deflate.wdplugin)|v1，Deflate，Apple Compression|`6c4e13115fb7f631014118f632fe6a38182388b701c312d1005b55f79d096d47`|
 |[sample-v2.wdplugin](sample-v2.wdplugin)|v2，Store，升级或回滚|`3aca11168afac840559e73959af535785b813f5777abd283b1caa7e6de6ae923`|
 
+## 用 Metalink 获取测试包
+
+保存 [LanFetch.meta4](../docs/examples/LanFetch.meta4) 原文件到系统“文件”App，在澜取首页选“导入 Metalink 清单”。可只勾选 v1，也可同时选择 v2。展开查看来源和校验值，下载后在文件页检查 946 字节的原包，再通过系统文件选择器导入。若文件重名并自动编号，请按当前文件名和上表散列核对版本。清单只下载文件，不会自动安装或授予插件权限。
+
+清单固定指向本项目的提交，不跟随分支更新。v1 两个地址在同一 GitHub 域名，不能用于证明独立 CDN 的切换能力。v2 只列一个地址。2026-12-24 在工作站上对三个地址逐个执行无凭据、禁重定向的 GET 和 Range 0-0。均返回 200 全文和 206 单字节，大小及 SHA-256 与本仓库文件一致。此项验证了清单来源，iOS 文件选择与导入还需单独操作。
+
 ## 验证已实现的部分
 
 - 在 [CloudnKit](../CloudnKit) 目录执行 `swift test --filter RulePluginTests`。[测试](../CloudnKit/Tests/CloudnKitTests/RulePluginTests.swift) 使用独立协议桩，未连外网。下载经过 DownloadEngine、StreamingSession 和文件发布检查。

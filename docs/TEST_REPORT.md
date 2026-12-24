@@ -25,6 +25,10 @@
 4. [下载用例](../CloudnKit/Tests/CloudnKitTests/DownloadEngineTests.swift) 覆盖零字节、Range 不符、同名、暂停恢复、HLS、镜像失败、哈希错误和禁止重定向。testWiFiGateStopsAndResumesOnlyEligibleTasks 注入网络变化，检查排队、拒绝后台交接、断开、恢复、手动暂停保持和字节一致。testSameSizeNewETagRestarts 与 testBackgroundRejectsWrongIdentity 在 BackgroundHandoffTests。模拟后台委托不能证明系统调度成功。
 5. [转存用例](../CloudnKit/Tests/CloudnKitTests/TransferReceiptTests.swift) 使用内存记录核对路径、原件 ID、父目录和目录内容。未删除任何真实云端文件。未调用真实登录或受保护音乐测试。
 
+## 公开测试清单
+
+[LanFetch.meta4](examples/LanFetch.meta4) 固定到本项目三个已推送的资源路径。2026-12-24 工作站匿名 HTTPS 请求全部无重定向，普通 GET 均返回 200 和 946 字节，Range 0-0 均返回 206、`Content-Range: bytes 0-0/946` 和正确首字节。两个 v1 地址内容相同。全文摘要见 [样例清单](../Examples/README.md)。仅取本项目自制规则，无第三方媒体。尚未通过模拟器手动选择该清单。
+
 ## 仍需单独验收
 
 |层级|未通过或未执行范围|
