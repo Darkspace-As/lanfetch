@@ -739,6 +739,20 @@ struct ScreenshotRootView: View {
         .background(WindowSceneReader { ToastWindowPresenter.shared.install(in: $0, model: model) })
         .background(WindowTint(color: model.settings.accentUIColor))
         .onAppear(perform: setUp)
+        #if targetEnvironment(simulator)
+        .task(id: screen.rawValue) {
+            // Let the selected tab and pushed destination finish appearing before simctl captures the screen.
+            guard ProcessInfo.processInfo.arguments.contains("-LanFetchCaptureCheck") else { return }
+            do {
+                while model.selectedTab != screen.tab || UIApplication.shared.applicationState != .active {
+                    try await Task.sleep(for: .milliseconds(250))
+                }
+                try await Task.sleep(for: .seconds(4))
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("lanfetch-ready-\(screen.rawValue)")
+                try Data(screen.rawValue.utf8).write(to: file, options: .atomic)
+            } catch { return }
+        }
+        #endif
         .fullScreenCover(isPresented: $previewing) {
             if let url = previewURL { FilePreviewView(url: url) }
         }
