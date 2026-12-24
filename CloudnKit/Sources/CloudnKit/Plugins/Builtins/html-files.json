@@ -1,0 +1,12 @@
+{
+  "id": "html-files",
+  "version": 1,
+  "order": 5,
+  "title": "网页链接",
+  "summary": "读取 a 标签中的 href",
+  "symbol": "link",
+  "category": "网页",
+  "format": "pattern",
+  "selector": "<a\\s[^<>]*?(?<=\\s)href\\s*=\\s*[\"'](https://[^\"'\\s<>]+)[\"']",
+  "example": "<a href=\"https://raw.githubusercontent.com/Darkspace-As/lanfetch/d31726848e6a927b47ffbc705568d5d7c365656b/docs/examples/LanFetch.meta4\">文件</a>"
+}

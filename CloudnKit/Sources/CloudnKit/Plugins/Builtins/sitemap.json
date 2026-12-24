@@ -1,0 +1,12 @@
+{
+  "id": "sitemap",
+  "version": 1,
+  "order": 9,
+  "title": "站点地图",
+  "summary": "提取 XML 中的 loc 地址",
+  "symbol": "point.3.connected.trianglepath.dotted",
+  "category": "清单",
+  "format": "pattern",
+  "selector": "<loc>\\s*(https://[^\\s<>]+)\\s*</loc>",
+  "example": "<url><loc>https://raw.githubusercontent.com/Darkspace-As/lanfetch/d31726848e6a927b47ffbc705568d5d7c365656b/docs/examples/LanFetch.meta4</loc></url>"
+}

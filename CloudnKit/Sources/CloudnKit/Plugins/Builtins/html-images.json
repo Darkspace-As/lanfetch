@@ -1,0 +1,12 @@
+{
+  "id": "html-images",
+  "version": 1,
+  "order": 4,
+  "title": "网页图片",
+  "summary": "读取 img 的 src 或 data-src",
+  "symbol": "photo",
+  "category": "网页",
+  "format": "pattern",
+  "selector": "<img\\s[^<>]*?(?<=\\s)(?:data-)?src\\s*=\\s*[\"'](https://[^\"'\\s<>]+)[\"']",
+  "example": "<img src=\"https://raw.githubusercontent.com/Darkspace-As/lanfetch/d31726848e6a927b47ffbc705568d5d7c365656b/docs/examples/LanFetch.meta4\">"
+}

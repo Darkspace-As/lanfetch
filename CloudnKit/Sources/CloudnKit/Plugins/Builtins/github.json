@@ -1,0 +1,11 @@
+{
+  "id": "github",
+  "version": 1,
+  "order": 1,
+  "title": "GitHub 原文件",
+  "summary": "公开仓库的 blob 链接转为 raw 地址",
+  "symbol": "chevron.left.forwardslash.chevron.right",
+  "category": "开发",
+  "format": "github",
+  "example": "https://github.com/Darkspace-As/lanfetch/blob/d31726848e6a927b47ffbc705568d5d7c365656b/docs/examples/LanFetch.meta4"
+}

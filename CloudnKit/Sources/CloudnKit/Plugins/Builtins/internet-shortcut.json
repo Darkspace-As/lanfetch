@@ -1,0 +1,12 @@
+{
+  "id": "internet-shortcut",
+  "version": 1,
+  "order": 13,
+  "title": "网址快捷方式",
+  "summary": "读取 .url 文件中的 URL 行",
+  "symbol": "safari",
+  "category": "文档",
+  "format": "pattern",
+  "selector": "(?m)^URL=(https://[^\\s]+)\\r?$",
+  "example": "[InternetShortcut]\nURL=https://raw.githubusercontent.com/Darkspace-As/lanfetch/d31726848e6a927b47ffbc705568d5d7c365656b/docs/examples/LanFetch.meta4"
+}

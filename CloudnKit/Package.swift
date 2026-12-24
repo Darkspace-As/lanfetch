@@ -8,7 +8,7 @@ let package = Package(
         .library(name: "CloudnKit", targets: ["CloudnKit"])
     ],
     targets: [
-        .target(name: "CloudnKit"),
+        .target(name: "CloudnKit", resources: [.copy("Plugins/Builtins")]),
         .testTarget(name: "CloudnKitTests", dependencies: ["CloudnKit"])
     ]
 )

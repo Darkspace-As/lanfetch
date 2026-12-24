@@ -1,0 +1,12 @@
+{
+  "id": "webloc",
+  "version": 1,
+  "order": 14,
+  "title": "网页位置文件",
+  "summary": "读取 XML 格式 .webloc 的 URL",
+  "symbol": "doc.text",
+  "category": "文档",
+  "format": "pattern",
+  "selector": "<key>URL</key>\\s*<string>(https://[^\\s<>]+)</string>",
+  "example": "<plist><dict><key>URL</key><string>https://raw.githubusercontent.com/Darkspace-As/lanfetch/d31726848e6a927b47ffbc705568d5d7c365656b/docs/examples/LanFetch.meta4</string></dict></plist>"
+}

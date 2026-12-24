@@ -106,6 +106,11 @@ final class RuleCatalogTests: XCTestCase {
             await engine.pause(id)
             throw CloudnError("自有样例超时")
         }
+        let builtIn = try XCTUnwrap(BuiltInPlugin.catalog.get().first { $0.id == "github" })
+        let generated = try XCTUnwrap(builtIn.parse(builtIn.example).files.first)
+        XCTAssertEqual(generated.url, resolved.url)
+        let firstPartyCopy = try await download(generated)
+        XCTAssertEqual(firstPartyCopy, try sample("LanFetch.meta4"))
         let manifest = try await download(resolved)
         XCTAssertEqual(manifest, try sample("LanFetch.meta4"))
         let selected = try XCTUnwrap(try Metalink.parse(manifest).first)

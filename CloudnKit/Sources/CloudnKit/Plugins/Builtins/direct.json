@@ -1,0 +1,11 @@
+{
+  "id": "direct",
+  "version": 1,
+  "order": 0,
+  "title": "直链清单",
+  "summary": "每行一个公开 HTTPS 文件地址",
+  "symbol": "list.bullet",
+  "category": "清单",
+  "format": "lines",
+  "example": "https://raw.githubusercontent.com/Darkspace-As/lanfetch/d31726848e6a927b47ffbc705568d5d7c365656b/docs/examples/LanFetch.meta4"
+}

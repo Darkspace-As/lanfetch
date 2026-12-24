@@ -1,0 +1,12 @@
+{
+  "id": "opml",
+  "version": 1,
+  "order": 15,
+  "title": "OPML 订阅",
+  "summary": "读取 outline 中的 xmlUrl 源地址",
+  "symbol": "list.star",
+  "category": "清单",
+  "format": "pattern",
+  "selector": "<outline\\s[^<>]*?(?<=\\s)xmlUrl\\s*=\\s*[\"'](https://[^\"'\\s<>]+)[\"']",
+  "example": "<outline xmlUrl=\"https://raw.githubusercontent.com/Darkspace-As/lanfetch/d31726848e6a927b47ffbc705568d5d7c365656b/docs/examples/LanFetch.meta4\"/>"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "json-download",
+  "version": 1,
+  "order": 10,
+  "title": "JSON 下载项",
+  "summary": "提取 download_url 字段",
+  "symbol": "curlybraces",
+  "category": "开发",
+  "format": "json",
+  "selector": "download_url",
+  "example": "[{\"download_url\":\"https://raw.githubusercontent.com/Darkspace-As/lanfetch/d31726848e6a927b47ffbc705568d5d7c365656b/docs/examples/LanFetch.meta4\"}]"
+}

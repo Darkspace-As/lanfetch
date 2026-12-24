@@ -1,0 +1,12 @@
+{
+  "id": "markdown-links",
+  "version": 1,
+  "order": 3,
+  "title": "Markdown 附件",
+  "summary": "提取行内链接，忽略图片",
+  "symbol": "paperclip",
+  "category": "文档",
+  "format": "pattern",
+  "selector": "(?<!!)\\[[^\\]\\r\\n]*\\]\\((https://[^)\\s]+)\\)",
+  "example": "[文件](https://raw.githubusercontent.com/Darkspace-As/lanfetch/d31726848e6a927b47ffbc705568d5d7c365656b/docs/examples/LanFetch.meta4)"
+}
