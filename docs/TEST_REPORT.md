@@ -1,6 +1,24 @@
 # 测试报告 · 2026-12-24
 
-[开发分支](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) · [Actions](https://github.com/Darkspace-As/lanfetch/actions/workflows/ios.yml)。当前工作站是 Windows，未安装 Xcode 或 Swift。核心测试实际由 GitHub 托管的 Swift 工具链执行，iOS 构建与启动由托管 Mac 执行。下表按 job 记录，个别绿色 job 所在的总工作流未通过，不能混用不同版本的结论。
+[开发分支](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) · [Actions](https://github.com/Darkspace-As/lanfetch/actions/workflows/ios.yml)。当前工作站是 Windows，未安装 Xcode 或 Swift。核心测试实际由 GitHub 托管的 Swift 工具链执行，iOS 构建与启动由托管 Mac 执行。下表按 job 记录，个别绿色 job 所在的总工作流未通过，不能混用不同版本的结论。
+
+## 0.2.0 (3) · 第二轮界面重构
+
+基线为 f27d0e4。新提交及以下验证只涉及 feat/lanfetch-ui-rebuild。详情见 [界面检查与复现](UI_REVIEW.md) 和 [完整测试索引](CORE_TESTS.md)。
+
+### Swift 与应用核心
+
+[a230afc 的 Linux 作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51639927028/job/159619805376) 先对主应用、扩展和界面测试执行 swiftc 前端语法解析。Swift 6.4.3 的 663 个 XCTest 中 662 项离线通过，唯一的网络项单独启用后通过。联网请求只访问项目自己的固定 GitHub 快照。测试输出按类共 76 组，未计入模拟器执行次数。
+
+|范围|本轮经过的路径|证据边界|
+|---|---|---|
+|直接下载、暂停继续、恢复|DownloadEngine、DownloadResilience、RangePlan、ChunkScheduler、BackgroundHandoff、TransferPolicy|本地服务、状态和文件断言。系统长期后台和真实网络变化待测|
+|网盘与视频|DriveManager、SaveToDrive、Upload、各平台解析、HLSVariants、TSRemuxer 和集合、字幕夹具|覆盖解析、接口桩和本地资源。未使用生产账号或受保护媒体|
+|GitHub、BT 与磁链|GitHubTests、TorrentTests、LinkParserTests|仓库路径、协议与测试节点。未用真实私有仓库或公网种群|
+|批量与 Metalink|ResolveFlow、DownloadImport、MetalinkTests、项目样例 HTTPS 联网用例|清单选择模型、镜像和最终校验。真实系统文件选择另验|
+|任务视图|TaskListQueryTests 检查过滤、排序、同值稳定顺序、未知长度、旧记录缺失完成时间和原队列不变|与 UI 的分段操作分开统计|
+|内置和外部插件|BuiltInPluginTests、RulePluginTests、RuleCatalogTests 校验清单、包、同源多版本、升级与回滚、配置、缓存、跨源拒绝、独立会话和前台队列|只验证项目自制规则子集。固定样例的订阅与直链下载均核对摘要|
+|账号与更新|CredentialRenewal、PasswordLogin、OverseasLogin、UpdateChecker、UpdatePackage|测试样例与模型，未连接用户账号或发布任何更新|
 
 ## 0.1.1 (2) · 六区导航与内置插件
 

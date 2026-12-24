@@ -12,11 +12,11 @@
 |任务与存储|DownloadStore → DownloadEngine → RangeTransfer、HLSTransfer、TorrentTransfer|一个任务列表，每个任务独立工作目录和运行标识。后台传输经 BackgroundTransfers 交回同一引擎。上传复用 UploadStore|
 |后处理与本地文件|MediaTools、LivePhoto、FilePreview、LocalFilesView|原生合轨、转封装和导出路径保留。文件页读取 Documents，跳过隐藏项和符号链接。外部文件夹从系统授权书签访问|
 |扩展|RuleLibraryView、RuleLibrary、RulePlugin、RuleSession|外部包只开放单步 JSON 规则，内置规则读取 SwiftPM 资源，均向原队列提交受限直链|
-|界面|AppTabView 与原 SwiftUI 页面|紧凑宽度和 iOS 17 使用六项悬浮栏，iPadOS 18 起宽屏可适配侧边栏。系统导航和材质随系统渲染。保留深浅色、大字布局和减少动画处理，待 VoiceOver 实机检查|
+|界面|AppTabView 与原 SwiftUI 页面|首页、任务、平台、插件、文件、设置使用系统 TabView，iPadOS 18 起宽屏可适配侧边栏。系统导航和材质随系统渲染。保留深浅色、大字布局和减少动画处理，待 VoiceOver 实机检查|
 
 ## 02 · 身份与授权
 
-当前开发版本 0.1.1 (2)，显示“澜取”。三 target 使用自动签名，团队留空。需要开发团队注册标识和相应能力，确认目标前缀可用。
+当前开发版本 0.2.0 (3)，显示“澜取”。主应用、分享和实时活动使用自动签名，团队留空。需要开发团队注册标识和相应能力，确认目标前缀可用。
 
 |用途|标识或构建设置|
 |---|---|
@@ -67,7 +67,18 @@ OAuth 使用 ASWebAuthenticationSession、PKCE、state 和回调地址校验。�
 
 ## 07 · 六区导航与主题
 
-[AppTabView](../Cloudn/App/CloudnApp.swift) 以 AppModel.selectedTab 统一键盘、深链与点按。紧凑布局保留访问过的导航栈，隐藏未选页面并阻止其触控与读屏。键盘出现时收起悬浮栏，减少透明度开启时改用实色。网盘与视频平台沿用同一组 AccountStore 和 PlatformLayout 偏好，备份与帮助由「我的」提供。
+[AppTabView](../Cloudn/App/CloudnApp.swift) 通过 AppModel.selectedTab 统一标签、键盘、深链与通知。参考 Cloudn 的粘贴识别流程和 BookCraft 的原生列表、表单、控件语义与顶部滚动边缘规范。iOS 26 由系统提供 Liquid Glass、选中动效和软边缘。iOS 18 起使用 sidebarAdaptable。iOS 17 使用带 tabItem 的 TabView。标签数量与溢出由系统布局。旧系统使用原生兼容材质。降低透明度时操作栏使用实色，降低动态效果时列表减少动画。
+
+|目的地|入口和状态|
+|---|---|
+|首页|`lanfetch://home` 与 `lanfetch://resolve` 继续接收 text 或 url。系统粘贴交给原检测器，种子与 Metalink 沿用各自的文件授权。|
+|任务|`lanfetch://downloads`、`lanfetch://tasks` 进入当前任务，`/completed` 指向历史。完成通知直接去已下载。新任务跳转清除筛选，以免被隐藏。|
+|平台|`lanfetch://platforms` 和 `lanfetch://drives` 默认进入网盘，`/videos` 进入视频。平台及文件使用同一 AccountStore。|
+|插件|`lanfetch://plugins` 只打开栏目，外部链接不会自动安装、解析或授权。|
+|文件|`lanfetch://files` 与 `lanfetch://files/cloud`。AppModel.filePath 路由到原 MyDriveView 或本机目录。切换网盘账号时退回文件根，令牌续期保留当前目录。|
+|设置|`lanfetch://settings` 兼容 `lanfetch://me`。主题、布局、备份、帮助和各设置分组直接进入。|
+
+[TaskListQuery](../CloudnKit/Sources/CloudnKit/Download/TaskListQuery.swift) 从同一 DownloadStore 生成显示顺序。状态筛选只作用于未完成下载，上传仍由 UploadStore 管理。任务、历史分别选择排序字段，共享升降序和密度偏好，大小和完成时间未知的排最后。同组按首个匹配成员排位，展开只显示匹配成员，进度按整个组计算。排序不改变引擎优先级。已下载是任务记录，文件位置取自引擎与导出书签。文件页直接读取 Documents，系统相册和外部目录保持独立。
 
 [AppPalette 与 PaletteStore](../Cloudn/Views/Components/Theme.swift) 为纸色、背景、分隔线、内容文字与图标提供明暗配对。主题标识写入 `paletteID`，首次升级保留原 `accentHex`。切换主题会恢复该主题的强调色，自选颜色可单独覆盖，继续使用原有对比度处理。外观跟随系统或独立设定。
 
@@ -76,3 +87,7 @@ OAuth 使用 ASWebAuthenticationSession、PKCE、state 和回调地址校验。�
 [PluginHubView](../Cloudn/Views/Resolve/PluginHubView.swift) 只通过 [BuiltInPlugin](../CloudnKit/Sources/CloudnKit/Plugins/BuiltInPlugin.swift) 读取 CloudnKit 资源。每条规则包含版本、界面信息、预先审查的格式和示例。在本机限制输入字节数、JSON 深度和结果数。预览不选中任何结果，编辑输入和停用会使此前的异步解析结果失效。
 
 选中项经 RuleCatalog.address 校验，使用单地址 restrictedURLs，不带账号和刷新来源。只允许前台单地址传输，拒绝重定向。域名格式检查无法证明服务归属或解析后的 IP 范围，下载前仍需核实实际目标。外部规则的安装、授权、版本和回滚沿用原有的独立流程，见 [插件清单与用例](../Examples/README.md)。
+
+## 09 · 链接导入与授权
+
+`RuleCatalog.obtainDirect` 复用匿名、限长、禁止重定向的清单网络路径。直链另存为 `direct:` 加完整 HTTPS 文件地址，沿用原 `catalogAddress` 可选字段和 RuleLibrary 的来源比较。文件格式、归档、用户提供的摘要、插件标识和版本校验通过后仍须审阅权限。只有已安装的外部包出现在一级列表，包、开关、质量、回滚和订阅缓存位置不变。更新不会自动授予会话。没有可信摘要时无法仅凭散列确认身份。

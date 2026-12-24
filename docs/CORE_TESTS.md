@@ -1,6 +1,6 @@
 # 核心测试索引
 
-实际执行版本 [e7cb24f](https://github.com/Darkspace-As/lanfetch/commit/e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c)，[运行日志](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337553)。按 Swift 6.4.3 在 Linux 上输出的 XCTest 用例成功记录汇总，74 个类共 656 项。第一步 655 通过、1 项跳过、0 失败，第二步单独运行先前跳过的 testFirstPartyOnline 并通过。仅表示所列夹具断言通过。Apple 专属用例见 [测试报告](TEST_REPORT.md)。
+实际执行版本 [a230afc](https://github.com/Darkspace-As/lanfetch/commit/a230afc21b3ffa3a8e10b28b7611adbf8b549375)，[运行日志](https://github.com/Darkspace-As/lanfetch/actions/runs/51639927028/job/159619805376)。按 Swift 6.4.3 在 Linux 上输出的 XCTest 用例成功记录汇总，76 个类共 663 项。第一步 662 项通过，1 项跳过，0 项失败。第二步单独运行先前跳过的 testFirstPartyOnline 并通过。仅表示所列夹具断言通过。Apple 专属用例见 [测试报告](TEST_REPORT.md)。
 
 |测试类|通过项数|源文件|
 |---|---:|---|
@@ -8,6 +8,7 @@
 |ArchiveTests|1|[ArchiveTests.swift](../CloudnKit/Tests/CloudnKitTests/ArchiveTests.swift)|
 |AuthorStyledNameTests|1|[LivePhotoParsingTests.swift](../CloudnKit/Tests/CloudnKitTests/LivePhotoParsingTests.swift)|
 |BackgroundHandoffTests|13|[BackgroundHandoffTests.swift](../CloudnKit/Tests/CloudnKitTests/BackgroundHandoffTests.swift)|
+|BuiltInPluginTests|3|[BuiltInPluginTests.swift](../CloudnKit/Tests/CloudnKitTests/BuiltInPluginTests.swift)|
 |ChunkSchedulerTests|6|[ChunkSchedulerTests.swift](../CloudnKit/Tests/CloudnKitTests/ChunkSchedulerTests.swift)|
 |Cloud189Tests|32|[Cloud189Tests.swift](../CloudnKit/Tests/CloudnKitTests/Cloud189Tests.swift)|
 |CollectionProgressTests|12|[CollectionProgressTests.swift](../CloudnKit/Tests/CloudnKitTests/CollectionProgressTests.swift)|
@@ -57,13 +58,14 @@
 |QuarkKoulingTests|7|[QuarkKoulingTests.swift](../CloudnKit/Tests/CloudnKitTests/QuarkKoulingTests.swift)|
 |RangePlanTests|4|[RangePlanTests.swift](../CloudnKit/Tests/CloudnKitTests/RangePlanTests.swift)|
 |ResolveFlowTests|6|[ResolveFlowTests.swift](../CloudnKit/Tests/CloudnKitTests/ResolveFlowTests.swift)|
-|RuleCatalogTests|3|[RuleCatalogTests.swift](../CloudnKit/Tests/CloudnKitTests/RuleCatalogTests.swift)|
+|RuleCatalogTests|5|[RuleCatalogTests.swift](../CloudnKit/Tests/CloudnKitTests/RuleCatalogTests.swift)|
 |RulePluginTests|4|[RulePluginTests.swift](../CloudnKit/Tests/CloudnKitTests/RulePluginTests.swift)|
 |SaveToDriveTests|4|[DrivePlatformTests.swift](../CloudnKit/Tests/CloudnKitTests/DrivePlatformTests.swift)|
 |ShareExpiryTests|6|[ShareExpiryTests.swift](../CloudnKit/Tests/CloudnKitTests/ShareExpiryTests.swift)|
 |ShareOnlyDrivesTests|3|[ShareOnlyDrivesTests.swift](../CloudnKit/Tests/CloudnKitTests/ShareOnlyDrivesTests.swift)|
 |StabilityTests|12|[StabilityTests.swift](../CloudnKit/Tests/CloudnKitTests/StabilityTests.swift)|
 |TSRemuxerTests|9|[TSRemuxerTests.swift](../CloudnKit/Tests/CloudnKitTests/TSRemuxerTests.swift)|
+|TaskListQueryTests|2|[TaskListQueryTests.swift](../CloudnKit/Tests/CloudnKitTests/TaskListQueryTests.swift)|
 |TorrentTests|14|[TorrentTests.swift](../CloudnKit/Tests/CloudnKitTests/TorrentTests.swift)|
 |TransferPolicyTests|5|[TransferPolicyTests.swift](../CloudnKit/Tests/CloudnKitTests/TransferPolicyTests.swift)|
 |TransferReceiptTests|2|[TransferReceiptTests.swift](../CloudnKit/Tests/CloudnKitTests/TransferReceiptTests.swift)|

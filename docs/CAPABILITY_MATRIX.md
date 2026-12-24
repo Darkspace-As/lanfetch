@@ -120,9 +120,9 @@
 |系统分享表 → 首页待处理|CloudnShare、ShareInboxBanner|同一 App Group 确认或忽略，过期清除，不可用时手动复制|已实现待测|已验证嵌入，未实测跨进程|
 |文件 → 查找、拖出与导出|LocalFilesView、DocumentPicker、AppSettings|系统文件 App、默认目录、外部书签撤销、同名、满盘和导出失败|已实现待测|DownloadImport，权限及满盘待测|
 |主屏与锁屏|QuickActions、Notifier、DownloadActivity、CloudnWidget|冷启动快捷入口、通知允许和拒绝、实时活动进度与结束|系统受限|已验证扩展嵌入，真机待测|
-|我的 → 多账号与凭据备份|AccountListView、AccountStore、AuthBackupView、AuthBackup、Keychain|切换账号、过期、重新授权、本人导出后恢复，备份不含下载文件|已实现待测|CredentialRenewal、PasswordLogin，跨设备待测|
-|我的 → 设置、更新、诊断|SettingsView、Theme、UpdateChecker、DownloadDebugView、Log|明暗主题、大字、读屏、减少动画，检查版本并审阅脱敏日志|已实现待测|UpdateChecker，无正式发行|
-|六区导航与 iPad|AppTabView、LocalFilesView、LinkDrop|首页、任务、网盘、插件、文件、我的，分栏、窗口缩放、键盘和拖放分别验收|已实现待测|已测两种模拟器启动，交互与辅助功能待测|
+|平台 → 多账号、设置 → 账号与备份|AccountListView、AccountStore、AuthBackupView、AuthBackup、Keychain|切换账号、过期、重新授权、本人导出后恢复，备份不含下载文件|已实现待测|CredentialRenewal、PasswordLogin，跨设备待测|
+|设置 → 更新、诊断|SettingsView、Theme、UpdateChecker、DownloadDebugView、Log|明暗主题、大字、读屏、减少动画，检查版本并审阅脱敏日志|已实现待测|UpdateChecker，无正式发行|
+|六区导航与 iPad|AppTabView、LocalFilesView、LinkDrop|首页、任务、平台、插件、文件、设置，分栏、窗口缩放、键盘和拖放分别验收|已实现待测|已测两种模拟器启动，交互与辅助功能待测|
 
 ## 吸收 Woodearth
 
@@ -132,9 +132,9 @@
 |---|---|---|---|---|
 |Models.kt、DownloadEngine.kt，分片与连接|851f2ef · 下载设置和任务选项 TransferOptionsView、RangeTransfer|任务 1–16 个连接，初始分片独立到 64，自动档按大小约每 4 MiB 一路，服务器不满足要求降级|已实现待测|TransferPolicy、ChunkScheduler，设备资源与速度待测|
 |TaskManager.kt，队列|851f2ef · DownloadsView、DownloadEngine|高优先级先入槽，同级保序，运行任务不抢占，批量控制复用原入口，核对速率和分片进度|已实现待测|TransferPolicy，交互待测|
-|Plugin.kt、PluginPack.kt，本地包|9eafcf2 · 插件 → 已安装与插件源 → RuleLibraryView、RuleArchive|导入单个 plugin.json 的 ZIP，核对来源、权限和校验值，启停、原包导出、升级、回滚与删除|已实现待测|[自制夹具](../Examples/README.md)，未验证外部包|
+|Plugin.kt、PluginPack.kt，本地包|9eafcf2 · 插件 → 导入插件 → 文件导入 → RuleLibraryView、RuleArchive|导入单个 plugin.json 的 ZIP，核对来源、权限和校验值，启停、原包导出、升级、回滚与删除|已实现待测|[自制夹具](../Examples/README.md)，未验证外部包|
 |PluginEngine.kt，授权与解析|9eafcf2 · 规则 → 选画质 → 输入链接 → 授权 → 确认 → 原队列|仅单站 HTTPS、单步 JSON、可选一次性表单、匿名直链，禁止跨站、重定向和未声明权限|已实现待测|d2181c4 · RulePluginTests 用自制包和模拟 HTTPS 从配置、授权测至原队列保存字节，真实服务待测|
-|PluginSource.kt，来源与维护|e7cb24f · 插件 → 已安装与插件源 → 插件源与订阅，RuleSourcesView、RuleCatalog、RuleLibrary|澜取固定源锁定 URL 与摘要。最多 8 个用户订阅，显式刷新，失败保留旧缓存，限制同主机，禁止跨源更新。本地最多 32 项，前一版本可回滚|已实现待测|RuleCatalogTests，来源发布者签名和 Woodearth 外置包未验证|
+|PluginSource.kt，来源与维护|e7cb24f · 插件 → 插件源与订阅，RuleSourcesView、RuleCatalog、RuleLibrary|澜取固定源锁定 URL 与摘要。最多 8 个用户订阅，显式刷新，失败保留旧缓存，限制同主机，禁止跨源更新。本地最多 32 项，前一版本可回滚|已实现待测|RuleCatalogTests，来源发布者签名和 Woodearth 外置包未验证|
 |网页与界面脚本|无执行入口|需隔离 WebKit、导航、子资源、桥接、授权与存储|待实现|无，未知规则直接拒绝|
 |NetworkGuard.kt，网络策略|分片与连接 → 新增普通文件仅在 Wi-Fi 下载，DownloadStore、DownloadEngine、RangeTransfer|前台按网络调度并禁止蜂窝，离线排队后自动恢复，手动暂停保持。排除解析、HLS、分轨、BT、上传与后台交接|已实现待测|ea86cda · 测试注入网络变化并核对文件内容与手动暂停，设备切网未测|
 |文件命名、子目录与冲突策略|任务长按 → 任务选项，TransferOptionsView、DownloadDestination|普通文件可选自动编号或遇同名停止，保留原件。无覆盖选项。外部目录先暂存再发布|已实现待测|DownloadEngine 测冲突重试、目录链接、外部复制，文件提供商撤权待测|
@@ -143,15 +143,24 @@
 
 |来源|入口和源码|适用条件与验收|状态|实测证据|
 |---|---|---|---|---|
-|[RFC 5854](https://www.rfc-editor.org/rfc/rfc5854.html) 与 aria2 设计，b687372|首页 → MetalinkView → 勾选 → 原队列，Metalink、DownloadEngine|UTF-8 清单 ≤512 KiB，最多 128 文件、各 16 个 HTTPS 地址，必须有长度及 SHA-256。按优先级失败切换，校验失败不得发布|已实现待测|Metalink、DownloadEngine，本地夹具与真实站点分开|
+|[RFC 5854](https://www.rfc-editor.org/rfc/rfc5854.html) 与 aria2 设计，b687372|首页 → 加号 → MetalinkView → 勾选 → 原队列，Metalink、DownloadEngine|UTF-8 清单 ≤512 KiB，最多 128 文件、各 16 个 HTTPS 地址，必须有长度及 SHA-256。按优先级失败切换，校验失败不得发布|已实现待测|Metalink、DownloadEngine，本地夹具与真实站点分开|
 |LanFetch 39b82c7|临时转存后 → TransferReceipt|记录丢失或目录不符禁止删除，可能留空目录或副本|已实现待测|TransferReceipt，未用用户网盘|
 |LanFetch 73bc93d|启动与任务更新 → DownloadArchive、Keychain|旧任务表和备份迁移、损坏回退、密钥锁定时保护原数据|已实现待测|3681563 · ArchiveTests，Apple 与 Linux 分开计|
 |澜取公开样例 e7cb24f|固定源 → 获取规则 → 解析 → 下载 .meta4 → 按清单下载自制包|仅限本项目固定 HTTPS 路径，检查最终字节与标识|实测通过|[Linux Swift 原队列联网测试](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337553)，界面未自动点按|
 |澜取 e7cb24f|AppModel → DownloadEngine → DownloadArchive|本地下载完成后杀进程，重开核对状态、路径、字节数和存档外层|实测通过|iPhone 17 Pro、iPad Pro 13-inch (M5) 模拟器，见 [日志时间](TEST_REPORT.md)。真机待测|
 |澜取 dda5f19|插件 → [16 份内置插件](../Examples/README.md) → BuiltInPlugin → DownloadRequest|逐项验证示例、数量、去重、JSON 深度、越界和拒绝非法地址。每项限明确格式|实测通过|[Linux 逐个解析与 GitHub 示例真实下载](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796/job/159481519528)，其余格式只测本地解析|
-|澜取 9c54a10|插件 → PluginHubView → 选择输入 → 勾选下载|输入更改清空、禁用、分类搜索、文件导入、前台队列，导入规则另走已安装页|已实现待测|界面与 Swift 解析分开验收|
-|澜取 9c54a10|网盘 → 个人网盘 / 视频平台 → AccountsView|切换、登录、排序、恢复配置，核对失效提示|已实现待测|真实账号待授权|
+|澜取 9c54a10|插件 → 内置插件 → 选择输入 → 勾选下载|输入更改清空、禁用、分类搜索、文件导入、前台队列，导入规则另走导入页|已实现待测|界面与 Swift 解析分开验收|
+|澜取 9c54a10|平台 → 网盘 / 视频平台 → AccountsView|切换、登录、排序、恢复配置，核对失效提示|已实现待测|真实账号待授权|
 |澜取 beda5fb|[插件、视频平台、我的、设置、主题和相关问题](ui/README.md)|两台模拟器各核对六个页面、选中导航和界面内容，无系统对话框或启动动画|实测通过|[Xcode 作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51625771197/job/159572523712)，只核对截图所示初始状态|
 |澜取 694924c|AppModel Debug 模拟器检查 → BuiltInPlugin、AppSettings → 重启|在应用内读取 16 份资源并核对示例文件名，写入八套主题并重启核对青瓷、自选色和深色模式|实测通过|[双模拟器进程检查](https://github.com/Darkspace-As/lanfetch/actions/runs/51601295984/job/159490444693)，未自动点按|
-|澜取 9c54a10|我的 → 主题 / 设置 / 相关问题 → ThemeView、SettingsView、AccountFAQView|八套主题、深浅外观、自选与恢复、重启与升级，设置分组和帮助展开|已实现待测|真机与辅助功能待验收|
+|澜取 9c54a10|设置 → 主题 / 账号与备份 / 相关问题 → ThemeView、SettingsView、AccountFAQView|八套主题、深浅外观、自选与恢复、重启与升级，设置分组和帮助展开|已实现待测|真机与辅助功能待验收|
 |[扩展清单](OPEN_SOURCE.md)|FTP/FTPS/SFTP、媒体扩展、BT 兼容与存储|每批先跑本地样例与构建成本评估|待实现|无嵌入外部引擎的结果|
+
+## 0.2.0 · UI 重构增量
+
+|来源|入口与源码|适用条件与验收|状态|实测证据|
+|---|---|---|---|---|
+|澜取 40d6630|任务 → [TaskListQuery](../CloudnKit/Sources/CloudnKit/Download/TaskListQuery.swift)|六字段、升降序、大小未知、旧记录无完成时间、分段和筛选。只对展示副本排序|实测通过|[核心测试](https://github.com/Darkspace-As/lanfetch/actions/runs/51638644574/job/159615532933) 的 TaskListQueryTests，不含系统菜单|
+|澜取 40d6630|导入插件 → 链接导入 → RuleCatalog|从自制包直链获取，拒绝摘要不符、无效 URL 与跨来源更新|实测通过|同上 RuleCatalogTests 含独立 HTTPS 联网测试。未验证任意第三方安装包|
+|澜取 fc70d9a|平台 → 文件夹 → 文件 → MyDriveView|个人盘账号条件、目录、排序和登录续期。退出账号不保留旧栈|已实现待测|未接入用户账号|
+|澜取 fc70d9a|设置 → 账号与备份、主题、网络与 BT、更新与关于|原偏好和账号目录，检查授权、重装及真机恢复|已实现待测|[界面验收](UI_REVIEW.md)，真机未测|

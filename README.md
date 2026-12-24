@@ -2,16 +2,16 @@
 
 LanFetch — 原生多来源下载、网盘管理与插件扩展工具
 
-当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.1.1 (2)，尚未签名发行。开发分支 [codex/ios-cloudn-foundation](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) 保留原工程与 scheme 名称 Cloudn。
+当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.2.0 (3)，尚未签名发行。开发分支 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 保留原工程与 scheme 名称 Cloudn。
 
-[已验证的代码 e7cb24f](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978) 通过 Swift 核心测试和 Xcode 26.3 构建。在 iPhone 与 iPad 模拟器完成回环下载、文件核对和重启后任务读取。真机与后台未验收，具体设备、用例及未覆盖部分见 [测试报告](docs/TEST_REPORT.md)。
+本轮从原开发分支 `codex/ios-cloudn-foundation` 的 [f27d0e4](https://github.com/Darkspace-As/lanfetch/commit/f27d0e46996393d24adec77675519d97b69822fc) 接续。已有账号、主题、任务存档和插件仍使用原来的存储位置。范围、回归证据和安装前提见 [更新日志](CHANGELOG.md)、[测试报告](docs/TEST_REPORT.md) 和 [交接](HANDOFF.md)。
 
 ## 在模拟器运行
 
 在有 Xcode 26 和 iOS 模拟器的 Mac 上执行以下命令。真机须先配置自己的开发团队、应用组和标识。构建无需接入网盘或第三方账号。
 
 ```sh
-git clone --branch codex/ios-cloudn-foundation https://github.com/Darkspace-As/lanfetch.git
+git clone --branch feat/lanfetch-ui-rebuild https://github.com/Darkspace-As/lanfetch.git
 cd lanfetch
 open Cloudn.xcodeproj
 ```
@@ -20,15 +20,18 @@ open Cloudn.xcodeproj
 
 ## 使用入口
 
-[查看 iPhone 和 iPad 的六组实际界面](docs/ui/README.md) · [内置插件与外部规则指南](Examples/README.md)
+[内置插件与外部规则指南](Examples/README.md) · [能力与限制](docs/CAPABILITY_MATRIX.md)
 
-- 首页支持链接、分享文字、批量、短链、GitHub、种子与浏览器。结果页按实际资源提供格式和档位。Metalink 可选文件和查看镜像，校验通过后保存。可用[自制测试清单](docs/examples/LanFetch.meta4)下载两个示例规则包。
-- 任务页提供分组和批量操作。「我的 → 设置 → 下载与保存」中的分片与连接控制新任务策略，长按普通文件任务打开“任务选项”，调整文件名、子目录、同名策略、连接、分片和优先级。新普通文件可选仅 Wi-Fi，受限请求留在前台。
-- 网盘页顶部在「个人网盘」和「视频平台」之间切换。右上角调整当前分组的排序与显示。登录方式、管理、转存和离线操作按服务区分。
-- 插件页可以按类别筛选或搜索 [16 个内置解析插件](CloudnKit/Sources/CloudnKit/Plugins/Builtins)。选「GitHub 原文件 → 填入 → 填入示例 → 本地解析」，核对地址并勾选后加入下载。「已安装与插件源」保留 [.wdplugin 导入、订阅、配置和回滚](Examples/README.md)，限单步 JSON 规则。
-- 文件页可搜索、预览、分享、拖出或导出应用 Documents 中的文件。
-- 我的 → 主题提供八套配色、深浅模式与自选颜色。设置分为任务与资源、个性化和应用。登录说明和凭据安全说明见「相关问题」。账号的加密导出与恢复仍在「我的」。
-- 紧凑宽度下使用六项悬浮栏，iPad 宽屏在 iPadOS 18 及以上使用系统自适应侧边栏。Command + 1 至 6 切换区域，文件页 Command + R 刷新。
+|入口|常用操作|
+|---|---|
+|首页|用系统粘贴或手动输入链接、口令和分享文字。加号可打开种子文件、收藏、批量视频导入或 [Metalink 测试清单](docs/examples/LanFetch.meta4)。保留 GitHub、浏览器和磁力入口。|
+|任务|在「下载任务」按运行状态筛选，展开上传和实时统计。右上角按时间、名称、大小、速度或状态排序并切换紧凑布局。「已下载」按完成记录预览、保存或仅删除记录。长按普通任务配置命名、目录、同名策略、连接、分片和优先级。|
+|平台|在网盘与视频平台之间切换。点平台登录或管理账号，右上角调整显示顺序。点已连接平台的文件夹跳到「文件」。操作取决于各服务的能力与授权。|
+|插件|从文件或 HTTPS 链接导入单步 JSON 规则。进入「内置插件」搜索 [16 个规则](CloudnKit/Sources/CloudnKit/Plugins/Builtins)，如「GitHub 原文件 → 填入 → 填入示例 → 本地解析」。在「插件源与订阅」选择版本，在已安装插件详情配置、更新、回滚或卸载。|
+|文件|切换本机与网盘。搜索和排序当前文件夹，浏览、预览、分享、拖出或导出本机成品。云端目录按对应账号的可用权限操作。|
+|设置|直接打开下载与保存、解析偏好、网络与 BT、主题、平台布局、账号与备份、存储与诊断、更新与关于、开源许可、隐私和相关问题。可选八套主题并自选主色。|
+
+iOS 26 使用系统 TabView 和滚动边缘效果。旧系统沿用原生导航和兼容材质。系统根据设备和窗口宽度排列标签，紧凑时请查看「更多」。iPadOS 18 起使用自适应侧边栏。Command + 1 至 6 切换栏目，文件页 Command + R 刷新。
 
 ## 开发与验证
 
