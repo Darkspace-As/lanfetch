@@ -96,7 +96,7 @@ enum AuthBackup {
     static func writeTemporaryFile(_ data: Data) throws -> URL {
         let f = DateFormatter()
         f.dateFormat = "yyyyMMdd-HHmm"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Cloudn-认证备份-\(f.string(from: Date())).\(fileExtension)")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("LanFetch-认证备份-\(f.string(from: Date())).\(fileExtension)")
         try data.write(to: url, options: [.atomic, .completeFileProtection])
         return url
     }

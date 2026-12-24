@@ -21,7 +21,7 @@ struct OAuthLoginView: View {
                 PlatformTile(mark: .account(kind), size: 64)
                 VStack(spacing: 8) {
                     Text("登录\(kind.displayName)").font(.cardTitle).foregroundStyle(Color.ink)
-                    Text("会打开\(provider.name)官方登录页，Cloudn 只拿到访问文件的授权，看不到你的密码。")
+                    Text("会打开\(provider.name)官方登录页，澜取只拿到访问文件的授权，看不到你的密码。")
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Color.ink2)

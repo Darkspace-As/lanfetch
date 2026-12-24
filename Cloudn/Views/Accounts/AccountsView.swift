@@ -3,6 +3,7 @@ import CloudnKit
 import SwiftUI
 
 struct AccountsView: View {
+    var drivesOnly = false
     @Environment(AppModel.self) private var app
     @State private var loginKind: AccountKind?
     @State private var manualKind: AccountKind?
@@ -61,47 +62,53 @@ struct AccountsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if app.accounts.accounts.isEmpty { loginIntro }
-                    VStack(alignment: .leading, spacing: 10) {
-                        SectionLabel(title: "网盘", trailing: loggedInSummary)
-                        // 辅助字号下一行一张，网盘名与容量不被截断
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2),
-                                  spacing: 10) {
-                            ForEach(shownDrives) { driveTile($0) }
-                            moreTile(hidden: allDrives.count - shownDrives.count)
-                        }
-                        .animation(.snappy, value: shownDrives)
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        let loggedVideos = videoKinds.filter(hasAccount).count
-                        SectionLabel(title: "视频平台", trailing: loggedVideos == 0 ? "未登录" : "已登录 \(loggedVideos) 个")
-                        VStack(spacing: 0) {
-                            ForEach(shownVideos) { kind in
-                                videoRow(kind)
-                                RowDivider(leading: 60)
+                    if drivesOnly {
+                        VStack(alignment: .leading, spacing: 10) {
+                            SectionLabel(title: "网盘", trailing: loggedInSummary)
+                            // 辅助字号下一行一张，网盘名与容量不被截断
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2),
+                                      spacing: 10) {
+                                ForEach(shownDrives) { driveTile($0) }
+                                moreTile(hidden: allDrives.count - shownDrives.count)
                             }
-                            moreVideosRow(hidden: videoKinds.count - shownVideos.count)
+                            .animation(.snappy, value: shownDrives)
                         }
+                    } else {
+                        Button { app.selectedTab = .drives } label: {
+                            Label("网盘与账号 · \(loggedInSummary)", systemImage: "icloud")
+                        }
+                        VStack(alignment: .leading, spacing: 10) {
+                            let loggedVideos = videoKinds.filter(hasAccount).count
+                            SectionLabel(title: "视频平台", trailing: loggedVideos == 0 ? "未登录" : "已登录 \(loggedVideos) 个")
+                            VStack(spacing: 0) {
+                                ForEach(shownVideos) { kind in
+                                    videoRow(kind)
+                                    RowDivider(leading: 60)
+                                }
+                                moreVideosRow(hidden: videoKinds.count - shownVideos.count)
+                            }
+                            .card()
+                            .animation(.snappy, value: shownVideos)
+                        }
+                        VStack(spacing: 0) {
+                            NavigationLink { SettingsView() } label: { linkRow(.gear, "设置") }
+                            RowDivider(leading: 52)
+                            Button { exporting = true } label: { linkRow(.share, "导出登录凭据（加密备份）") }
+                                .disabled(app.accounts.accounts.isEmpty)
+                                .opacity(app.accounts.accounts.isEmpty ? 0.4 : 1)
+                            RowDivider(leading: 52)
+                            Button { importing = true } label: { linkRow(.save, "从备份导入") }
+                        }
+                        .buttonStyle(.plain)
                         .card()
-                        .animation(.snappy, value: shownVideos)
+                        HStack(alignment: .top, spacing: 8) {
+                            IconView(.lock, size: 14)
+                            Text("登录凭据只保存在本机钥匙串，只用于向对应平台发起请求。")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(Color.ink3)
+                        .padding(.horizontal, 4)
                     }
-                    VStack(spacing: 0) {
-                        NavigationLink { SettingsView() } label: { linkRow(.gear, "设置") }
-                        RowDivider(leading: 52)
-                        Button { exporting = true } label: { linkRow(.share, "导出登录凭据（加密备份）") }
-                            .disabled(app.accounts.accounts.isEmpty)
-                            .opacity(app.accounts.accounts.isEmpty ? 0.4 : 1)
-                        RowDivider(leading: 52)
-                        Button { importing = true } label: { linkRow(.save, "从备份导入") }
-                    }
-                    .buttonStyle(.plain)
-                    .card()
-                    HStack(alignment: .top, spacing: 8) {
-                        IconView(.lock, size: 14)
-                        Text("登录凭据只保存在本机钥匙串，只用于向对应平台发起请求。")
-                    }
-                    .font(.caption)
-                    .foregroundStyle(Color.ink3)
-                    .padding(.horizontal, 4)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
@@ -116,7 +123,7 @@ struct AccountsView: View {
                 if videoPinnedSet { videoPinned = (PlatformLayout.split(videoPinned) + added.filter { !$0.isDrive }.map(\.rawValue)).joined(separator: ",") }
             }
             .task(id: accountsKey) { await refreshStatus() }
-            .navigationTitle("我的")
+            .navigationTitle(drivesOnly ? "网盘" : "我的")
             .toolbar {
                 // 平台多了列表很长：设置放到右上角，不用滑到底
                 ToolbarItem(placement: .primaryAction) {
@@ -369,6 +376,10 @@ struct AccountsView: View {
     /// 进入本页时：取容量（10 分钟内不重复），取到容量的网盘即视为登录有效；
     /// 其余已登录的平台按 6 小时一次的频率检测登录态
     private func refreshStatus() async {
+        guard drivesOnly else {
+            await app.accounts.checkHealth(videoKinds, resolvers: app.resolvers)
+            return
+        }
         let key = accountsKey
         if let loaded = quotaLoaded, loaded.key == key, Date().timeIntervalSince(loaded.at) < 600 {
             // 容量不重取
@@ -379,7 +390,7 @@ struct AccountsView: View {
                 if let platform = kind.drivePlatform, fresh.contains(platform) { app.accounts.recordHealth(kind, valid: true) }
             }
         }
-        await app.accounts.checkHealth(AccountKind.allCases, resolvers: app.resolvers)
+        await app.accounts.checkHealth(allDrives, resolvers: app.resolvers)
     }
 
     private func checkNow(_ kind: AccountKind) async {

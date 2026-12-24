@@ -83,7 +83,7 @@ public struct GitHubAsset: Equatable, Sendable, Identifiable {
 
     /// 私有仓库附件的下载请求：带 Token、要求原始字节；服务端 302 到签名的存储地址，跳转时下载会话会去掉 Authorization
     public func privateDownloadHeaders(token: String) -> [String: String] {
-        ["Authorization": "Bearer " + token, "Accept": "application/octet-stream", "User-Agent": "Cloudn-iOS"]
+        ["Authorization": "Bearer " + token, "Accept": "application/octet-stream", "User-Agent": "LanFetch-iOS"]
     }
 }
 
@@ -143,7 +143,7 @@ public struct GitHubClient: Sendable {
     }
 
     func get(_ path: String) async throws -> JSON {
-        var headers = [("Accept", "application/vnd.github+json"), ("User-Agent", "Cloudn-iOS"), ("X-GitHub-Api-Version", "2022-11-28")]
+        var headers = [("Accept", "application/vnd.github+json"), ("User-Agent", "LanFetch-iOS"), ("X-GitHub-Api-Version", "2022-11-28")]
         if !token.isEmpty { headers.append(("Authorization", "Bearer " + token)) }
         let r = try await client.send(.get(apiBase + path, headers: headers))
         guard r.isSuccess, let json = r.json else { throw Self.error(r) }

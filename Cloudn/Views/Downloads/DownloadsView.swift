@@ -230,7 +230,7 @@ struct DownloadsView: View {
             .environment(\.defaultMinListRowHeight, 0)
             .readableWidth()
             .background(Color.paper)
-            .navigationTitle("下载")
+            .navigationTitle("任务")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if selecting {

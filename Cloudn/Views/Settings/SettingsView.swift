@@ -33,7 +33,7 @@ struct SettingsView: View {
                     } header: {
                         Text("下载")
                     } footer: {
-                        Text("切到后台后普通文件由系统继续下载，m3u8 与分轨视频回到前台后继续。文件在「文件」App →「我的 iPhone」→ Cloudn 中。")
+                        Text("普通文件可交给系统后台传输，完成时间由系统决定。m3u8 与分轨视频请回到前台继续。下载结果可在「文件」页查看。")
                     }
 
                     Section {
@@ -100,24 +100,10 @@ struct SettingsView: View {
                         .disabled(checking)
                         Toggle("自动检查更新", isOn: $settings.autoCheckUpdates)
                         Toggle("接受预发布版更新", isOn: $settings.acceptPrerelease)
-                        Menu {
-                            Button("添加到 SideStore") { addSideloadSource(scheme: "sidestore://source?url=", name: "SideStore") }
-                            Button("添加到 AltStore") { addSideloadSource(scheme: "altstore://source?url=", name: "AltStore") }
-                            Button("复制软件源地址") {
-                                Clipboard.copy(sourceURLString())
-                                app.show("已复制软件源地址")
-                            }
-                        } label: {
-                            HStack {
-                                Text("添加侧载软件源").foregroundStyle(Color.ink)
-                                Spacer()
-                                IconView(.chevronRight, size: 13).foregroundStyle(Color.ink3)
-                            }
-                        }
                     } header: {
                         Text("更新")
                     } footer: {
-                        Text("从 GitHub Releases（\(UpdateChecker.repository)）检查，每天最多自动检查一次；也可将软件源添加到 SideStore / AltStore 自动接收更新。")
+                        Text("从 GitHub Releases（\(UpdateChecker.repository)）检查，每天最多自动检查一次。当前开发分支不提供侧载软件源。")
                     }
 
                     Section {
@@ -161,7 +147,7 @@ struct SettingsView: View {
                     }
 
                     Section {
-                        NavigationLink("关于 Cloudn") { AboutView() }
+                        NavigationLink("关于澜取") { AboutView() }
                         NavigationLink("开源许可") { LicenseView() }
                         Link(destination: URL(string: "https://github.com/Darkspace-As/lanfetch/blob/codex/ios-cloudn-foundation/PRIVACY.md")!) {
                             HStack {
@@ -190,20 +176,6 @@ struct SettingsView: View {
 }
 
 extension SettingsView {
-    private static let rawSourceURL = "https://raw.githubusercontent.com/\(UpdateChecker.repository)/main/altstore.json"
-
-    private func sourceURLString() -> String {
-        GitHubMirror.apply(Self.rawSourceURL, prefix: app.settings.githubMirror)
-    }
-
-    private func addSideloadSource(scheme: String, name: String) {
-        guard let encoded = sourceURLString().addingPercentEncoding(withAllowedCharacters: .alphanumerics),
-              let url = URL(string: scheme + encoded) else { return }
-        UIApplication.shared.open(url) { opened in
-            if !opened { app.show("没有找到 \(name)，请先安装它或复制软件源地址手动添加", error: true) }
-        }
-    }
-
     private func checkUpdate() {
         checking = true
         Task {
@@ -373,8 +345,8 @@ struct UpdateSheet: View {
     }
 
     private func downloadFromGitHub() {
-        let name = URL(string: release.ipaURL)?.lastPathComponent ?? "Cloudn.ipa"
-        app.downloadGitHubFile(url: release.ipaURL, name: name.isEmpty ? "Cloudn.ipa" : name, size: release.ipaSize > 0 ? release.ipaSize : -1)
+        let name = URL(string: release.ipaURL)?.lastPathComponent ?? "LanFetch.ipa"
+        app.downloadGitHubFile(url: release.ipaURL, name: name.isEmpty ? "LanFetch.ipa" : name, size: release.ipaSize > 0 ? release.ipaSize : -1)
         app.selectedTab = .downloads
         dismiss()
     }
@@ -410,7 +382,7 @@ struct AboutView: View {
                         .frame(width: 96, height: 96)
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
-                    Text("Cloudn").font(.pageTitle).foregroundStyle(Color.ink)
+                    Text("澜取 LanFetch").font(.pageTitle).foregroundStyle(Color.ink)
                     Text("版本 \(version)").font(.figures).foregroundStyle(Color.ink3)
                     Text("粘贴分享链接，浏览并高速下载网盘文件与短视频。")
                         .font(.subheadline)
@@ -422,13 +394,16 @@ struct AboutView: View {
                 .listRowBackground(Color.clear)
             }
             Group {
+                Section {
+                    Link("查看此版本的源代码与许可", destination: URL(string: "https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation")!)
+                }
                 Section("能力") {
                     LabeledContent("网盘", value: SharePlatform.allCases.filter(\.isResolvable).map(\.displayName).joined(separator: "、"))
                     LabeledContent("视频", value: VideoPlatform.available.map(\.displayName).joined(separator: "、"))
                     LabeledContent("下载", value: "多连接分片 · 断点续传 · m3u8 · 音视频合轨")
                 }
                 Section {
-                    Text("本应用为个人独立开发，仅供学习与技术交流。请只解析你有权访问的内容，并遵守各平台的服务条款与当地法律法规。")
+                    Text("澜取基于开源项目 Cloudn 开发，仅供学习与技术交流。请只解析你有权访问的内容，并遵守各平台的服务条款与当地法律法规。")
                         .font(.footnote)
                         .foregroundStyle(Color.ink2)
                 }

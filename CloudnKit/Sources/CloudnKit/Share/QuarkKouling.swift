@@ -20,8 +20,7 @@ public enum QuarkKouling {
     /// 第三方服务名，给 UI 的同意提示用
     public static let serviceName = "星海"
     static let resolveURL = "https://starsea-api.qwq.pics/api/resolve"
-    /// 服务端按 IP 限流（60 次 / 分钟）；仓库开源、Key 本就公开，服务端轮换后同步改这里
-    static let apiKey = "8bfbe163c670ae500aca5f3b2f060ecc8463e1eb1691ba8d"
+    static var apiKey: String { (Bundle.main.object(forInfoDictionaryKey: "LanFetchPasscodePublicKey") as? String ?? "").trimmed }
     /// 口令都很短，超过这个长度多半是整段文案，不该发给第三方
     static let maxLength = 120
     /// 失败要快：UI 可能还要回退去问迅雷
@@ -104,6 +103,9 @@ public enum QuarkKouling {
     /// 失败时抛 `CloudnError`，信息可直接展示。**会把口令原文发给第三方，调用前先征得用户同意。**
     public static func resolve(_ kouling: String, client: HTTPClient = .shared) async throws -> String {
         guard let text = extract(kouling) else { throw CloudnError("不像夸克 / UC 口令") }
+        guard !apiKey.isEmpty, !apiKey.hasPrefix("$(") else {
+            throw CloudnError("此构建未配置口令服务，请在网盘中复制分享链接")
+        }
         let r = try await client.send(request(for: text))
         return try shareURL(status: r.status, body: r.body)
     }

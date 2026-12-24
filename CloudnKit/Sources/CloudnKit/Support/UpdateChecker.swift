@@ -27,7 +27,7 @@ public enum UpdateChecker {
     /// 有更新返回新版本，已是最新返回 nil。includePrerelease 为 true 时预发布版也算
     public static func check(current: String, includePrerelease: Bool = false, client: HTTPClient = .shared,
                              apiBase: String = "https://api.github.com") async throws -> AppRelease? {
-        let headers = [("Accept", "application/vnd.github+json"), ("User-Agent", "Cloudn-iOS")]
+        let headers = [("Accept", "application/vnd.github+json"), ("User-Agent", "LanFetch-iOS")]
         // releases/latest 只返回最新正式版；要包含预发布版就取列表自己挑
         let path = includePrerelease ? "releases?per_page=20" : "releases/latest"
         let r = try await client.send(.get("\(apiBase)/repos/\(repository)/\(path)", headers: headers))

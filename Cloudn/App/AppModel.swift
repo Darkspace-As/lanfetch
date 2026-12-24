@@ -5,7 +5,7 @@ import Observation
 import SwiftUI
 import UIKit
 
-enum AppTab: Hashable { case resolve, downloads, me }
+enum AppTab: Hashable { case resolve, downloads, drives, files, me }
 
 struct Toast: Identifiable, Equatable {
     let id = UUID()
@@ -302,6 +302,7 @@ final class AppModel {
             selectedTab = .downloads
             return
         }
+        guard comps.host == "resolve" else { return }
         if let text = comps.queryItems?.first(where: { $0.name == "text" || $0.name == "url" })?.value, !text.isEmpty {
             pendingInput = text
             selectedTab = .resolve
@@ -383,3 +384,16 @@ final class AppModel {
         backgroundTask = .invalid
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+extension AppModel {
+    /// CI 只使用回环地址和测试服务器生成的确定性字节，不接收外部 URL 参数。
+    func runLocalDownloadCheckIfRequested() {
+        guard ProcessInfo.processInfo.arguments.contains("-LanFetchLocalCheck") else { return }
+        settings.acceptedNotice = true
+        selectedTab = .downloads
+        downloads.enqueue(DownloadRequest(url: "http://127.0.0.1:8765/file/5242919",
+                                          fileName: "lanfetch-check.bin", source: "本机测试"))
+    }
+}
+#endif

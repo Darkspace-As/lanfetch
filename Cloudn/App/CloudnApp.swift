@@ -45,6 +45,9 @@ struct RootView: View {
     var body: some View {
         AppTabView { ResolveView() } me: { AccountsView() }
         .acceptsLinkDrop()
+        #if DEBUG && targetEnvironment(simulator)
+        .task { model.runLocalDownloadCheckIfRequested() }
+        #endif
         .background(Color.paper)
         .background(WindowSceneReader { ToastWindowPresenter.shared.install(in: $0, model: model) })
         .background(WindowTint(color: model.settings.accentUIColor))
@@ -60,7 +63,7 @@ struct RootView: View {
     }
 }
 
-/// 三个标签页。iOS 18 起用可切换成侧栏的标签栏：iPad 上能展开成侧栏，iPhone 上和原来一样；iOS 17 保持原样
+/// 五个标签页。iOS 18 起用可切换成侧栏的标签栏：iPad 上能展开成侧栏，iPhone 上和原来一样；iOS 17 保持原样
 struct AppTabView<Resolve: View, Me: View>: View {
     @ViewBuilder var resolve: Resolve
     @ViewBuilder var me: Me
@@ -68,11 +71,14 @@ struct AppTabView<Resolve: View, Me: View>: View {
 
     var body: some View {
         let selection = Bindable(model).selectedTab
+        Group {
         if #available(iOS 18.0, *) {
             TabView(selection: selection) {
                 Tab(value: AppTab.resolve) { resolve } label: { resolveLabel }
                 Tab(value: AppTab.downloads) { DownloadsView() } label: { downloadsLabel }
                     .badge(model.downloads.activeCount)
+                Tab("网盘", systemImage: "icloud", value: AppTab.drives) { AccountsView(drivesOnly: true) }
+                Tab("文件", systemImage: "folder", value: AppTab.files) { LocalFilesView() }
                 Tab(value: AppTab.me) { me } label: { meLabel }
             }
             .tabViewStyle(.sidebarAdaptable)
@@ -85,15 +91,27 @@ struct AppTabView<Resolve: View, Me: View>: View {
                     .tabItem { downloadsLabel }
                     .badge(model.downloads.activeCount)
                     .tag(AppTab.downloads)
+                AccountsView(drivesOnly: true)
+                    .tabItem { Label("网盘", systemImage: "icloud") }.tag(AppTab.drives)
+                LocalFilesView()
+                    .tabItem { Label("文件", systemImage: "folder") }.tag(AppTab.files)
                 me
                     .tabItem { meLabel }
                     .tag(AppTab.me)
             }
         }
+        }
+        .background {
+            ForEach(Array([AppTab.resolve, .downloads, .drives, .files, .me].enumerated()), id: \.offset) { index, tab in
+                Button("切换到第 \(index + 1) 个标签") { model.selectedTab = tab }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                    .hidden().accessibilityHidden(true)
+            }
+        }
     }
 
-    private var resolveLabel: some View { Label { Text("解析") } icon: { Image(icon: .link) } }
-    private var downloadsLabel: some View { Label { Text("下载") } icon: { Image(icon: .download) } }
+    private var resolveLabel: some View { Label { Text("首页") } icon: { Image(icon: .link) } }
+    private var downloadsLabel: some View { Label { Text("任务") } icon: { Image(icon: .download) } }
     private var meLabel: some View { Label { Text("我的") } icon: { Image(icon: .user) } }
 }
 
@@ -111,13 +129,13 @@ struct NoticeSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
                     .padding(.top, 48)
-                Text("使用前请了解")
+                Text("欢迎使用澜取")
                     .font(.pageTitle)
                     .foregroundStyle(Color.ink)
                 VStack(alignment: .leading, spacing: 0) {
                     NoticeRow(icon: .link, title: "能做什么", text: "粘贴网盘分享、短视频或 GitHub 链接，浏览内容并直接下载。")
                     RowDivider(leading: 50)
-                    NoticeRow(icon: .lock, title: "凭据在哪", text: "登录凭据只保存在本机钥匙串，只发给对应平台，不经过任何第三方服务器。")
+                    NoticeRow(icon: .lock, title: "凭据在哪", text: "账号凭据保存在钥匙串。任务记录可能含授权链接，请保护设备和导出的备份。")
                     RowDivider(leading: 50)
                     NoticeRow(icon: .warning, title: "使用边界", text: "仅供个人学习与技术交流。请只解析你有权访问的内容，遵守各平台服务条款与当地法律。")
                 }

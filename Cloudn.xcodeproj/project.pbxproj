@@ -372,6 +372,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
+				CODE_SIGN_ENTITLEMENTS = Config/LanFetch.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.darkspace-as.lanfetch;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -410,6 +411,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
+				CODE_SIGN_ENTITLEMENTS = Config/LanFetch.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.darkspace-as.lanfetch;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -436,6 +438,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
+				CODE_SIGN_ENTITLEMENTS = Config/Share.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.darkspace-as.lanfetch.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -463,6 +466,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
+				CODE_SIGN_ENTITLEMENTS = Config/Share.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.darkspace-as.lanfetch.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

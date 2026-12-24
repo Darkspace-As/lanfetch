@@ -122,7 +122,8 @@ struct ResolveView: View {
             .background(Color.paper)
             // 输入框浮在底部：提示出现在它上方
             .liftsToast()
-            .navigationTitle("解析")
+            .navigationTitle("澜取")
+            .safeAreaInset(edge: .top) { ShareInboxBanner() }
             .navigationDestination(item: $shareModel) { ShareBrowserView(model: $0) }
             // 离开分享页（返回或换了一个分享）：清掉预览 / 复制直链留下的临时转存
             .onChange(of: shareModel) { old, new in
@@ -471,13 +472,13 @@ struct ResolveView: View {
     private var firstRunCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("粘贴一个链接").font(.cardTitle).foregroundStyle(Color.ink)
-            Text("网盘分享、短视频、网页视频、GitHub 或磁力链接都可以。复制后点下方的「粘贴」，Cloudn 会自动识别并解析。")
+            Text("网盘分享、短视频、网页视频、GitHub 或磁力链接都可以。复制后点下方的「粘贴」，澜取会自动识别并解析。")
                 .font(.subheadline)
                 .foregroundStyle(Color.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 IconView(.share, size: 14).foregroundStyle(Color.ink3)
-                Text("在其他 App 里点「分享」→ Cloudn 也能直接打开")
+                Text("在其他 App 里点「分享」→ 澜取 也能直接打开")
                     .font(.footnote)
                     .foregroundStyle(Color.ink3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -734,7 +735,6 @@ struct ResolveView: View {
         }
         guard let text = app.pendingInput else { return }
         app.pendingInput = nil
-        // 分享扩展会顺手把链接放进剪贴板：已经打开了，就别再提示「剪贴板里有一个链接」
         markClipboardHandled()
         open(text: text)
     }

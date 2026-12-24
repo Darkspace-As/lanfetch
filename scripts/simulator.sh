@@ -10,6 +10,9 @@ xcodebuild -quiet -project Cloudn.xcodeproj -scheme Cloudn -configuration Debug 
 app=build/sim/Build/Products/Debug-iphonesimulator/Cloudn.app
 test -d "$app/PlugIns/CloudnShare.appex"
 test -d "$app/PlugIns/CloudnWidget.appex"
+python3 CloudnKit/Tests/Server/test_server.py 8765 &
+server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
 for family in iPhone iPad; do
   device=$(xcrun simctl list devices available -j | python3 -c '
 import sys,json
@@ -18,10 +21,26 @@ print(next(d["udid"] for key, ds in reversed(list(json.load(sys.stdin)["devices"
   echo "$family $device"
   xcrun simctl bootstatus "$device" -b
   xcrun simctl install "$device" "$app"
-  xcrun simctl launch "$device" io.github.darkspace-as.lanfetch
-  sleep 6
+  kill -0 "$server"
+  xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -LanFetchLocalCheck
+  container=$(xcrun simctl get_app_container "$device" io.github.darkspace-as.lanfetch data)
+  python3 - "$container/Documents/lanfetch-check.bin" <<'PY'
+import pathlib, sys, time
+path = pathlib.Path(sys.argv[1])
+for attempt in range(90):
+    if path.is_file():
+        break
+    time.sleep(1)
+if path.read_bytes() != bytes((i * 7 + 3) % 251 for i in range(5242919)):
+    raise SystemExit("Different file content")
+print("Verified Documents/lanfetch-check.bin (5242919 bytes)")
+PY
   xcrun simctl openurl "$device" lanfetch://downloads
   sleep 3
+  xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
+  xcrun simctl launch "$device" io.github.darkspace-as.lanfetch
+  sleep 4
+  test -s "$container/Documents/lanfetch-check.bin"
   xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
   xcrun simctl shutdown "$device"
 done
