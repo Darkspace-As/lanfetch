@@ -4,6 +4,12 @@ import SwiftUI
 struct ThemeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.horizontalSizeClass) private var width
+
+    private var columns: [GridItem] {
+        let count = width == .regular ? 4 : 2
+        return Array(repeating: GridItem(.flexible(), spacing: 10), count: size.isAccessibilitySize ? count / 2 : count)
+    }
 
     var body: some View {
         @Bindable var settings = app.settings
@@ -14,7 +20,7 @@ struct ThemeView: View {
                 }.pickerStyle(.segmented)
             }
             Section("主题 · \(settings.palette.name)") {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: size.isAccessibilitySize ? 240 : 130), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(AppPalette.all) { swatch($0) }
                 }
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)

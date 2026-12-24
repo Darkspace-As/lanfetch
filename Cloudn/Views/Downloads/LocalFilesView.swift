@@ -40,25 +40,80 @@ private struct FileLocationPicker: View {
     }
 }
 
-struct LocalFilesView: View {
+/// In compact layouts the first path element represents the destination under More.
+/// Subfolders use the same typed path in both horizontal size classes.
+enum LibraryRoute: Hashable {
+    case files, settings, folder(URL), drive(SharePlatform)
+}
+
+struct LibraryNavigation<Settings: View>: View {
     @Environment(AppModel.self) private var app
+    let compact: Bool
+    @ViewBuilder var settings: Settings
+
+    private var path: Binding<[LibraryRoute]> {
+        if !compact { return Bindable(app).filePath }
+        return Binding {
+            switch app.selectedTab {
+            case .settings: return [.settings]
+            case .files: return [.files] + app.filePath
+            default: return []
+            }
+        } set: { next in
+            // An inactive tab can receive a late pop while the system is changing layouts.
+            guard [AppTab.more, .files, .settings].contains(app.selectedTab) else { return }
+            switch next.first {
+            case .files:
+                app.filePath = Array(next.dropFirst())
+                app.selectedTab = .files
+            case .settings:
+                app.selectedTab = .settings
+            case nil:
+                if app.selectedTab == .files { app.filePath.removeAll() }
+                app.selectedTab = .more
+            default: break
+            }
+        }
+    }
 
     var body: some View {
-        NavigationStack(path: Bindable(app).filePath) {
+        NavigationStack(path: path) {
             Group {
-                if app.fileLocation == .local {
-                    LocalFolder(directory: app.downloads.engine.downloadsDirectory, title: "文件", root: true)
+                if compact {
+                    List {
+                        NavigationLink(value: LibraryRoute.files) {
+                            HubRow(AppTab.files.symbol, AppTab.files.rawValue, "本机与个人网盘")
+                        }.accessibilityIdentifier("more.files")
+                        NavigationLink(value: LibraryRoute.settings) {
+                            HubRow(AppTab.settings.symbol, AppTab.settings.rawValue, "偏好、主题与账号备份")
+                        }.accessibilityIdentifier("more.settings")
+                    }.nativePage("更多")
                 } else {
-                    CloudLocations()
+                    LocalFilesView()
                 }
             }
-            .navigationDestination(for: URL.self) { folder in
-                LocalFolder(directory: folder, title: folder.lastPathComponent)
+            .navigationDestination(for: LibraryRoute.self) { route in
+                switch route {
+                case .files: LocalFilesView()
+                case .settings: settings
+                case .folder(let folder): LocalFolder(directory: folder, title: folder.lastPathComponent)
+                case .drive(let platform): MyDriveView(platform: platform)
+                }
             }
-            .navigationDestination(for: SharePlatform.self) { MyDriveView(platform: $0) }
         }
         .onChange(of: app.accounts.driveSession) { _, _ in
-            if app.fileLocation == .cloud { app.filePath = NavigationPath() }
+            if app.fileLocation == .cloud { app.filePath.removeAll() }
+        }
+    }
+}
+
+struct LocalFilesView: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        if app.fileLocation == .local {
+            LocalFolder(directory: app.downloads.engine.downloadsDirectory, title: "文件", root: true)
+        } else {
+            CloudLocations()
         }
     }
 }
@@ -81,7 +136,7 @@ private struct CloudLocations: View {
             Section("个人网盘") {
                 ForEach(available) { kind in
                     if let drive = kind.drivePlatform {
-                        NavigationLink(value: drive) {
+                        NavigationLink(value: LibraryRoute.drive(drive)) {
                             HStack(spacing: 12) {
                                 PlatformTile(mark: .account(kind), size: 32)
                                 VStack(alignment: .leading, spacing: 3) {
@@ -149,7 +204,7 @@ private struct LocalFolder: View {
             if root { FileLocationPicker() }
             ForEach(matches) { entry in
                 if entry.folder {
-                    NavigationLink(value: entry.url) { label(entry) }
+                    NavigationLink(value: LibraryRoute.folder(entry.url)) { label(entry) }
                 } else {
                     Button { preview = entry } label: { label(entry) }
                         .foregroundStyle(.primary)

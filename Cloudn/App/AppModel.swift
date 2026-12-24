@@ -7,6 +7,8 @@ import UIKit
 
 enum AppTab: String, CaseIterable, Hashable {
     case resolve = "首页", downloads = "任务", platforms = "平台", plugins = "插件", files = "文件", settings = "设置"
+    // Compact-width navigation container, never a seventh keyboard destination.
+    case more = "更多"
 
     var symbol: String {
         switch self {
@@ -16,6 +18,7 @@ enum AppTab: String, CaseIterable, Hashable {
         case .plugins: "puzzlepiece.extension"
         case .files: "folder"
         case .settings: "gearshape"
+        case .more: "ellipsis"
         }
     }
 }
@@ -49,7 +52,7 @@ final class AppModel {
     var homeDraft = ""
     var platformGroup: PlatformLayout.Group = .drives
     var fileLocation: FileLocation = .local
-    var filePath = NavigationPath()
+    var filePath: [LibraryRoute] = []
     var showCompleted = false
     var taskFilter = TaskFilter(rawValue: UserDefaults.standard.string(forKey: "tasks.filter") ?? "") ?? .all {
         didSet { UserDefaults.standard.set(taskFilter.rawValue, forKey: "tasks.filter") }
@@ -67,9 +70,9 @@ final class AppModel {
     }
 
     func showFiles(_ location: FileLocation, drive: SharePlatform? = nil) {
-        filePath = NavigationPath()
+        filePath.removeAll()
         fileLocation = location
-        if let drive { filePath.append(drive) }
+        if let drive { filePath.append(.drive(drive)) }
         selectedTab = .files
     }
     var toast: Toast?

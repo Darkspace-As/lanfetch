@@ -42,7 +42,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        AppTabView { ResolveView() } settings: { NavigationStack { SettingsView() } }
+        AppTabView { ResolveView() } settings: { SettingsView() }
         .acceptsLinkDrop()
         .safeAreaInset(edge: .top) {
             if model.downloads.engine.stateLocked {
@@ -68,14 +68,25 @@ struct RootView: View {
     }
 }
 
-/// The system owns tab layout, compact overflow, keyboard focus and scroll-edge presentation.
+/// Keep native tab animations. Compact Files and Settings share a single stack under More,
+/// avoiding the second navigation bar created when UITabBarController wraps overflow tabs.
 struct AppTabView<Resolve: View, Settings: View>: View {
     @ViewBuilder var resolve: Resolve
     @ViewBuilder var settings: Settings
     @Environment(AppModel.self) private var model
 
+    @Environment(\.horizontalSizeClass) private var width
+    private var compact: Bool { UIDevice.current.userInterfaceIdiom == .phone || width == .compact }
+
+    private var selection: Binding<AppTab> {
+        Binding {
+            if compact && [AppTab.files, .settings].contains(model.selectedTab) { return .more }
+            if !compact && model.selectedTab == .more { return .files }
+            return model.selectedTab
+        } set: { model.selectedTab = $0 }
+    }
+
     var body: some View {
-        let selection = Bindable(model).selectedTab
         Group {
             if #available(iOS 18.0, *) {
                 TabView(selection: selection) {
@@ -84,8 +95,18 @@ struct AppTabView<Resolve: View, Settings: View>: View {
                         .badge(model.downloads.activeCount + model.uploads.activeCount)
                     Tab("平台", systemImage: AppTab.platforms.symbol, value: AppTab.platforms) { AccountsView() }
                     Tab("插件", systemImage: AppTab.plugins.symbol, value: AppTab.plugins) { NavigationStack { PluginHubView() } }
-                    Tab("文件", systemImage: AppTab.files.symbol, value: AppTab.files) { LocalFilesView() }
-                    Tab("设置", systemImage: AppTab.settings.symbol, value: AppTab.settings) { settings }
+                    if compact {
+                        Tab("更多", systemImage: AppTab.more.symbol, value: AppTab.more) {
+                            LibraryNavigation(compact: true) { settings }
+                        }
+                    } else {
+                        Tab("文件", systemImage: AppTab.files.symbol, value: AppTab.files) {
+                            LibraryNavigation(compact: false) { settings }
+                        }
+                        Tab("设置", systemImage: AppTab.settings.symbol, value: AppTab.settings) {
+                            NavigationStack { settings }
+                        }
+                    }
                 }
                 .tabViewStyle(.sidebarAdaptable)
             } else {
@@ -94,13 +115,17 @@ struct AppTabView<Resolve: View, Settings: View>: View {
                     DownloadsView().destinationTab(.downloads).badge(model.downloads.activeCount + model.uploads.activeCount)
                     AccountsView().destinationTab(.platforms)
                     NavigationStack { PluginHubView() }.destinationTab(.plugins)
-                    LocalFilesView().destinationTab(.files)
-                    settings.destinationTab(.settings)
+                    if compact {
+                        LibraryNavigation(compact: true) { settings }.destinationTab(.more)
+                    } else {
+                        LibraryNavigation(compact: false) { settings }.destinationTab(.files)
+                        NavigationStack { settings }.destinationTab(.settings)
+                    }
                 }
             }
         }
         .background {
-            ForEach(Array(AppTab.allCases.enumerated()), id: \.offset) { index, tab in
+            ForEach(Array(AppTab.allCases.filter { $0 != .more }.enumerated()), id: \.offset) { index, tab in
                 Button(tab.rawValue) { model.selectedTab = tab }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
                     .hidden().accessibilityHidden(true)

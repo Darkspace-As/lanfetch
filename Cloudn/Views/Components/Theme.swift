@@ -256,7 +256,7 @@ extension View {
 
     /// List / Form 放到纸色底上
     func paperList() -> some View {
-        self.scrollContentBackground(.hidden).background(Color.paper)
+        self.scrollContentBackground(.hidden).readableWidth(840).background(Color.paper)
             .environment(\.defaultMinListRowHeight, 48)
             .modifier(NativeEdges())
     }

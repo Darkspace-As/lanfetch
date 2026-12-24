@@ -139,6 +139,13 @@ enum ScreenshotMode {
         let media = root.appendingPathComponent("media", isDirectory: true)
         for dir in [support, documents, media] { try? fm.createDirectory(at: dir, withIntermediateDirectories: true) }
 
+        #if targetEnvironment(simulator)
+        if screen == .uiTest {
+            for key in ["tasks.order", "tasks.history.order", "tasks.ascending", "tasks.filter", "tasks.compact"] {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        #endif
         applyDefaults(screen)
         let port: UInt16 = server.start() ? server.port : 0
         let images = writeMedia(media: media, documents: documents)
@@ -819,21 +826,21 @@ struct ScreenshotRootView: View {
     private var settingsTab: some View {
         switch screen {
         case .themes:
-            PushedStack(rootTitle: "设置") { ThemeView() }
+            PreviewSettingsDestination { ThemeView() }
         case .faq:
-            PushedStack(rootTitle: "设置") { AccountFAQView() }
+            PreviewSettingsDestination { AccountFAQView() }
         case .settings:
-            NavigationStack { SettingsView() }
+            SettingsView()
         case .drive:
             let service = ScreenshotMode.shareService(for: .quark)
-            PushedStack(rootTitle: "设置") {
+            PreviewSettingsDestination {
                 if let service {
                     DriveFolderView(platform: .quark, manager: service, folderId: service.driveRootId, title: SharePlatform.quark.displayName,
                                     quota: DriveQuota(used: (1 << 40) * 138 / 100, total: (1 << 40) * 6))
                 }
             }
         default:
-            NavigationStack { SettingsView() }
+            SettingsView()
         }
     }
 
@@ -890,6 +897,17 @@ struct ScreenshotRootView: View {
 }
 
 /// 已经推入一层的导航栈：页面带返回键，和从上一页点进来时一样
+private struct PreviewSettingsDestination<Destination: View>: View {
+    @ViewBuilder let destination: () -> Destination
+    @State private var showing = false
+
+    var body: some View {
+        SettingsView()
+            .navigationDestination(isPresented: $showing, destination: destination)
+            .task { showing = true }
+    }
+}
+
 private struct PushedStack<Destination: View>: View {
     let rootTitle: String
     @ViewBuilder let destination: () -> Destination

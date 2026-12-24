@@ -222,7 +222,7 @@ struct ResolveView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center) {
                 Image(systemName: "link").foregroundStyle(.tint)
                 TextField("粘贴链接或口令", text: $input, axis: .vertical)
                     .accessibilityIdentifier("home.input")

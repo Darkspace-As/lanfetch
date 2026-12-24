@@ -46,7 +46,7 @@ jobs:
 
   interaction:
     if: "!contains(github.event.head_commit.message, '[simulator-only]')"
-    runs-on: ${{ (github.run_attempt > 1 || contains(github.event.head_commit.message, '[simulator-intel]')) && 'macos-15-intel' || 'macos-26' }}
+    runs-on: ${{ (github.run_attempt > 1 || contains(github.event.head_commit.message, '[ui-intel]')) && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 95
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -68,7 +68,7 @@ jobs:
             CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=YES -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 \
             -maximum-test-execution-time-allowance 1800 -only-testing:LanFetchUITests test \
-            | grep -E 'Test [Cc]ase|Test Suite|Executed |error:|warning:|failed| t = |TEST (SUCCEEDED|FAILED)|XCTAssert|Missing '
+            | grep -E 'Test [Cc]ase|Test Suite|Executed |error:|warning:|failed| t = |TEST (SUCCEEDED|FAILED)|XCTAssert|Missing |UI-DEBUG'
 
   device-ipa:
     if: "contains(github.event.head_commit.message, 'IPA-Recipient: ')"
