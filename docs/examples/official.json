@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "lanfetch-public",
+      "name": "澜取公开文件示例",
+      "author": "LanFetch",
+      "version": 1,
+      "license": "AGPL-3.0-or-later",
+      "url": "https://raw.githubusercontent.com/Darkspace-As/lanfetch/34006e73de2b21ef6f126f7a9990a63b7841cfbc/docs/examples/lanfetch-public.wdplugin",
+      "sha256": "3b5d13120e9b386070dcf00fbb8c5ea5440afccb7466d8617579b319de8ac769"
+    }
+  ]
+}
