@@ -112,6 +112,7 @@ public final class HTTPClient: @unchecked Sendable {
     static func makeConfiguration() -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
         config.httpCookieAcceptPolicy = .never
         config.httpCookieStorage = nil
         config.urlCache = nil

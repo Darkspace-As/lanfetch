@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import CloudnKit
 import Foundation
 import Observation
 
-@MainActor @Observable final class RuleLibrary {
-    struct Package: Codable, Identifiable {
-        let id: String
-        let name: String
-        let version: Int
-        let source: String
-        let archive: Data
-        let checksum: String
-        init(data: Data, filename: String) throws {
+@MainActor @Observable public final class RuleLibrary {
+    public struct Package: Codable, Identifiable {
+        public let id: String
+        public let name: String
+        public let version: Int
+        public let source: String
+        public let archive: Data
+        public let checksum: String
+        public init(data: Data, filename: String) throws {
             let rule = try RulePlugin(package: data)
             id = rule.id
             name = rule.name
@@ -21,19 +20,19 @@ import Observation
             checksum = SHA256Hasher.hex(data)
         }
     }
-    struct Entry: Codable, Identifiable {
-        var current: Package
-        var previous: Package?
-        var enabled = true
-        var quality: String
-        var id: String { current.id }
+    public struct Entry: Codable, Identifiable {
+        public internal(set) var current: Package
+        public internal(set) var previous: Package?
+        public var enabled = true
+        public var quality: String
+        public var id: String { current.id }
     }
 
     private let location: URL
-    private(set) var entries: [Entry] = []
-    private(set) var loadError: String?
+    public private(set) var entries: [Entry] = []
+    public private(set) var loadError: String?
 
-    init(directory: URL) {
+    public init(directory: URL) {
         location = directory.appendingPathComponent("rules-v1.json")
         guard FileManager.default.fileExists(atPath: location.path) else { return }
         do {
@@ -50,30 +49,48 @@ import Observation
         } catch { loadError = "插件缓存无法验证，已禁止加载和覆盖。请保留原文件排查。" }
     }
 
-    func install(_ package: Package, rollback: Bool = false) throws {
+    public func install(_ package: Package, rollback: Bool = false) throws {
         let rule = try RulePlugin(package: package.archive)
         let old = entries.first { $0.id == package.id }
+        guard package.id == rule.id, package.version == rule.version,
+              package.checksum == SHA256Hasher.hex(package.archive), !rollback || old != nil else {
+            throw CloudnError("版本记录不匹配，请重新读取原包")
+        }
         if let old {
             guard rollback ? old.previous?.checksum == package.checksum : old.current.version < package.version else {
                 throw CloudnError("请选择更高版本。回退请使用「回滚」。")
             }
         }
-        let next = Entry(current: package, previous: old?.current, quality: rule.qualityOptions.first ?? "")
+        let next = Entry(current: package, previous: old?.current, enabled: old?.enabled ?? true,
+                         quality: old.flatMap { rule.qualityOptions.contains($0.quality) ? $0.quality : nil } ?? rule.qualityOptions.first ?? "")
         try persist(entries.filter { $0.id != package.id } + [next])
     }
 
-    func update(_ entry: Entry, remove: Bool = false) throws {
+    public func update(_ entry: Entry, remove: Bool = false) throws {
         guard let index = entries.firstIndex(where: { $0.current.checksum == entry.current.checksum }) else {
             throw CloudnError("插件版本已变化，请重新打开")
         }
         var next = entries
-        if remove { next.remove(at: index) } else { next[index] = entry }
+        if remove {
+            next.remove(at: index)
+        } else {
+            let plugin = try RulePlugin(package: next[index].current.archive)
+            guard plugin.qualityOptions.isEmpty ? entry.quality.isEmpty : plugin.qualityOptions.contains(entry.quality)
+            else { throw CloudnError("不支持的画质") }
+            next[index].enabled = entry.enabled
+            next[index].quality = entry.quality
+        }
         try persist(next)
     }
 
     private func persist(_ list: [Entry]) throws {
         guard loadError == nil, list.count <= 32 else { throw CloudnError("插件缓存不可用或已达 32 个上限") }
-        try JSONEncoder().encode(list).write(to: location, options: [.atomic, .completeFileProtection])
+        try FileManager.default.createDirectory(at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var options: Data.WritingOptions = .atomic
+        #if os(iOS)
+        options.insert(.completeFileProtection)
+        #endif
+        try JSONEncoder().encode(list).write(to: location, options: options)
         entries = list
     }
 }

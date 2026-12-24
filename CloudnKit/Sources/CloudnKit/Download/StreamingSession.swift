@@ -36,11 +36,21 @@ final class StreamingSession: NSObject, URLSessionDataDelegate, @unchecked Senda
     private var cancelled: Set<ObjectIdentifier> = []
     private let limiter: RateLimiter?
 
+    #if DEBUG
+    @TaskLocal static var fixtureProtocol: URLProtocol.Type?
+    #endif
+
     init(limiter: RateLimiter? = nil) {
+        #if DEBUG
+        let fixture = StreamingSession.fixtureProtocol
+        #endif
         self.limiter = limiter
         super.init()
         sessions = ProxyAwareSession { [unowned self] in
             let config = HTTPClient.makeConfiguration()
+            #if DEBUG
+            if let fixture { config.protocolClasses = [fixture] }
+            #endif
             config.timeoutIntervalForRequest = 60
             config.timeoutIntervalForResource = 7 * 24 * 3600
             config.httpMaximumConnectionsPerHost = 64
