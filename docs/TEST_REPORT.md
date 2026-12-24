@@ -10,6 +10,25 @@
 - 本机按 AppPalette 的 sRGB 值计算预设配色。八个主题、两种外观、三级正文在纸色和卡片上的最小对比度约为 4.64∶1。未覆盖透明材质、用户自选色、屏幕实际显示或读屏操作。
 - 验收时从「插件」打开「GitHub 原文件」，填入示例并解析。确认初始未选中、编辑后失效、停用重开仍停用。重新启用选中下载，对照 Examples/README.md 核验文件。分别验证「网盘」两种平台登录与排序、备份导入、相关问题展开、主题自选色与重启恢复、大小窗口切换和 Command + 1 至 6。截图不代表手动交互验收。
 
+### 设备包校验
+
+[9c54a10 的 device-ipa 作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796/job/159481519135) 使用 Xcode 26.3 构建。交付文件 `LanFetch-0.1.1-build2-unsigned.ipa`，9,496,661 字节，解密后 SHA-256 为 `9fd0eed182f539e324bd7d1df0ba099f87a2ccdf1c7f6dde6111547eaef89357`，与 CI 输出一致。
+
+- ZIP 完整性检查通过。主应用、Share 和 Widget 均为 0.1.1 (2)、iOS 17.0+、设备族 1 和 2。三个 Mach-O 都是 iOS arm64，有可执行权限，无代码签名或描述文件。主应用内的 16 份 JSON 与仓库文件逐字节一致。
+- 此文件来自设备 SDK 的 Release 构建。需自行配置开发团队，签名主应用与两个扩展。未做真机安装、账号授权和系统后台传输验收。
+- [694924c](https://github.com/Darkspace-As/lanfetch/commit/694924c63580116ec3cf9d2d2b416f77bd4e31b6) 增加 Debug 模拟器的内置资源与主题持久化检查，调整 macOS 构建环境。相对设备包没有新增 Release 功能。[Linux 核心复跑](https://github.com/Darkspace-As/lanfetch/actions/runs/51601295984/job/159490444689) 658 项及 1 项独立联网项通过。
+
+### 模拟器实测
+
+[694924c 的模拟器作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51601295984/job/159490444693) 通过。Apple 专项 13 项通过，独立联网项跳过。Xcode 26.3 编译 Debug 应用与两个扩展。在每台模拟器的 App 进程内加载全部内置规则、逐项验证示例输出文件名，切换 8 套主题，设置青瓷、自选色 `#324EAD` 与深色模式，检查重启后读取的偏好，再恢复默认主题。
+
+|模拟器|校验回环下载的 5,242,919 字节（UTC）|重启、偏好与存档核验（UTC）|
+|---|---|---|
+|iPhone 17 Pro|14:29:47|14:30:00|
+|iPad Pro 13-inch (M5)|14:35:54|14:36:23|
+
+每次从磁盘读取最终文件与确定性字节对照，重启后核对任务状态、文件路径与收到的字节数，检查受保护任务存档标记和明文文件名。此轮截图有系统打开链接确认框，未用作干净界面证据。[85cab96](https://github.com/Darkspace-As/lanfetch/commit/85cab966b6b9d7c916c8861ef7788676da3ffd93) 在仅限模拟器的 Debug 入口断言应用内 `lanfetch://downloads` 路由结果。系统外部唤起及用户确认仍需手动验收。
+
 ## 0.1.0 (1) · iOS 真机包
 
 提交 [74e8068](https://github.com/Darkspace-As/lanfetch/commit/74e8068e76df412b62bafb50ce25724c39a704b9) 的 [device-ipa 作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51591752378/job/159458581097) 于 2026-12-24 通过。与 e7cb24f 相比仅有文档、脚本和 CI 变动。690049b 首轮构建后的 lipo 参数顺序错误已修复。以下结果对应设备打包作业，模拟器验证独立列出。

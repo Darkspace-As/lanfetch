@@ -15,8 +15,11 @@
 - [dda5f19](https://github.com/Darkspace-As/lanfetch/commit/dda5f197db6f5b940934fba78d569dcb155202f8) 新增 16 个随应用打包的本地插件，路径和逐项说明见 [内置插件表](Examples/README.md)。
 - [9c54a10](https://github.com/Darkspace-As/lanfetch/commit/9c54a10e992f645638626991d1f54875bd8b97bc) 将视频平台移入网盘，插件独立成第 4 个入口。设置分组、八套主题和相关问题都从「我的」打开。iPhone 紧凑导航和 iPad 宽屏侧栏共用选择状态。
 - [Linux 核心](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796/job/159481519528) 658 项本机测试及 1 项独立联网测试通过。设备包和模拟器的独立结论见 [测试报告](docs/TEST_REPORT.md)。
+- [694924c 模拟器作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51601295984/job/159490444693) 已验证两台设备的本机下载、16 份资源、八套主题及偏好重启恢复。模拟器截图曾出现外部打开链接确认框，后续通过 85cab96 改用进程内路由断言。外部唤起和手动点按需补测。
 
 ## 设备包交付
+
+0.1.1 (2) 交付包对应 [9c54a10 设备构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796/job/159481519135)。已比对主应用、两个扩展和 16 个内置插件，SHA-256 见 [测试报告](docs/TEST_REPORT.md)。签名、安装和后台验收仍需设备与团队配置。后续 [694924c](https://github.com/Darkspace-As/lanfetch/commit/694924c63580116ec3cf9d2d2b416f77bd4e31b6) 补充 Debug 模拟器检查，未调整 Release 功能。
 
 2026-12-24 在 [74e8068](https://github.com/Darkspace-As/lanfetch/commit/74e8068e76df412b62bafb50ce25724c39a704b9) 构建并校验了 0.1.0 (1) 未签名真机 IPA。交付给请求人，未发布。复现方法和摘要见 [测试报告](docs/TEST_REPORT.md)。本次未修改应用源码，未导入签名凭据。
 
