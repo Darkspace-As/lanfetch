@@ -2,6 +2,15 @@
 
 [开发分支](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) · [Actions](https://github.com/Darkspace-As/lanfetch/actions/workflows/ios.yml)。当前工作站是 Windows，未安装 Xcode 或 Swift。核心测试实际由 GitHub 托管的 Swift 工具链执行，iOS 构建与启动由托管 Mac 执行。下表按 job 记录，个别绿色 job 所在的总工作流未通过，不能混用不同版本的结论。
 
+## iOS 真机包
+
+提交 [74e8068](https://github.com/Darkspace-As/lanfetch/commit/74e8068e76df412b62bafb50ce25724c39a704b9) 的 [device-ipa 作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51591752378/job/159458581097) 于 2026-12-24 通过。与 e7cb24f 相比仅有文档、脚本和 CI 变动。690049b 首轮构建后的 lipo 参数顺序错误已修复。以下结果对应设备打包作业，模拟器验证独立列出。
+
+- Xcode 26.3，Release，iphoneos，arm64，最低 iOS / iPadOS 17.0。主应用、分享与实时活动扩展均为 0.1.0 (1)，设备族 [1, 2]，无签名或描述文件。
+- 产物 LanFetch-0.1.0-build1-unsigned.ipa 共 9,138,843 字节。已在本地核对 ZIP 完整性、三个 Mach-O 的 arm64 与 iOS 平台标识、执行权限、Bundle ID、扩展类型和版本。解密后 SHA-256 与 CI 一致，为 `356e34b0c4e5839e4ade37c0f6d2188071175632a55e2c38eae5a0f1d7265642`。
+- 在装有 Xcode 的 Mac 上运行 `bash scripts/package-ipa.sh` 可在 build 目录生成未签名设备包。开发分支推送只有在提交说明含 IPA-Recipient 公共证书尾注时才执行该作业。仅上传加密的临时 CI 产物，保留一天，无自动 Release。
+- 无真机签名、安装或运行结论。开发设备签名需为三个 target 配置自己的团队和相应能力，参阅 [Apple 开发描述文件说明](https://developer.apple.com/help/account/provisioning-profiles/create-a-development-provisioning-profile)。
+
 ## 当前代码结论
 
 [e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c](https://github.com/Darkspace-As/lanfetch/commit/e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c) 的 [完整工作流](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978) 于 2026-12-24 12:56 UTC 成功。Linux 跑通 656 项，含 1 项独立联网校验。Apple 专项 11 项中离线 10 项通过，联网 1 项按设计跳过，零失败。Xcode 26.3 构建主应用、CloudnShare 与 CloudnWidget，检查两个嵌入式扩展后在全新模拟器安装 Debug 产物。
