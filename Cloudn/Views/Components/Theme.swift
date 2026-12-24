@@ -3,7 +3,72 @@ import CloudnKit
 import SwiftUI
 import UIKit
 
-// MARK: - 色彩：纸与陶土
+// MARK: - 主题
+import Observation
+
+struct AppPalette: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let accent: String
+    let darkAccent: String
+    let lightPaper, darkPaper, lightSurface, darkSurface, lightInk, darkInk: UInt32
+
+    init(_ id: String, _ name: String, _ accent: String, _ darkAccent: String,
+         _ paper: UInt32, _ night: UInt32, _ card: UInt32, _ darkCard: UInt32, _ ink: UInt32, _ darkInk: UInt32) {
+        self.id = id
+        self.name = name
+        self.accent = accent
+        self.darkAccent = darkAccent
+        lightPaper = paper
+        darkPaper = night
+        lightSurface = card
+        darkSurface = darkCard
+        lightInk = ink
+        self.darkInk = darkInk
+    }
+
+    static let clay = AppPalette("clay", "暖陶", "", "", 0xF7F5EF, 0x161513, 0xFFFEFB, 0x23221F, 0x1F1E1B, 0xEDEAE3)
+    static let all: [AppPalette] = [
+        clay,
+        .init("coast", "海蓝", "3D5A80", "8FB3D9", 0xEFF5FD, 0x0E1622, 0xFBFDFF, 0x19283A, 0x15283F, 0xE2F0FF),
+        .init("grove", "松林", "4F6F52", "8DB596", 0xF1F6EE, 0x101A14, 0xFCFFF9, 0x1F2B22, 0x182E21, 0xE1F1E5),
+        .init("iris", "雾紫", "6E4E7E", "C3A6E6", 0xF6F2FC, 0x181323, 0xFFFDFF, 0x2A2139, 0x30243F, 0xF1E8FF),
+        .init("rose", "蔷薇", "A53760", "FF99BC", 0xFFF1F4, 0x201219, 0xFFFCFC, 0x34202A, 0x391A2A, 0xFFE8F0),
+        .init("amber", "琥珀", "A0682A", "EABD77", 0xFFF6E5, 0x1B150C, 0xFFFEF8, 0x312515, 0x372514, 0xFBE9CE),
+        .init("jade", "青瓷", "006D73", "79D6CE", 0xEAF8F7, 0x091A1B, 0xFBFFFF, 0x142D30, 0x102F32, 0xDCF4F5),
+        .init("graphite", "石墨", "2B2A27", "E6E6E8", 0xF3F4F5, 0x101113, 0xFFFFFF, 0x232427, 0x1B1C1D, 0xF4F4F5)
+    ]
+
+    var paper: Color { dynamic(lightPaper, darkPaper) }
+    var surface: Color { dynamic(lightSurface, darkSurface) }
+    var ink: Color { dynamic(lightInk, darkInk) }
+
+    /// 从各主题的纸色和墨色生成不透明的中间色，避免叠加时透出下层内容。
+    func tone(_ light: Double, _ dark: Double) -> Color {
+        func mix(_ a: UInt32, _ b: UInt32, _ amount: Double) -> UInt32 {
+            var output: UInt32 = 0
+            for shift in [0, 8, 16] {
+                let start = Double((a >> shift) & 255)
+                let end = Double((b >> shift) & 255)
+                output |= UInt32((start + (end - start) * amount).rounded()) << shift
+            }
+            return output
+        }
+        return dynamic(mix(lightPaper, lightInk, light), mix(darkPaper, darkInk, dark))
+    }
+}
+
+/// 主题与窗口共享。通过 SwiftUI 的观察跟踪更新在屏页面，无需重建导航栈。
+@Observable final class PaletteStore {
+    static let shared = PaletteStore()
+    private init() {
+        let id = UserDefaults.standard.string(forKey: "paletteID")
+        current = AppPalette.all.first { $0.id == id } ?? .clay
+    }
+    var current: AppPalette {
+        didSet { UserDefaults.standard.set(current.id, forKey: "paletteID") }
+    }
+}
 
 /// 浅色 / 深色两套取值的动态颜色
 private func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -16,30 +81,29 @@ extension UIColor {
                   blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
     }
 
-    /// 正文墨色（给 UIKit 视图用，取值与 Color.ink 一致）
-    static let cloudnInk = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xEDEAE3) : UIColor(hex: 0x1F1E1B) }
+    static var cloudnInk: UIColor {
+        let palette = PaletteStore.shared.current
+        return UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? palette.darkInk : palette.lightInk) }
+    }
 }
 
 extension Color {
-    /// 页面底色
-    static let paper = dynamic(0xF7F5EF, 0x161513)
-    /// 卡片
-    static let surface = dynamic(0xFFFEFB, 0x23221F)
-    /// 图标底、输入框底等弱填充
-    static let fillMuted = dynamic(0xEFEBE2, 0x2E2C28)
-    /// 1pt 细线
-    static let hairline = dynamic(0xE3DED3, 0x3A3833)
-    /// 卡片内分隔线（比外框更淡）
-    static let divider = dynamic(0xECE8DE, 0x302E2A)
-    /// 进度条 / 进度环的底轨：比细线深一级，在卡片上看得出来；强调色进度对它仍有 3:1 以上
-    static let track = dynamic(0xD6CFC2, 0x4A4740)
-    static let ink = dynamic(0x1F1E1B, 0xEDEAE3)
-    static let ink2 = dynamic(0x66625A, 0xA8A397)
-    /// 三级文字：对纸色、卡片底的对比度在两种外观下都不低于 4.5:1
-    static let ink3 = dynamic(0x736E66, 0x8F8A80)
-    /// 视频平台图标底（陶土浅）
-    static let claySoft = dynamic(0xF2E2D7, 0x3A2A22)
-    static let clayInk = dynamic(0x8E3F22, 0xF0A383)
+    private static var palette: AppPalette { PaletteStore.shared.current }
+    static var paper: Color { palette.paper }
+    static var surface: Color { palette.surface }
+    static var fillMuted: Color { palette.tone(0.05, 0.12) }
+    static var hairline: Color { palette.tone(0.13, 0.19) }
+    static var divider: Color { palette.tone(0.075, 0.14) }
+    static var track: Color { palette.tone(0.19, 0.26) }
+    static var ink: Color { palette.ink }
+    static var ink2: Color { palette.tone(0.73, 0.72) }
+    static var ink3: Color { palette.tone(0.66, 0.62) }
+    static var claySoft: Color { palette == .clay ? dynamic(0xF2E2D7, 0x3A2A22) : palette.tone(0.09, 0.18) }
+    static var clayInk: Color {
+        guard let light = UInt32(palette.accent, radix: 16), let dark = UInt32(palette.darkAccent, radix: 16)
+        else { return dynamic(0x8E3F22, 0xF0A383) }
+        return dynamic(light, dark)
+    }
     /// 滑动操作按钮的底色：系统在上面画白字，深浅色下都要够深（clayInk / ink2 在深色下偏浅，白字看不清）
     static let swipeDestructive = dynamic(0x8E3F22, 0x9A4A2A)
     static let swipeNeutral = dynamic(0x66625A, 0x5A554C)

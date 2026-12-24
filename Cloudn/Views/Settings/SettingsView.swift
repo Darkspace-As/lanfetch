@@ -6,6 +6,60 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                section("任务与资源") {
+                    link(.transfer, "arrow.down.to.line", "同时下载 \(app.settings.maxConcurrentTasks) 个任务 · 失败重试 \(app.settings.retryCount) 次")
+                    RowDivider(leading: 66)
+                    link(.parsing, "link", "链接识别、多账号与文件命名")
+                    RowDivider(leading: 66)
+                    link(.network, "network", "代理、GitHub 镜像与 Tracker")
+                }
+
+                section("个性化") {
+                    NavigationLink { ThemeView() } label: {
+                        HubRow("paintpalette", "主题", "\(app.settings.palette.name) · \(app.settings.appearance.title)")
+                    }
+                    RowDivider(leading: 66)
+                    link(.platforms, "square.grid.2x2", "图标样式、排序与显示")
+                }
+
+                section("应用") {
+                    link(.maintenance, "externaldrive", "下载目录、图片缓存与诊断日志")
+                    RowDivider(leading: 66)
+                    link(.about, "info.circle", "澜取 \(AppModel.currentVersion) · 更新、隐私与许可")
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(16).readableWidth()
+        }
+        .background(Color.paper)
+        .navigationTitle("设置")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder rows: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(title: title)
+            VStack(spacing: 0, content: rows).card()
+        }
+    }
+
+    private func link(_ page: PreferencePage, _ symbol: String, _ subtitle: String) -> some View {
+        NavigationLink { PreferencesView(page: page) } label: { HubRow(symbol, page.rawValue, subtitle) }
+    }
+}
+
+private enum PreferencePage: String {
+    case transfer = "下载与保存", parsing = "解析偏好", network = "网络与 BT"
+    case platforms = "平台布局", maintenance = "存储与诊断", about = "更新与关于"
+}
+
+private struct PreferencesView: View {
+    let page: PreferencePage
+    @Environment(AppModel.self) private var app
     @State private var cacheCleared = false
     @State private var pickingFolder = false
     @State private var logCleared = false
@@ -18,6 +72,8 @@ struct SettingsView: View {
         @Bindable var settings = app.settings
         Form {
             Group {
+                switch page {
+                case .transfer:
                     Section {
                         AdaptiveStepper(title: "同时下载任务", value: "\(settings.maxConcurrentTasks)",
                                         number: $settings.maxConcurrentTasks, range: 1...5)
@@ -35,7 +91,18 @@ struct SettingsView: View {
                     } footer: {
                         Text("普通文件可交给系统后台传输，完成时间由系统决定。m3u8 与分轨视频请回到前台继续。下载结果可在「文件」页查看。")
                     }
-
+                    Section {
+                        LabeledContent("完成后保存到", value: app.settings.exportFolder?.lastPathComponent ?? "应用下载目录")
+                        Button("选择文件夹…") { pickingFolder = true }
+                        if app.settings.exportFolderBookmark != nil {
+                            Button("恢复为应用下载目录") { app.settings.setExportFolder(nil) }.foregroundStyle(Color.clayInk)
+                        }
+                    } header: {
+                        Text("下载位置")
+                    } footer: {
+                        Text("选择「文件」App 中的文件夹（如 iCloud 云盘）后，下载完成的文件会移过去并保留目录层级。\n\n若选好后点「打开」没反应，是当前签名方式不允许访问外部文件夹：可在下载页多选文件，用文件夹按钮保存到「文件」。")
+                    }
+                case .parsing:
                     Section {
                         Toggle("回到应用时提示剪贴板链接", isOn: $settings.clipboardHint)
                         Toggle("夸克免转存下载", isOn: $settings.directFirst)
@@ -50,7 +117,22 @@ struct SettingsView: View {
                     } footer: {
                         Text("夸克免转存：先直接取链，失败再临时转存；关闭则总是先转存，下载后自动删除。多账号下载：同一网盘登录多个账号时，批量下载按文件轮换账号；多源分片会让大文件同时用各账号的直链下载。夸克 / UC 口令需发给第三方「\(QuarkKouling.serviceName)」换取分享 ID（只发口令文字），关闭后每次使用前询问。")
                     }
-
+                case .network:
+                    Section {
+                        NavigationLink("GitHub Token 与下载镜像") { GitHubSettingsView() }
+                        NavigationLink {
+                            NetworkProxyView()
+                        } label: {
+                            LabeledContent("网络代理") {
+                                Text(settings.proxy.map { "\($0.kind.title) \($0.host):\($0.port)" } ?? "跟随系统")
+                                    .foregroundStyle(Color.ink2)
+                            }
+                        }
+                    } header: {
+                        Text("网络与 GitHub")
+                    } footer: {
+                        Text("GitHub 访问慢时可选下载镜像，或设置网络代理。")
+                    }
                     Section {
                         Toggle("附加公共 Tracker", isOn: $settings.useExtraTrackers)
                     } header: {
@@ -58,35 +140,41 @@ struct SettingsView: View {
                     } footer: {
                         Text("磁力链接自带的 Tracker 常已失效，附加公共 Tracker 能更快找到节点。BT 只下载不上传，切到后台约半分钟后暂停。")
                     }
-
-                    Section {
-                        LabeledContent("完成后保存到", value: app.settings.exportFolder?.lastPathComponent ?? "应用下载目录")
-                        Button("选择文件夹…") { pickingFolder = true }
-                        if app.settings.exportFolderBookmark != nil {
-                            Button("恢复为应用下载目录") { app.settings.setExportFolder(nil) }.foregroundStyle(Color.clayInk)
-                        }
-                    } header: {
-                        Text("下载位置")
-                    } footer: {
-                        Text("选择「文件」App 中的文件夹（如 iCloud 云盘）后，下载完成的文件会移过去并保留目录层级。\n\n若选好后点「打开」没反应，是当前签名方式不允许访问外部文件夹：可在下载页多选文件，用文件夹按钮保存到「文件」。")
-                    }
-
+                case .platforms:
                     Section("外观") {
-                        Picker("主题", selection: $settings.appearance) {
-                            ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        AccentPicker()
                         PlatformIconStylePicker()
                         Button { showingLayout = true } label: {
                             HStack {
-                                Text("「我的」页排序与显示").foregroundStyle(Color.ink)
+                                Text("网盘与视频平台的排序和显示").foregroundStyle(Color.ink)
                                 Spacer()
                                 IconView(.chevronRight, size: 13).foregroundStyle(Color.ink3)
                             }
                         }
                     }
-
+                case .maintenance:
+                    Section("存储") {
+                        Button("打开下载目录") {
+                            // 用「文件」App 打开本应用的文档目录
+                            let path = app.downloads.engine.downloadsDirectory.path
+                            if let url = URL(string: "shareddocuments://" + path) { UIApplication.shared.open(url) }
+                        }
+                        Button(cacheCleared ? "已清除图片缓存" : "清除图片缓存") {
+                            ImageLoader.shared.clear()
+                            cacheCleared = true
+                        }
+                        .disabled(cacheCleared)
+                    }
+                    Section("诊断") {
+                        if let logFile {
+                            ShareLink(item: logFile) { Label("导出诊断日志", glyph: .share) }
+                        }
+                        Button(logCleared ? "已清空日志" : "清空日志") {
+                            Log.clear()
+                            logCleared = true
+                        }
+                        .disabled(logCleared)
+                    }
+                case .about:
                     Section {
                         Button {
                             checkUpdate()
@@ -105,51 +193,6 @@ struct SettingsView: View {
                     } footer: {
                         Text("从 GitHub Releases（\(UpdateChecker.repository)）检查，每天最多自动检查一次。当前开发分支不提供侧载软件源。")
                     }
-
-                    Section {
-                        NavigationLink("GitHub Token 与下载镜像") { GitHubSettingsView() }
-                        NavigationLink {
-                            NetworkProxyView()
-                        } label: {
-                            LabeledContent("网络代理") {
-                                Text(settings.proxy.map { "\($0.kind.title) \($0.host):\($0.port)" } ?? "跟随系统")
-                                    .foregroundStyle(Color.ink2)
-                            }
-                        }
-                    } header: {
-                        Text("网络与 GitHub")
-                    } footer: {
-                        Text("GitHub 访问慢时可选下载镜像，或设置网络代理。")
-                    }
-
-                    Section("扩展") {
-                        NavigationLink("本地规则插件") { RuleLibraryView(input: "") }
-                    }
-
-                    Section("诊断") {
-                        if let logFile {
-                            ShareLink(item: logFile) { Label("导出诊断日志", glyph: .share) }
-                        }
-                        Button(logCleared ? "已清空日志" : "清空日志") {
-                            Log.clear()
-                            logCleared = true
-                        }
-                        .disabled(logCleared)
-                    }
-
-                    Section("存储") {
-                        Button("打开下载目录") {
-                            // 用「文件」App 打开本应用的文档目录
-                            let path = app.downloads.engine.downloadsDirectory.path
-                            if let url = URL(string: "shareddocuments://" + path) { UIApplication.shared.open(url) }
-                        }
-                        Button(cacheCleared ? "已清除图片缓存" : "清除图片缓存") {
-                            ImageLoader.shared.clear()
-                            cacheCleared = true
-                        }
-                        .disabled(cacheCleared)
-                    }
-
                     Section {
                         NavigationLink("关于澜取") { AboutView() }
                         NavigationLink("开源许可") { LicenseView() }
@@ -161,13 +204,14 @@ struct SettingsView: View {
                             }
                         }
                     }
+                }
             }
             .listRowBackground(Color.surface)
         }
         .scrollContentBackground(.hidden)
         .readableWidth()
         .background(Color.paper)
-        .navigationTitle("设置")
+        .navigationTitle(page.rawValue)
         .sheet(isPresented: $showingLayout) { PlatformLayoutView() }
         .navigationBarTitleDisplayMode(.inline)
         .documentPicker(isPresented: $pickingFolder, types: [.folder], asCopy: false) { urls in
@@ -179,7 +223,7 @@ struct SettingsView: View {
     }
 }
 
-extension SettingsView {
+extension PreferencesView {
     private func checkUpdate() {
         checking = true
         Task {

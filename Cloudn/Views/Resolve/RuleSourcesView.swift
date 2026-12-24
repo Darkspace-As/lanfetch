@@ -44,6 +44,7 @@ struct RuleSourcesView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .paperRow()
         .buttonStyle(.borderless)
         .confirmationDialog("移除所有订阅与清单缓存？", isPresented: $reset) {
             Button("重置来源", role: .destructive) { apply { try app.ruleCatalog.reset() } }

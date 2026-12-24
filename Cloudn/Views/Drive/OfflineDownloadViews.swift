@@ -3,7 +3,7 @@ import CloudnKit
 import SwiftUI
 
 extension AppModel {
-    /// 已登录、支持离线下载的网盘（按「我的」页的显示顺序）
+    /// 已登录、支持离线下载的网盘（按「网盘」页的显示顺序）
     var offlineDrives: [SharePlatform] {
         let order = PlatformLayout.ordered(AccountKind.allCases.filter(\.isDrive),
                                            by: UserDefaults.standard.string(forKey: "accounts.driveOrder") ?? "")

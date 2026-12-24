@@ -6,7 +6,7 @@ import Network
 import SwiftUI
 import UIKit
 
-/// 截图模式（仅 Debug 构建）：只在带 `-CloudnScreenshot <页面>` 启动参数时生效，供 CI 自动截图（见 .github/workflows/screenshots.yml）。
+/// 截图模式（仅 Debug 构建）：只在带 `-CloudnScreenshot <页面>` 启动参数时生效，供 CI 自动截图（见 scripts/simulator.sh）。
 ///
 /// 生效时：
 /// - 数据目录换成每次启动都清空重建的临时目录，预置一套固定的演示数据（最近记录、收藏、下载任务、解析结果、预览文件）；
@@ -66,20 +66,22 @@ enum ScreenshotMode {
         case meEmpty = "me-empty"
         case accountList = "account-list"
         case drive
-        case settings
+        case settings, themes, plugins, platforms, faq
         /// 真实网络：GitHub 仓库（和粘贴链接后的正常流程一样）
         case github
 
         var tab: AppTab {
             switch self {
             case .downloads, .downloadsEmpty, .downloadsGroup, .previewImage, .previewText: return .downloads
-            case .me, .meEmpty, .accountList, .drive, .settings: return .me
+            case .plugins: return .plugins
+            case .platforms: return .drives
+            case .me, .meEmpty, .accountList, .drive, .settings, .themes, .faq: return .me
             default: return .resolve
             }
         }
 
         /// 首次使用：不预置任何记录、下载与账号
-        var isFresh: Bool { [Screen.resolveEmpty, .clipboard, .downloadsEmpty, .meEmpty].contains(self) }
+        var isFresh: Bool { [Screen.resolveEmpty, .clipboard, .downloadsEmpty, .meEmpty, .themes, .plugins, .platforms, .settings, .faq].contains(self) }
 
         var isShare: Bool { [Screen.share, .shareSelect, .sharePassword, .shareExpired, .shareGuest, .save].contains(self) }
     }
@@ -161,7 +163,7 @@ enum ScreenshotMode {
 
     /// 偏好设置写进参数域（优先级最高、不落盘，退出即失效）
     private static func applyDefaults(_ screen: Screen) {
-        // 哔哩哔哩的登录已失效（「我的」页红点、作品页的重新登录提示），其余有效
+        // 哔哩哔哩的登录已失效（「网盘」页红点、作品页的重新登录提示），其余有效
         let health: [String: AccountStore.HealthRecord] = Dictionary(uniqueKeysWithValues: demoAccounts.map {
             ($0.kind.rawValue, AccountStore.HealthRecord(expired: $0.kind == .bilibili, checkedAt: Date()))
         })
@@ -185,7 +187,7 @@ enum ScreenshotMode {
         ]
         if let data = try? JSONEncoder().encode(health) { overrides["accountHealth"] = data }
         if !screen.isFresh {
-            // 「我的」页网盘卡片上的容量（上次取到的缓存）
+            // 「网盘」页网盘卡片上的容量（上次取到的缓存）
             let tb: Int64 = 1 << 40
             let quotas = [
                 "quark": CachedQuota(used: tb * 138 / 100, total: tb * 6, owner: "云端小陈"),
@@ -781,6 +783,10 @@ struct ScreenshotRootView: View {
     @ViewBuilder
     private var meTab: some View {
         switch screen {
+        case .themes:
+            PushedStack(rootTitle: "我的") { ThemeView() }
+        case .faq:
+            PushedStack(rootTitle: "我的") { AccountFAQView() }
         case .settings:
             PushedStack(rootTitle: "我的") { SettingsView() }
         case .drive:

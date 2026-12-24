@@ -65,7 +65,7 @@ final class ZhihuBiliWeiboTests: XCTestCase {
             _ = try await ZhihuParser().parse(link, cookie: "z_c0=abc")
             XCTFail("应当要求登录")
         } catch let e as VideoParseError {
-            XCTAssertEqual(e.detail, "知乎需要登录：请先到「我的」页登录知乎")
+            XCTAssertEqual(e.detail, "知乎需要登录：请先到「网盘」→「视频平台」登录知乎")
         } catch {
             XCTFail("错误类型不对：\(error)")
         }

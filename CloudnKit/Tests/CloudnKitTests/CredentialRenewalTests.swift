@@ -107,7 +107,7 @@ final class CredentialRenewalTests: XCTestCase {
         func message(_ status: Int, reason: String, _ text: String = "English text") -> String {
             GoogleDriveResolver.apiError(response(status, #"{"error":{"message":"\#(text)","errors":[{"reason":"\#(reason)"}]}}"#)).message
         }
-        XCTAssertEqual(message(401, reason: "authError"), "Google 云端硬盘登录已失效，请到「我的」页重新登录")
+        XCTAssertEqual(message(401, reason: "authError"), "Google 云端硬盘登录已失效，请到「网盘」页重新登录")
         XCTAssertEqual(message(403, reason: "insufficientFilePermissions"), "没有权限进行这个操作")
         XCTAssertEqual(message(403, reason: "cannotDeletePermission", "Cannot delete an inherited permission."),
                        GoogleDriveResolver.inheritedShareError.message)

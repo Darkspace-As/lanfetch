@@ -90,12 +90,10 @@ struct ResolveView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if isFirstRun { firstRunCard }
-                    NavigationLink { RuleLibraryView(input: input) } label: {
-                        Label("用插件解析", systemImage: "puzzlepiece.extension")
-                    }
                     NavigationLink { MetalinkView() } label: {
-                        Label("导入 Metalink 清单", systemImage: "doc.badge.plus")
-                    }
+                        HubRow("doc.badge.plus", "导入 Metalink 清单", "选择文件并检查下载来源")
+                            .card()
+                    }.buttonStyle(.plain)
                     if !app.batchJobs.isEmpty { batchSection }
                     if !app.bookmarks.bookmarks.isEmpty { bookmarkSection }
                     if !app.bookmarks.history.isEmpty { historySection }
@@ -203,6 +201,7 @@ struct ResolveView: View {
         // 作品解析成功、进入结果页时
         .sensoryFeedback(.success, trigger: videoResult?.id) { _, new in new != nil }
         .onAppear(perform: consumePending)
+        .onChange(of: input, initial: true) { _, text in app.homeDraft = text }
         .onChange(of: app.pendingInput) { _, _ in consumePending() }
         .onChange(of: app.pendingTorrent) { _, _ in consumePending() }
         .task { await checkClipboard() }

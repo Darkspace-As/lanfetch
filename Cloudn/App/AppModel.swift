@@ -5,7 +5,20 @@ import Observation
 import SwiftUI
 import UIKit
 
-enum AppTab: Hashable { case resolve, downloads, drives, files, me }
+enum AppTab: String, CaseIterable, Hashable {
+    case resolve = "首页", downloads = "任务", drives = "网盘", plugins = "插件", files = "文件", me = "我的"
+
+    var symbol: String {
+        switch self {
+        case .resolve: "house"
+        case .downloads: "arrow.down.circle"
+        case .drives: "icloud"
+        case .plugins: "puzzlepiece.extension"
+        case .files: "folder"
+        case .me: "person.crop.circle"
+        }
+    }
+}
 
 struct Toast: Identifiable, Equatable {
     let id = UUID()
@@ -33,6 +46,7 @@ final class AppModel {
     @ObservationIgnored let background: BackgroundTransfers
 
     var selectedTab: AppTab = .resolve
+    var homeDraft = ""
     var toast: Toast?
     /// 当前页面底部浮动操作条的高度（按页面登记，取最高的）：轻提示抬到它上方，不盖住主按钮
     var toastLifts: [UUID: CGFloat] = [:]

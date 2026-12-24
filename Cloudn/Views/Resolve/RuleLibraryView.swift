@@ -27,6 +27,7 @@ struct RuleLibraryView: View {
             } footer: {
                 Text("仅支持单步 JSON 规则。版本固定，重新导入较新版本可更新。每次安装均需重新确认权限。")
             }
+            .paperRow()
             RuleSourcesView { package in prepare(package, rollback: false) }
             ForEach(app.rules.entries) { entry in
                 Section {
@@ -36,7 +37,7 @@ struct RuleLibraryView: View {
                             changed.enabled = value
                             apply { try app.rules.update(changed) }
                         }))
-                        details(entry.current, rule)
+                        DisclosureGroup("版本、来源与权限") { details(entry.current, rule) }
                         if !rule.qualityOptions.isEmpty {
                             Picker("画质", selection: Binding(get: { entry.quality }, set: { quality in
                                 var changed = entry
@@ -63,10 +64,11 @@ struct RuleLibraryView: View {
                         }
                         Button("移除插件与缓存", role: .destructive) { apply { try app.rules.update(entry, remove: true) } }
                     }
-                }
+                }.paperRow()
             }
         }
-        .navigationTitle("规则插件")
+        .paperList().readableWidth().background(Color.paper)
+        .navigationTitle("已安装与插件源").navigationBarTitleDisplayMode(.inline)
         .documentPicker(isPresented: $choosing, types: [.data]) { urls in
             guard let url = urls.first else { return }
             apply {
@@ -93,6 +95,7 @@ struct RuleLibraryView: View {
                         apply { try app.rules.install(candidate.package, rollback: candidate.rollback) }
                     }
                 }
+                .paperList()
                 .navigationTitle("确认插件权限")
                 .toolbar { Button("取消") { review = nil } }
             }
@@ -176,6 +179,7 @@ private struct RunRuleView: View {
                 }
             }
         }
+        .paperList().readableWidth().background(Color.paper)
         .navigationTitle(rule.name)
         .onDisappear { work?.cancel(); code = "" }
         .onChange(of: active) { _, enabled in if !enabled { work?.cancel(); result = nil } }

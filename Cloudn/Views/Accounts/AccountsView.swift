@@ -28,6 +28,7 @@ struct AccountsView: View {
     @AppStorage("accounts.videoPinned") private var videoPinned = ""
     @AppStorage("accounts.drivePinnedSet") private var drivePinnedSet = false
     @AppStorage("accounts.videoPinnedSet") private var videoPinnedSet = false
+    @State private var platformGroup: PlatformLayout.Group = .drives
     @State private var layoutGroup: PlatformLayout.Group?
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -61,53 +62,15 @@ struct AccountsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    if app.accounts.accounts.isEmpty { loginIntro }
                     if drivesOnly {
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionLabel(title: "网盘", trailing: loggedInSummary)
-                            // 辅助字号下一行一张，网盘名与容量不被截断
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2),
-                                      spacing: 10) {
-                                ForEach(shownDrives) { driveTile($0) }
-                                moreTile(hidden: allDrives.count - shownDrives.count)
-                            }
-                            .animation(.snappy, value: shownDrives)
+                        Picker("平台类型", selection: $platformGroup) {
+                            Text("个人网盘").tag(PlatformLayout.Group.drives)
+                            Text("视频平台").tag(PlatformLayout.Group.videos)
                         }
+                        .pickerStyle(.segmented)
+                        if platformGroup == .drives { driveList } else { videoList }
                     } else {
-                        Button { app.selectedTab = .drives } label: {
-                            Label("网盘与账号 · \(loggedInSummary)", systemImage: "icloud")
-                        }
-                        VStack(alignment: .leading, spacing: 10) {
-                            let loggedVideos = videoKinds.filter(hasAccount).count
-                            SectionLabel(title: "视频平台", trailing: loggedVideos == 0 ? "未登录" : "已登录 \(loggedVideos) 个")
-                            VStack(spacing: 0) {
-                                ForEach(shownVideos) { kind in
-                                    videoRow(kind)
-                                    RowDivider(leading: 60)
-                                }
-                                moreVideosRow(hidden: videoKinds.count - shownVideos.count)
-                            }
-                            .card()
-                            .animation(.snappy, value: shownVideos)
-                        }
-                        VStack(spacing: 0) {
-                            NavigationLink { SettingsView() } label: { linkRow(.gear, "设置") }
-                            RowDivider(leading: 52)
-                            Button { exporting = true } label: { linkRow(.share, "导出登录凭据（加密备份）") }
-                                .disabled(app.accounts.accounts.isEmpty)
-                                .opacity(app.accounts.accounts.isEmpty ? 0.4 : 1)
-                            RowDivider(leading: 52)
-                            Button { importing = true } label: { linkRow(.save, "从备份导入") }
-                        }
-                        .buttonStyle(.plain)
-                        .card()
-                        HStack(alignment: .top, spacing: 8) {
-                            IconView(.lock, size: 14)
-                            Text("登录凭据只保存在本机钥匙串，只用于向对应平台发起请求。")
-                        }
-                        .font(.caption)
-                        .foregroundStyle(Color.ink3)
-                        .padding(.horizontal, 4)
+                        personalLinks
                     }
                 }
                 .padding(.horizontal, 16)
@@ -117,18 +80,24 @@ struct AccountsView: View {
             .background(Color.paper)
             .onChange(of: loggedKinds) { old, new in
                 // 自定义过显示哪些：新登录的平台自动显示，免得登录完找不到
+                guard drivesOnly else { return }
                 let added = new.subtracting(old)
                 guard !added.isEmpty else { return }
                 if drivePinnedSet { drivePinned = (PlatformLayout.split(drivePinned) + added.filter(\.isDrive).map(\.rawValue)).joined(separator: ",") }
                 if videoPinnedSet { videoPinned = (PlatformLayout.split(videoPinned) + added.filter { !$0.isDrive }.map(\.rawValue)).joined(separator: ",") }
             }
-            .task(id: accountsKey) { await refreshStatus() }
+            .task(id: accountsKey) { if drivesOnly { await refreshStatus() } }
             .navigationTitle(drivesOnly ? "网盘" : "我的")
+            #if DEBUG && targetEnvironment(simulator)
+            .onAppear { if ScreenshotMode.screen == .platforms { platformGroup = .videos } }
+            #endif
             .toolbar {
-                // 平台多了列表很长：设置放到右上角，不用滑到底
-                ToolbarItem(placement: .primaryAction) {
-                    NavigationLink { SettingsView() } label: { IconView(.gear, size: 18).foregroundStyle(Color.ink) }
-                        .accessibilityLabel("设置")
+                if drivesOnly {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { layoutGroup = platformGroup } label: {
+                            Label("排序与显示", systemImage: "slider.horizontal.3")
+                        }
+                    }
                 }
             }
             .sheet(item: $layoutGroup) { PlatformLayoutView(group: $0) }
@@ -271,19 +240,64 @@ struct AccountsView: View {
 
     private var loggedKinds: Set<AccountKind> { Set(app.accounts.accounts.keys) }
 
-    /// 一个账号都没登录时：说清不登录也能用，登录了能多做什么
-    private var loginIntro: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("不登录也能解析大部分公开链接").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-            Text("登录网盘后可下载大文件、转存到自己的网盘；登录视频平台可获取更高清晰度和需要登录才能看的内容。凭据只保存在本机。")
-                .font(.footnote)
-                .foregroundStyle(Color.ink2)
-                .fixedSize(horizontal: false, vertical: true)
+    private var driveList: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(title: "网盘", trailing: loggedInSummary)
+            // 辅助字号下一行一张，网盘名与容量不被截断
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2),
+                      spacing: 10) {
+                ForEach(shownDrives) { driveTile($0) }
+                moreTile(hidden: allDrives.count - shownDrives.count)
+            }
+            .animation(.snappy, value: shownDrives)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-        .accessibilityElement(children: .combine)
+    }
+
+    private var videoList: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            let loggedVideos = videoKinds.filter(hasAccount).count
+            SectionLabel(title: "视频平台", trailing: loggedVideos == 0 ? "未登录" : "已登录 \(loggedVideos) 个")
+            VStack(spacing: 0) {
+                ForEach(shownVideos) { kind in
+                    videoRow(kind)
+                    RowDivider(leading: 60)
+                }
+                moreVideosRow(hidden: videoKinds.count - shownVideos.count)
+            }
+            .card()
+            .animation(.snappy, value: shownVideos)
+        }
+    }
+
+    @ViewBuilder private var personalLinks: some View {
+        VStack(spacing: 0) {
+            NavigationLink { ThemeView() } label: {
+                HubRow("paintpalette", "主题", "\(app.settings.palette.name) · \(app.settings.appearance.title)")
+            }
+            RowDivider(leading: 66)
+            NavigationLink { SettingsView() } label: {
+                HubRow("gearshape", "设置", "下载、解析、网络与存储")
+            }
+            RowDivider(leading: 66)
+            NavigationLink { AccountFAQView() } label: {
+                HubRow("questionmark.circle", "相关问题", "登录、凭据安全与使用帮助")
+            }
+        }.buttonStyle(.plain).card()
+
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(title: "账号备份")
+            VStack(spacing: 0) {
+                Button { exporting = true } label: {
+                    HubRow("lock.doc", "导出加密备份", app.accounts.accounts.isEmpty ? "登录平台后可导出凭据" : "用密码保护登录凭据")
+                }
+                .disabled(app.accounts.accounts.isEmpty)
+                .opacity(app.accounts.accounts.isEmpty ? 0.55 : 1)
+                RowDivider(leading: 66)
+                Button { importing = true } label: {
+                    HubRow("square.and.arrow.down", "从备份导入", "选择已有的账号备份文件")
+                }
+            }.buttonStyle(.plain).card()
+        }
     }
 
     /// 网格末尾的「更多网盘」：虚线框，点开排序与显示
@@ -331,18 +345,6 @@ struct AccountsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private func linkRow(_ icon: Icon, _ title: String) -> some View {
-        HStack(spacing: 12) {
-            IconView(icon, size: 19).foregroundStyle(Color.ink).frame(width: 26)
-            Text(title).foregroundStyle(Color.ink)
-            Spacer()
-            IconView(.chevronRight, size: 13).foregroundStyle(Color.ink3)
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 50)
-        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -461,7 +463,7 @@ struct AccountsView: View {
     }
 }
 
-/// 按平台选首选的登录方式：网页登录 → 应用内账号密码 → 手动粘贴。供其他页面就地弹出登录，不必跳到「我的」
+/// 按平台选首选的登录方式：网页登录 → 应用内账号密码 → 手动粘贴。供其他页面就地弹出登录，不必跳到「网盘」
 struct LoginSheet: View {
     let kind: AccountKind
 
@@ -586,5 +588,35 @@ struct CachedQuota: Codable, Equatable {
 
     static func save(_ value: [String: CachedQuota]) {
         UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key)
+    }
+}
+
+struct AccountFAQView: View {
+    private let questions = [
+        ("一定要登录吗？", "不登录也能解析大部分公开链接。登录后，部分网盘允许下载大文件或转存到个人盘。视频清晰度和访问范围取决于平台及账号权限。"),
+        ("在哪里登录视频平台？", "打开「网盘」并切换到「视频平台」，轻点对应平台登录。要调整显示的项目或排序，点右上角的调节按钮。"),
+        ("凭据保存在哪里？", "登录凭据保存在本机钥匙串，供对应平台请求使用。任务记录可能包含授权链接，请妥善保护设备和导出的文件。"),
+        ("换设备怎样恢复账号？", "先在「我的」导出加密备份，在新设备上选择「从备份导入」。备份只包含账号凭据，下载的文件请单独保存。失效的账号需重新登录。"),
+        ("插件能读取我的账号吗？", "内置插件只处理你提供的文字或文件。导入的规则插件有独立权限，安装前请核对来源、授权网址和允许访问的资源。"),
+        ("下载完成后去哪里找？", "在「文件」中查看应用内下载。指定了外部目录的文件，请到系统「文件」App 中查看。保存位置可以在「设置」的「下载与保存」中更改。")
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                ForEach(questions, id: \.0) { item in
+                    DisclosureGroup {
+                        Text(item.1).font(.callout).foregroundStyle(Color.ink2)
+                            .lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                    } label: {
+                        Text(item.0).font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                    }
+                    .card(padding: 16)
+                }
+            }.padding(16).readableWidth()
+        }
+        .background(Color.paper)
+        .navigationTitle("相关问题")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

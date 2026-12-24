@@ -27,6 +27,9 @@ for bundle in "$app" "$app/PlugIns/CloudnShare.appex" "$app/PlugIns/CloudnWidget
   xcrun vtool -show-build "$bundle/$executable"
   plutil -extract CFBundleIdentifier raw -o - "$plist"
 done
+for rule in CloudnKit/Sources/CloudnKit/Plugins/Builtins/*.json; do
+  cmp "$rule" "$app/CloudnKit_CloudnKit.bundle/Builtins/$(basename "$rule")"
+done
 result="$PWD/build/LanFetch-unsigned.ipa"
 (cd "$stage" && ditto -c -k --norsrc --keepParent Payload "$result")
 unzip -tq "$result"

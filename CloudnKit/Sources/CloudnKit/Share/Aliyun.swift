@@ -61,7 +61,7 @@ public final class AliyunResolver: ShareResolver, @unchecked Sendable {
 
     public func downloadLink(_ session: ShareSession, file: ShareFile) async throws -> DownloadLink {
         guard let access = try await accessToken() else {
-            throw CloudnError("阿里云盘分享需要登录后才能下载，请先到「我的」页登录阿里云盘")
+            throw CloudnError("阿里云盘分享需要登录后才能下载，请先到「网盘」页登录阿里云盘")
         }
         let body: [String: Any] = ["drive_id": file.token, "file_id": file.fid, "expire_sec": 600, "share_id": session.shareId]
         let json: JSON
@@ -129,7 +129,7 @@ public final class AliyunResolver: ShareResolver, @unchecked Sendable {
         let message = json["message"].string
         switch code {
         case "ShareLinkTokenInvalid": return CloudnError("阿里云盘分享令牌已过期", code: shareTokenExpired)
-        case "AccessTokenInvalid", "AccessTokenExpired": return CloudnError("阿里云盘登录已失效，请到「我的」页重新登录", code: accessExpired)
+        case "AccessTokenInvalid", "AccessTokenExpired": return CloudnError("阿里云盘登录已失效，请到「网盘」页重新登录", code: accessExpired)
         case "InvalidResource.SharePwd", "SharePwdIncorrect": return CloudnError("阿里云盘提取码错误")
         case "ShareLink.Cancelled": return CloudnError("阿里云盘分享已被取消")
         case "ShareLink.Expired": return CloudnError("阿里云盘分享已过期")
@@ -235,7 +235,7 @@ public struct AliyunCredential: Equatable, Sendable {
         guard let json = r.json else { throw CloudnError("阿里云盘登录续期失败（HTTP \(r.status)）") }
         let access = json["access_token"].string
         guard r.isSuccess, !access.isEmpty else {
-            throw CloudnError("阿里云盘登录已失效，请到「我的」页重新登录", code: AliyunResolver.accessExpired)
+            throw CloudnError("阿里云盘登录已失效，请到「网盘」页重新登录", code: AliyunResolver.accessExpired)
         }
         let lifetime = json["expires_in"].int64 > 0 ? json["expires_in"].int64 : 7200
         return AliyunCredential(refreshToken: json["refresh_token"].string.nilIfBlank ?? cred.refreshToken, accessToken: access,

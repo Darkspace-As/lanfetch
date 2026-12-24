@@ -58,5 +58,14 @@ PY
   if grep -aq 'lanfetch-check.bin' "$state"; then exit 1; fi
   echo "Verified protected task archive"
   xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
+  if [[ "${LANFETCH_UI_CHECK:-}" == 1 ]]; then
+    mkdir -p build/ui
+    for screen in plugins platforms me-empty settings themes faq; do
+      xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -CloudnScreenshot "$screen"
+      sleep 5
+      xcrun simctl io "$device" screenshot "build/ui/$family-$screen.png"
+      xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
+    done
+  fi
   xcrun simctl shutdown "$device"
 done

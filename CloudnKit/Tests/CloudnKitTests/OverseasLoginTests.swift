@@ -100,12 +100,12 @@ final class OverseasLoginTests: XCTestCase {
     }
 
     func testLoginRequiredMessage() {
-        XCTAssertTrue(OverseasHTTP.loginRequired("X").detail.contains("请先到「我的」页登录 X"))
+        XCTAssertTrue(OverseasHTTP.loginRequired("X").detail.contains("请先到「网盘」→「视频平台」登录 X"))
         XCTAssertTrue(OverseasHTTP.loginRequired("Instagram", reason: "受限").detail.hasPrefix("受限。"))
         // Threads 没有账号入口，不引导去登录
         let threads = OverseasHTTP.loginRequired("Threads").detail
         XCTAssertTrue(threads.contains("需要登录"))
-        XCTAssertFalse(threads.contains("「我的」"))
+        XCTAssertFalse(threads.contains("「网盘」→「视频平台」"))
     }
 
     // MARK: Instagram

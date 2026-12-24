@@ -551,7 +551,7 @@ struct ShareBrowserView: View {
 
     // MARK: 动作
 
-    /// 打开「转存到我的网盘」；没登录就引导去「我的」
+    /// 打开「转存到我的网盘」；没登录就引导去「网盘」
     private func startSave(_ files: [ShareFile]) {
         guard !files.isEmpty else { return }
         if model.saveNeedsLogin {

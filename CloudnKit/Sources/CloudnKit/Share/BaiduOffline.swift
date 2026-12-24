@@ -111,7 +111,7 @@ extension BaiduResolver: DriveOfflineDownloader {
         case 36024: return "本月离线下载次数已用完，可能需要会员"
         case 36032: return "资源含违规内容，无法离线下载"
         case 36000, 36001, 36031: return "百度网盘繁忙，请稍后再试"
-        case -6, 110, 111: return "百度网盘登录已失效，请到「我的」页重新登录"
+        case -6, 110, 111: return "百度网盘登录已失效，请到「网盘」页重新登录"
         case -19: return "百度要求验证码，请先在官方 App 中添加一次离线任务"
         default: return nil
         }

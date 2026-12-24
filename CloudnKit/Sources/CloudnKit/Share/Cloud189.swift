@@ -99,7 +99,7 @@ public final class Cloud189Resolver: ShareResolver, @unchecked Sendable {
     static let webAppKey = "600100422"
     static let userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-    static let expired = CloudnError("天翼云盘登录已失效，请到「我的」页重新登录", code: 401)
+    static let expired = CloudnError("天翼云盘登录已失效，请到「网盘」页重新登录", code: 401)
 
     actor State {
         /// 网页 Cookie → sessionKey（getUserBriefInfo 换来，只放内存）
@@ -330,7 +330,7 @@ public final class Cloud189Resolver: ShareResolver, @unchecked Sendable {
 
     func session() async throws -> Auth {
         guard let raw = await credentials.cookie(for: .cloud189)?.nilIfBlank, let cred = Cloud189Credential.parse(raw) else {
-            throw CloudnError("天翼云盘需要登录后才能下载，请到「我的」页登录天翼云盘")
+            throw CloudnError("天翼云盘需要登录后才能下载，请到「网盘」页登录天翼云盘")
         }
         if cred.isCookie {
             if let key = await state.webKey(raw) { return Auth(raw: raw, cred: cred, sessionKey: key) }

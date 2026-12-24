@@ -110,7 +110,7 @@ final class AppSettings {
     var platformIconStyle: PlatformIconStyle {
         didSet { defaults.set(platformIconStyle.rawValue, forKey: PlatformIconStyle.key) }
     }
-    /// 「我的」页不显示的网盘（AccountKind.rawValue）；隐藏只影响展示，解析、下载照常
+    /// 「网盘」页不显示的网盘（AccountKind.rawValue）；隐藏只影响展示，解析、下载照常
     var hiddenDrives: [String] {
         didSet { defaults.set(hiddenDrives, forKey: "hiddenDrives") }
     }
@@ -284,11 +284,13 @@ extension AppSettings {
 }
 
 extension AppSettings {
-    /// 预设主题色：每个都有深色模式下提亮的一份，避免深底上看不见
-    static let accentPresets: [(name: String, hex: String, dark: String)] = [
-        ("陶土", "", ""), ("墨蓝", "3D5A80", "8FB3D9"), ("苔绿", "4F6F52", "8DB596"),
-        ("赭石", "A0682A", "D9A066"), ("葡萄", "6E4E7E", "B596C4"), ("墨黑", "2B2A27", "E6E1D6")
-    ]
+    var palette: AppPalette {
+        get { PaletteStore.shared.current }
+        set {
+            PaletteStore.shared.current = newValue
+            accentHex = newValue.accent
+        }
+    }
 
     /// 当前强调色（浅色 / 深色各一份）；未自定义时是资源里的陶土色
     var accentUIColor: UIColor {
@@ -300,7 +302,7 @@ extension AppSettings {
     static func accentUIColor(hex: String) -> UIColor? {
         guard let raw = UIColor(hexString: hex) else { return nil }
         let light = lightModeVariant(of: raw)
-        let dark = accentPresets.first { $0.hex == hex }.flatMap { UIColor(hexString: $0.dark) } ?? darkModeVariant(of: raw)
+        let dark = AppPalette.all.first { $0.accent == hex }.flatMap { UIColor(hexString: $0.darkAccent) } ?? darkModeVariant(of: raw)
         return UIColor { $0.userInterfaceStyle == .dark ? dark : light }
     }
 

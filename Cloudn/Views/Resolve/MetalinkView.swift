@@ -49,6 +49,7 @@ struct MetalinkView: View {
                 }
             }
         }
+        .paperList().readableWidth().background(Color.paper)
         .navigationTitle("Metalink")
         .toolbar {
             Button("下载（\(selected.count)）") {

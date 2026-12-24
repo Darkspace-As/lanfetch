@@ -13,7 +13,7 @@ struct ZhihuParser: VideoParser {
     static let zse93 = "101_3_3.0"
     static let loginURL = "https://www.zhihu.com/signin"
     static let ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36 Edg/123.0.0.0"
-    static let needLogin = "知乎需要登录：请先到「我的」页登录知乎"
+    static let needLogin = "知乎需要登录：请先到「网盘」→「视频平台」登录知乎"
     static let noMedia = "这条内容没有可下载的图片或视频"
 
     /// 链接指向的内容
@@ -183,7 +183,7 @@ struct ZhihuParser: VideoParser {
 
     static func mapError(status: Int, code: Int, message: String) -> VideoParseError {
         if status == 401 || code == 100 || code == 101 {
-            return VideoParseError(.unsupported, "知乎登录已失效，请到「我的」页重新登录知乎")
+            return VideoParseError(.unsupported, "知乎登录已失效，请到「网盘」→「视频平台」重新登录知乎")
         }
         if status == 404 || status == 410 { return VideoParseError(.notFound, "知乎内容不存在或已删除（\(message)）") }
         if status == 403 { return VideoParseError(.blocked, "知乎拒绝了请求（\(code)：\(message)）") }
