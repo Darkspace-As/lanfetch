@@ -23,7 +23,7 @@ for bundle in "$app" "$app/PlugIns/CloudnShare.appex" "$app/PlugIns/CloudnWidget
   test -x "$bundle/$executable"
   test "$(plutil -extract DTPlatformName raw -o - "$plist")" = iphoneos
   test ! -e "$bundle/embedded.mobileprovision"
-  xcrun lipo -verify_arch arm64 "$bundle/$executable"
+  xcrun lipo "$bundle/$executable" -verify_arch arm64
   xcrun vtool -show-build "$bundle/$executable"
   plutil -extract CFBundleIdentifier raw -o - "$plist"
 done
