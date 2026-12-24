@@ -151,6 +151,7 @@
 |澜取 dda5f19|插件 → [16 份内置插件](../Examples/README.md) → BuiltInPlugin → DownloadRequest|逐项验证示例、数量、去重、JSON 深度、越界和拒绝非法地址。每项限明确格式|实测通过|[Linux 逐个解析与 GitHub 示例真实下载](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796/job/159481519528)，其余格式只测本地解析|
 |澜取 9c54a10|插件 → PluginHubView → 选择输入 → 勾选下载|输入更改清空、禁用、分类搜索、文件导入、前台队列，导入规则另走已安装页|已实现待测|界面与 Swift 解析分开验收|
 |澜取 9c54a10|网盘 → 个人网盘 / 视频平台 → AccountsView|切换、登录、排序、恢复配置，核对失效提示|已实现待测|真实账号待授权|
+|澜取 beda5fb|[插件、视频平台、我的、设置、主题和相关问题](ui/README.md)|两台模拟器各核对六个页面、选中导航和界面内容，无系统对话框或启动动画|实测通过|[Xcode 作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51625771197/job/159572523712)，只核对截图所示初始状态|
 |澜取 694924c|AppModel Debug 模拟器检查 → BuiltInPlugin、AppSettings → 重启|在应用内读取 16 份资源并核对示例文件名，写入八套主题并重启核对青瓷、自选色和深色模式|实测通过|[双模拟器进程检查](https://github.com/Darkspace-As/lanfetch/actions/runs/51601295984/job/159490444693)，未自动点按|
 |澜取 9c54a10|我的 → 主题 / 设置 / 相关问题 → ThemeView、SettingsView、AccountFAQView|八套主题、深浅外观、自选与恢复、重启与升级，设置分组和帮助展开|已实现待测|真机与辅助功能待验收|
 |[扩展清单](OPEN_SOURCE.md)|FTP/FTPS/SFTP、媒体扩展、BT 兼容与存储|每批先跑本地样例与构建成本评估|待实现|无嵌入外部引擎的结果|

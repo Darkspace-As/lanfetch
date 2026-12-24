@@ -12,6 +12,8 @@
 
 ## 0.1.1 (2) · 导航、主题与插件
 
+[最终 CI](https://github.com/Darkspace-As/lanfetch/actions/runs/51625771197) 已通过。测试提交 [beda5fb](https://github.com/Darkspace-As/lanfetch/commit/beda5fb720ec3396db5733e900acd6d00a5aca97) 含截图就绪检查和备用模拟器环境。见 [iPhone 与 iPad 的原始截图](docs/ui/README.md) 及 [测试报告](docs/TEST_REPORT.md)。当前证据覆盖预设场景，仍需真机签名、安装、登录和后台验收。
+
 - [dda5f19](https://github.com/Darkspace-As/lanfetch/commit/dda5f197db6f5b940934fba78d569dcb155202f8) 新增 16 个随应用打包的本地插件，路径和逐项说明见 [内置插件表](Examples/README.md)。
 - [9c54a10](https://github.com/Darkspace-As/lanfetch/commit/9c54a10e992f645638626991d1f54875bd8b97bc) 将视频平台移入网盘，插件独立成第 4 个入口。设置分组、八套主题和相关问题都从「我的」打开。iPhone 紧凑导航和 iPad 宽屏侧栏共用选择状态。
 - [Linux 核心](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796/job/159481519528) 658 项本机测试及 1 项独立联网测试通过。设备包和模拟器的独立结论见 [测试报告](docs/TEST_REPORT.md)。

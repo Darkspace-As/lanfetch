@@ -4,6 +4,14 @@
 
 ## 0.1.1 (2) · 六区导航与内置插件
 
+**最终复验**　[beda5fb 工作流](https://github.com/Darkspace-As/lanfetch/actions/runs/51625771197) 全部必需作业成功，未请求再次打包。交付的 IPA 使用下方 9c54a10 的 Release 产物，之后的变动仅涉及 Debug 检查、CI、注释和文档。
+
+- [核心作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51625771197/job/159572523306) 658 项本机测试通过，1 项自制样例联网测试单独通过。
+- [Xcode 26.3 模拟器作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51625771197/job/159572523712) 通过 13 项 Apple 专项并跳过上面的独立联网项。iPhone 17 Pro 于 17:02:40 UTC 比对下载文件、17:04:46 验证重启，iPad Pro 13 英寸 (M5) 于 17:19:25 和 17:19:44 完成相同检查。验证内容包括应用内路由、16 份示例、八套主题、重启恢复青瓷、自选颜色和深色模式，以及受保护的任务存档。
+- [12 张原始截图](ui/README.md) 分别展示插件、视频平台、我的、设置、主题和相关问题。已逐页确认有实际界面，无启动白屏或系统打开确认框。早期使用固定延迟的截图已弃用。脚本等待应用进入前台并发出就绪标记，再进行截图与体积初筛。图片证据限于图中状态，真实登录、点按、读屏、大字、自由窗口变化和后台传输仍需验收。
+
+### 核心测试与验收方法
+
 [9c54a10 的开发分支工作流](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796) 含 [内置规则提交](https://github.com/Darkspace-As/lanfetch/commit/dda5f197db6f5b940934fba78d569dcb155202f8)。
 
 - [Linux Swift](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796/job/159481519528) 共发现 659 项。658 项本机执行通过，联网项另行启用，在 13:54 UTC 通过。BuiltInPluginTests 逐个读取 16 份插件示例，验证精确 URL、空请求头、无后台接管、错误域名、超限、去重、深度和输入匹配。联网项将内置 GitHub 规则转出的文件和固定源规则的结果分别送入原队列，与仓库样本比对。
