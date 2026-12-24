@@ -122,7 +122,7 @@
 |主屏与锁屏|QuickActions、Notifier、DownloadActivity、CloudnWidget|冷启动快捷入口、通知允许和拒绝、实时活动进度与结束|系统受限|已验证扩展嵌入，真机待测|
 |我的 → 多账号与凭据备份|AccountListView、AccountStore、AuthBackupView、AuthBackup、Keychain|切换账号、过期、重新授权、本人导出后恢复，备份不含下载文件|已实现待测|CredentialRenewal、PasswordLogin，跨设备待测|
 |我的 → 设置、更新、诊断|SettingsView、Theme、UpdateChecker、DownloadDebugView、Log|明暗主题、大字、读屏、减少动画，检查版本并审阅脱敏日志|已实现待测|UpdateChecker，无正式发行|
-|五区导航与 iPad|AppTabView、LocalFilesView、LinkDrop|首页、任务、网盘、文件、我的，分栏、窗口缩放、键盘和拖放分别验收|已实现待测|已测两种模拟器启动，交互与辅助功能待测|
+|六区导航与 iPad|AppTabView、LocalFilesView、LinkDrop|首页、任务、网盘、插件、文件、我的，分栏、窗口缩放、键盘和拖放分别验收|已实现待测|已测两种模拟器启动，交互与辅助功能待测|
 
 ## 吸收 Woodearth
 
@@ -132,9 +132,9 @@
 |---|---|---|---|---|
 |Models.kt、DownloadEngine.kt，分片与连接|851f2ef · 下载设置和任务选项 TransferOptionsView、RangeTransfer|任务 1–16 个连接，初始分片独立到 64，自动档按大小约每 4 MiB 一路，服务器不满足要求降级|已实现待测|TransferPolicy、ChunkScheduler，设备资源与速度待测|
 |TaskManager.kt，队列|851f2ef · DownloadsView、DownloadEngine|高优先级先入槽，同级保序，运行任务不抢占，批量控制复用原入口，核对速率和分片进度|已实现待测|TransferPolicy，交互待测|
-|Plugin.kt、PluginPack.kt，本地包|9eafcf2 · 首页或设置 → RuleLibraryView、RuleArchive|导入单个 plugin.json 的 ZIP，核对来源、权限和校验值，启停、原包导出、升级、回滚与删除|已实现待测|[自制夹具](../Examples/README.md)，未验证外部包|
+|Plugin.kt、PluginPack.kt，本地包|9eafcf2 · 插件 → 已安装与插件源 → RuleLibraryView、RuleArchive|导入单个 plugin.json 的 ZIP，核对来源、权限和校验值，启停、原包导出、升级、回滚与删除|已实现待测|[自制夹具](../Examples/README.md)，未验证外部包|
 |PluginEngine.kt，授权与解析|9eafcf2 · 规则 → 选画质 → 输入链接 → 授权 → 确认 → 原队列|仅单站 HTTPS、单步 JSON、可选一次性表单、匿名直链，禁止跨站、重定向和未声明权限|已实现待测|d2181c4 · RulePluginTests 用自制包和模拟 HTTPS 从配置、授权测至原队列保存字节，真实服务待测|
-|PluginSource.kt，来源与维护|e7cb24f · 首页 → 用插件解析 → 插件源与订阅，RuleSourcesView、RuleCatalog、RuleLibrary|澜取固定源锁定 URL 与摘要。最多 8 个用户订阅，显式刷新，失败保留旧缓存，限制同主机，禁止跨源更新。本地最多 32 项，前一版本可回滚|已实现待测|RuleCatalogTests，来源发布者签名和 Woodearth 外置包未验证|
+|PluginSource.kt，来源与维护|e7cb24f · 插件 → 已安装与插件源 → 插件源与订阅，RuleSourcesView、RuleCatalog、RuleLibrary|澜取固定源锁定 URL 与摘要。最多 8 个用户订阅，显式刷新，失败保留旧缓存，限制同主机，禁止跨源更新。本地最多 32 项，前一版本可回滚|已实现待测|RuleCatalogTests，来源发布者签名和 Woodearth 外置包未验证|
 |网页与界面脚本|无执行入口|需隔离 WebKit、导航、子资源、桥接、授权与存储|待实现|无，未知规则直接拒绝|
 |NetworkGuard.kt，网络策略|分片与连接 → 新增普通文件仅在 Wi-Fi 下载，DownloadStore、DownloadEngine、RangeTransfer|前台按网络调度并禁止蜂窝，离线排队后自动恢复，手动暂停保持。排除解析、HLS、分轨、BT、上传与后台交接|已实现待测|ea86cda · 测试注入网络变化并核对文件内容与手动暂停，设备切网未测|
 |文件命名、子目录与冲突策略|任务长按 → 任务选项，TransferOptionsView、DownloadDestination|普通文件可选自动编号或遇同名停止，保留原件。无覆盖选项。外部目录先暂存再发布|已实现待测|DownloadEngine 测冲突重试、目录链接、外部复制，文件提供商撤权待测|
@@ -148,4 +148,8 @@
 |LanFetch 73bc93d|启动与任务更新 → DownloadArchive、Keychain|旧任务表和备份迁移、损坏回退、密钥锁定时保护原数据|已实现待测|3681563 · ArchiveTests，Apple 与 Linux 分开计|
 |澜取公开样例 e7cb24f|固定源 → 获取规则 → 解析 → 下载 .meta4 → 按清单下载自制包|仅限本项目固定 HTTPS 路径，检查最终字节与标识|实测通过|[Linux Swift 原队列联网测试](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337553)，界面未自动点按|
 |澜取 e7cb24f|AppModel → DownloadEngine → DownloadArchive|本地下载完成后杀进程，重开核对状态、路径、字节数和存档外层|实测通过|iPhone 17 Pro、iPad Pro 13-inch (M5) 模拟器，见 [日志时间](TEST_REPORT.md)。真机待测|
+|澜取 dda5f19|插件 → [16 份内置插件](../Examples/README.md) → BuiltInPlugin → DownloadRequest|逐项验证示例、数量、去重、JSON 深度、越界和拒绝非法地址。每项限明确格式|实测通过|[Linux 逐个解析与 GitHub 示例真实下载](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796/job/159481519528)，其余格式只测本地解析|
+|澜取 9c54a10|插件 → PluginHubView → 选择输入 → 勾选下载|输入更改清空、禁用、分类搜索、文件导入、前台队列，导入规则另走已安装页|已实现待测|界面与 Swift 解析分开验收|
+|澜取 9c54a10|网盘 → 个人网盘 / 视频平台 → AccountsView|切换、登录、排序、恢复配置，核对失效提示|已实现待测|真实账号待授权|
+|澜取 9c54a10|我的 → 主题 / 设置 / 相关问题 → ThemeView、SettingsView、AccountFAQView|八套主题、深浅外观、自选与恢复、重启与升级，设置分组和帮助展开|已实现待测|真机与辅助功能待验收|
 |[扩展清单](OPEN_SOURCE.md)|FTP/FTPS/SFTP、媒体扩展、BT 兼容与存储|每批先跑本地样例与构建成本评估|待实现|无嵌入外部引擎的结果|

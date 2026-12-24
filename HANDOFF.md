@@ -10,13 +10,19 @@
 |D|[b687372](https://github.com/Darkspace-As/lanfetch/commit/b68737220ae0af82c145b6fbf315ec5b1e744356) Metalink 导入与保存校验|[扩展清单](docs/OPEN_SOURCE.md)。未引入第二个传输引擎|
 |E|[39b82c7](https://github.com/Darkspace-As/lanfetch/commit/39b82c7e2832753bbd2d0ae775d186620c4f9b37) 临时副本与 UC 限制，[73bc93d](https://github.com/Darkspace-As/lanfetch/commit/73bc93d68d4fd2c05e00f2555f0128cfa3ed5a4b) 存档，[3681563](https://github.com/Darkspace-As/lanfetch/commit/3681563fb9aa7f96d02be29c52ea7da356715c89) Apple 类型修复，[6c6b3a6](https://github.com/Darkspace-As/lanfetch/commit/6c6b3a64c58534f2eabe0da145e7834a839d6626) 重启检查|[测试报告](docs/TEST_REPORT.md)，真机与分发尚未验收|
 
+## 0.1.1 (2) · 导航、主题与插件
+
+- [dda5f19](https://github.com/Darkspace-As/lanfetch/commit/dda5f197db6f5b940934fba78d569dcb155202f8) 新增 16 个随应用打包的本地插件，路径和逐项说明见 [内置插件表](Examples/README.md)。
+- [9c54a10](https://github.com/Darkspace-As/lanfetch/commit/9c54a10e992f645638626991d1f54875bd8b97bc) 将视频平台移入网盘，插件独立成第 4 个入口。设置分组、八套主题和相关问题都从「我的」打开。iPhone 紧凑导航和 iPad 宽屏侧栏共用选择状态。
+- [Linux 核心](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796/job/159481519528) 658 项本机测试及 1 项独立联网测试通过。设备包和模拟器的独立结论见 [测试报告](docs/TEST_REPORT.md)。
+
 ## 设备包交付
 
 2026-12-24 在 [74e8068](https://github.com/Darkspace-As/lanfetch/commit/74e8068e76df412b62bafb50ce25724c39a704b9) 构建并校验了 0.1.0 (1) 未签名真机 IPA。交付给请求人，未发布。复现方法和摘要见 [测试报告](docs/TEST_REPORT.md)。本次未修改应用源码，未导入签名凭据。
 
 ## 已核验的里程碑
 
-最新代码 [e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c](https://github.com/Darkspace-As/lanfetch/commit/e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c) [完整 CI 通过](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978)。Apple 专项 10 项通过，独立联网项由 Linux 运行。Xcode 26.3 检查主应用与两个嵌入式扩展，双模拟器回环下载后重新启动，已确认引擎可读回完成记录。后续仅说明文档、打包脚本与工作流有变化，继续开发前以远端分支为准。
+早期基线 [e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c](https://github.com/Darkspace-As/lanfetch/commit/e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c) [完整 CI 通过](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978)。Apple 专项 10 项通过，独立联网项由 Linux 运行。Xcode 26.3 检查主应用与两个嵌入式扩展，双模拟器回环下载后重新启动，已确认引擎可读回完成记录。继续开发前以远端开发分支为准。
 
 
 - [3681563 全工作流](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770) 通过。Xcode 26.3、两个扩展、iPhone 与 iPad 模拟器回环下载、重启和归档保护检查通过。

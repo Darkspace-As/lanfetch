@@ -1,4 +1,34 @@
-# 规则包验证与集成
+# 插件与规则包验证
+
+## 随应用内置的本地解析插件
+
+「插件」页按类别筛选，或搜索名称、标识和字段。每个插件可单独启停。进入插件选择「填入」，可以使用首页输入、选择 UTF-8 文件或填入项目自制示例。选择「本地解析」，核对完整地址，选中需要的文件后加入前台下载。示例的预期文件为 [LanFetch.meta4](../docs/examples/LanFetch.meta4)，不会自动执行清单。
+
+- 只处理粘贴的文字和已选择的文件内容，体积上限 256 KiB，去重后最多 128 项。网页插件读取已有源码中常见的带引号属性，不抓取网页、执行脚本或解析相对路径。JSON 依次检查匹配字段，最多 32 层。
+- 地址必须为常规域名的公开 HTTPS 文件直链，路径只含英文字母、数字和 `._~/-`。不接受查询参数、片段、端口、IP、内嵌凭据或目录。服务需要跳转、会话或签名直链时请选择原生平台入口。GitHub 原文件仅适用于能匿名访问的公开文件。
+- 解析无网络访问。结果初始不勾选。更改输入或停用会撤销原结果，只有选中的地址会提交给原有队列。传输不携带登录信息或跟随跳转，只保存你有权获取的文件。
+- 内置内容由澜取项目编写，遵循 AGPL-3.0-or-later。[加载器](../CloudnKit/Sources/CloudnKit/Plugins/BuiltInPlugin.swift) 只读取 SwiftPM 包内目录。更新规则需要重新构建。外部包和订阅无法写入该目录。修改时同步更新 [逐项测试](../CloudnKit/Tests/CloudnKitTests/BuiltInPluginTests.swift)。
+
+|分类|仓库中的插件内容|识别范围|
+|---|---|---|
+|清单|[直链清单](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/direct.json)|每行一个公开 HTTPS 文件地址|
+|开发|[GitHub 原文件](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/github.json)|公开仓库的 blob 链接转为 raw 地址|
+|文档|[Markdown 图片](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/markdown-images.json)|提取行内图片的原始地址|
+|文档|[Markdown 附件](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/markdown-links.json)|提取行内链接，忽略图片|
+|网页|[网页图片](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/html-images.json)|读取 img 的 src 或 data-src|
+|网页|[网页链接](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/html-files.json)|读取 a 标签中的 href|
+|网页|[网页媒体](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/html-media.json)|读取 video、audio 和 source 的 src|
+|网页|[网页字幕](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/html-captions.json)|读取 track 标签中的字幕地址|
+|清单|[RSS 附件](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/rss.json)|提取 enclosure 的 url 属性|
+|清单|[站点地图](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/sitemap.json)|提取 XML 中的 loc 地址|
+|开发|[JSON 下载项](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/json-download.json)|提取 download_url 字段|
+|开发|[JSON 图集](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/json-images.json)|提取 images 数组中的图片直链|
+|开发|[JSON 文件列表](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/json-files.json)|提取对象中的 url 字段|
+|文档|[网址快捷方式](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/internet-shortcut.json)|读取 .url 文件中的 URL 行|
+|文档|[网页位置文件](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/webloc.json)|读取 XML 格式 .webloc 的 URL|
+|清单|[OPML 订阅](../CloudnKit/Sources/CloudnKit/Plugins/Builtins/opml.json)|读取 outline 中的 xmlUrl 源地址|
+
+## 单步规则包
 
 下表的本地授权测试样例由 LanFetch 项目创建，使用 AGPL-3.0-or-later。包中只有 plugin.json。`files.example.org` 是保留的示例域名，只有 XCTest 里的 URLProtocol 会返回测试数据。在应用中导入样例可以检查安装、权限、配置和回滚，实际网络解析需改用自有 HTTPS 服务。勿输入个人密码或真实网站令牌。
 
@@ -10,7 +40,7 @@
 
 ## 从固定源运行公开规则
 
-1. 首页 → 用插件解析 → 插件源与订阅 → 澜取固定源。点“刷新清单”，核对 [官方清单](../docs/examples/official.json)。固定源只有项目自制的“澜取公开文件示例”。
+1. 插件 → 已安装与插件源 → 插件源与订阅 → 澜取固定源。点“刷新清单”，核对 [官方清单](../docs/examples/official.json)。固定源只有项目自制的“澜取公开文件示例”。
 2. 选择“获取并审阅”。核验 [lanfetch-public.wdplugin](../docs/examples/lanfetch-public.wdplugin) 的 SHA-256 为 `3b5d13120e9b386070dcf00fbb8c5ea5440afccb7466d8617579b319de8ac769`。权限为访问 raw.githubusercontent.com 与下载，无登录。这个公共主机承载许多项目，请同时核对输入和结果路径。
 3. 允许安装，进入“输入链接并解析”。只粘贴下面这个地址。这个样例无需授权码。
 
@@ -30,7 +60,7 @@ https://raw.githubusercontent.com/Darkspace-As/lanfetch/34006e73de2b21ef6f126f7a
 ## 验证已实现的部分
 
 - 在 [CloudnKit](../CloudnKit) 目录执行 `swift test --filter RulePluginTests`。[测试](../CloudnKit/Tests/CloudnKitTests/RulePluginTests.swift) 使用独立协议桩，未连外网。下载经过 DownloadEngine、StreamingSession 和文件发布检查。
-- iPhone 或 iPad 上打开首页 → 用插件解析 → 从文件导入。先导入 sample，审阅本地文件名、版本、散列、权限和登录位置，再启用。选择 hd，关闭并重开，核对配置仍在。禁用后不可新开解析。
+- iPhone 或 iPad 上打开插件 → 已安装与插件源 → 从文件导入。先导入 sample，审阅本地文件名、版本、散列、权限和登录位置，再启用。选择 hd，关闭并重开，核对配置仍在。禁用后不可新开解析。
 - 再导入 sample-v2。核对再次询问权限、禁用状态和配置保留，尝试重新导入较旧版本应被拒绝。使用回滚按钮并确认。导出当前版本，文件 SHA-256 应与 sample 一致。移除后重启确认不再出现。sample-deflate 与 sample 版本相同，单独验证时请先移除本地旧条目。
 - 第三方兼容性尚待逐包审查。[Woodearth 的包定义](https://github.com/TinyXit/woodearth-downloader/blob/225d661e0dc5127d991a1378f53377f1457e795e/app/src/main/java/com/woodearth/downloader/core/plugin/PluginPack.kt) 还允许可选图标与说明。此版会拒绝这些额外条目，以及脚本、导航或多步骤定义。权限采用澜取接受的精确集合。未声明的账号、存储、全站网络等能力不可用。
 

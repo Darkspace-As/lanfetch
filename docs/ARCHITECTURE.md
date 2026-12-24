@@ -11,12 +11,12 @@
 |结果与选择|VideoParseResult、ShareFile、GitHubViews、TorrentView、MetalinkView|只有可选资源产生 DownloadRequest。受限条目在发起解析之前返回错误|
 |任务与存储|DownloadStore → DownloadEngine → RangeTransfer、HLSTransfer、TorrentTransfer|一个任务列表，每个任务独立工作目录和运行标识。后台传输经 BackgroundTransfers 交回同一引擎。上传复用 UploadStore|
 |后处理与本地文件|MediaTools、LivePhoto、FilePreview、LocalFilesView|原生合轨、转封装和导出路径保留。文件页读取 Documents，跳过隐藏项和符号链接。外部文件夹从系统授权书签访问|
-|扩展|RuleLibraryView、RuleLibrary、RulePlugin、RuleSession|只开放可审计的单步规则子集，最后向原队列提交无登录头的直链|
-|界面|AppTabView 与原 SwiftUI 页面|iOS 18 起可适配侧边栏，17 回退 TabView。系统导航和材质随系统渲染。保留深浅色、大字布局和减少动画处理，待 VoiceOver 实机检查|
+|扩展|RuleLibraryView、RuleLibrary、RulePlugin、RuleSession|外部包只开放单步 JSON 规则，内置规则读取 SwiftPM 资源，均向原队列提交受限直链|
+|界面|AppTabView 与原 SwiftUI 页面|紧凑宽度和 iOS 17 使用六项悬浮栏，iPadOS 18 起宽屏可适配侧边栏。系统导航和材质随系统渲染。保留深浅色、大字布局和减少动画处理，待 VoiceOver 实机检查|
 
 ## 02 · 身份与授权
 
-工程初始开发版本 0.1.0 (1)，显示“澜取”。三 target 使用自动签名，团队留空。需要开发团队注册标识和相应能力，确认目标前缀可用。
+当前开发版本 0.1.1 (2)，显示“澜取”。三 target 使用自动签名，团队留空。需要开发团队注册标识和相应能力，确认目标前缀可用。
 
 |用途|标识或构建设置|
 |---|---|
@@ -64,3 +64,15 @@ OAuth 使用 ASWebAuthenticationSession、PKCE、state 和回调地址校验。�
 [RuleCatalog](../CloudnKit/Sources/CloudnKit/Plugins/RuleCatalog.swift) 固定到 [澜取清单 88eee39](https://github.com/Darkspace-As/lanfetch/blob/88eee396be351f9898e4aa7c0283517526342901/docs/examples/official.json) 及其编译期 SHA-256。固定源只列本项目制作、已核对源码和授权的公开文件规则，不代理上游第三方插件仓库。清单更新通过新构建显式变更固定引用。自定义源按完整 URL 区分，最多 8 个，不自动刷新、安装或升级。
 
 每个清单 ≤256 KiB、至多 64 项，必须提供唯一 ID、版本、名称、作者、许可、同站 HTTPS 包地址和 SHA-256。获取前后均核对选中条目。网络失败或格式错误保留上一次有效缓存，损坏的本地清单可单独重置。规则包按来源绑定，禁止同一 ID 跨源更新。安装时继续校验包内声明并要求确认，允许升级和明确回滚。用户源的元数据和摘要由发布者提供，未实现签名信任链，用户需自行核实来源和权限。清单和软件包禁止重定向、端口、IP 字面量、认证参数和共享会话。主机名检查未提供 DNS 地址级隔离。
+
+## 07 · 六区导航与主题
+
+[AppTabView](../Cloudn/App/CloudnApp.swift) 以 AppModel.selectedTab 统一键盘、深链与点按。紧凑布局保留访问过的导航栈，隐藏未选页面并阻止其触控与读屏。键盘出现时收起悬浮栏，减少透明度开启时改用实色。网盘与视频平台沿用同一组 AccountStore 和 PlatformLayout 偏好，备份与帮助由「我的」提供。
+
+[AppPalette 与 PaletteStore](../Cloudn/Views/Components/Theme.swift) 为纸色、背景、分隔线、内容文字与图标提供明暗配对。主题标识写入 `paletteID`，首次升级保留原 `accentHex`。切换主题会恢复该主题的强调色，自选颜色可单独覆盖，继续使用原有对比度处理。外观跟随系统或独立设定。
+
+## 08 · 内置插件与外部订阅隔离
+
+[PluginHubView](../Cloudn/Views/Resolve/PluginHubView.swift) 只通过 [BuiltInPlugin](../CloudnKit/Sources/CloudnKit/Plugins/BuiltInPlugin.swift) 读取 CloudnKit 资源。每条规则包含版本、界面信息、预先审查的格式和示例。在本机限制输入字节数、JSON 深度和结果数。预览不选中任何结果，编辑输入和停用会使此前的异步解析结果失效。
+
+选中项经 RuleCatalog.address 校验，使用单地址 restrictedURLs，不带账号和刷新来源。只允许前台单地址传输，拒绝重定向。域名格式检查无法证明服务归属或解析后的 IP 范围，下载前仍需核实实际目标。外部规则的安装、授权、版本和回滚沿用原有的独立流程，见 [插件清单与用例](../Examples/README.md)。

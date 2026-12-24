@@ -2,7 +2,7 @@
 
 LanFetch — 原生多来源下载、网盘管理与插件扩展工具
 
-当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.1.0 (1)，尚未签名发行。开发分支 [codex/ios-cloudn-foundation](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) 保留原工程与 scheme 名称 Cloudn。
+当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.1.1 (2)，尚未签名发行。开发分支 [codex/ios-cloudn-foundation](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) 保留原工程与 scheme 名称 Cloudn。
 
 [已验证的代码 e7cb24f](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978) 通过 Swift 核心测试和 Xcode 26.3 构建。在 iPhone 与 iPad 模拟器完成回环下载、文件核对和重启后任务读取。真机与后台未验收，具体设备、用例及未覆盖部分见 [测试报告](docs/TEST_REPORT.md)。
 
@@ -21,10 +21,12 @@ open Cloudn.xcodeproj
 ## 使用入口
 
 - 首页支持链接、分享文字、批量、短链、GitHub、种子与浏览器。结果页按实际资源提供格式和档位。Metalink 可选文件和查看镜像，校验通过后保存。可用[自制测试清单](docs/examples/LanFetch.meta4)下载两个示例规则包。
-- 任务页提供分组和批量操作。设置中的分片与连接控制新任务策略，长按普通文件任务打开“任务选项”，调整文件名、子目录、同名策略、连接、分片和优先级。新普通文件可选仅 Wi-Fi，受限请求留在前台。
-- 网盘页提供账号与个人盘，登录方式、管理、转存和离线操作按服务区分。文件页可搜索、预览、分享、拖出或导出应用 Documents 中的文件。
-- 我的提供账号、备份、设置、外观、更新和诊断。[规则插件](Examples/README.md) 支持本地导入、澜取固定源和用户自定义订阅。当前只支持单步 JSON 子集。公开样例可以匿名下载本仓库的文件，带授权的样例用本地测试桩，暂未开放脚本。
-- iPad 可使用系统自适应侧边栏，Command + 1 至 5 切换区域，文件页 Command + R 刷新。旧系统保留标签栏。
+- 任务页提供分组和批量操作。「我的 → 设置 → 下载与保存」中的分片与连接控制新任务策略，长按普通文件任务打开“任务选项”，调整文件名、子目录、同名策略、连接、分片和优先级。新普通文件可选仅 Wi-Fi，受限请求留在前台。
+- 网盘页顶部在「个人网盘」和「视频平台」之间切换。右上角调整当前分组的排序与显示。登录方式、管理、转存和离线操作按服务区分。
+- 插件页可以按类别筛选或搜索 [16 个内置解析插件](CloudnKit/Sources/CloudnKit/Plugins/Builtins)。选「GitHub 原文件 → 填入 → 填入示例 → 本地解析」，核对地址并勾选后加入下载。「已安装与插件源」保留 [.wdplugin 导入、订阅、配置和回滚](Examples/README.md)，限单步 JSON 规则。
+- 文件页可搜索、预览、分享、拖出或导出应用 Documents 中的文件。
+- 我的 → 主题提供八套配色、深浅模式与自选颜色。设置分为任务与资源、个性化和应用。登录说明和凭据安全说明见「相关问题」。账号的加密导出与恢复仍在「我的」。
+- 紧凑宽度下使用六项悬浮栏，iPad 宽屏在 iPadOS 18 及以上使用系统自适应侧边栏。Command + 1 至 6 切换区域，文件页 Command + R 刷新。
 
 ## 开发与验证
 
@@ -33,7 +35,7 @@ bash scripts/test-core.sh
 bash scripts/simulator.sh
 ```
 
-核心脚本使用本地回环服务器，模拟器脚本需 macOS、Xcode 26、可用的 iPhone 和 iPad 模拟器。请先停止手动启动的 8765 测试服务。测试脚本会向所选模拟器安装调试构建并写入测试文件，请使用干净测试环境。[CI](.github/workflows/ios.yml) 只读检出开发分支，无打包发布步骤。版本检查指向本仓库 Releases。
+核心脚本使用本地回环服务器，模拟器脚本需 macOS、Xcode 26、可用的 iPhone 和 iPad 模拟器。请先停止手动启动的 8765 测试服务。测试脚本会向所选模拟器安装调试构建并写入测试文件，请使用干净测试环境。[CI](.github/workflows/ios.yml) 只读检出开发分支，按提交尾注选择是否生成加密交付的未签名设备包，不会自动发布。版本检查指向本仓库 Releases。
 
 |资料|内容|
 |---|---|

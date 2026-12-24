@@ -2,7 +2,15 @@
 
 [开发分支](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) · [Actions](https://github.com/Darkspace-As/lanfetch/actions/workflows/ios.yml)。当前工作站是 Windows，未安装 Xcode 或 Swift。核心测试实际由 GitHub 托管的 Swift 工具链执行，iOS 构建与启动由托管 Mac 执行。下表按 job 记录，个别绿色 job 所在的总工作流未通过，不能混用不同版本的结论。
 
-## iOS 真机包
+## 0.1.1 (2) · 六区导航与内置插件
+
+[9c54a10 的开发分支工作流](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796) 含 [内置规则提交](https://github.com/Darkspace-As/lanfetch/commit/dda5f197db6f5b940934fba78d569dcb155202f8)。
+
+- [Linux Swift](https://github.com/Darkspace-As/lanfetch/actions/runs/51598621796/job/159481519528) 共发现 659 项。658 项本机执行通过，联网项另行启用，在 13:54 UTC 通过。BuiltInPluginTests 逐个读取 16 份插件示例，验证精确 URL、空请求头、无后台接管、错误域名、超限、去重、深度和输入匹配。联网项将内置 GitHub 规则转出的文件和固定源规则的结果分别送入原队列，与仓库样本比对。
+- 本机按 AppPalette 的 sRGB 值计算预设配色。八个主题、两种外观、三级正文在纸色和卡片上的最小对比度约为 4.64∶1。未覆盖透明材质、用户自选色、屏幕实际显示或读屏操作。
+- 验收时从「插件」打开「GitHub 原文件」，填入示例并解析。确认初始未选中、编辑后失效、停用重开仍停用。重新启用选中下载，对照 Examples/README.md 核验文件。分别验证「网盘」两种平台登录与排序、备份导入、相关问题展开、主题自选色与重启恢复、大小窗口切换和 Command + 1 至 6。截图不代表手动交互验收。
+
+## 0.1.0 (1) · iOS 真机包
 
 提交 [74e8068](https://github.com/Darkspace-As/lanfetch/commit/74e8068e76df412b62bafb50ce25724c39a704b9) 的 [device-ipa 作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51591752378/job/159458581097) 于 2026-12-24 通过。与 e7cb24f 相比仅有文档、脚本和 CI 变动。690049b 首轮构建后的 lipo 参数顺序错误已修复。以下结果对应设备打包作业，模拟器验证独立列出。
 
@@ -11,7 +19,7 @@
 - 在装有 Xcode 的 Mac 上运行 `bash scripts/package-ipa.sh` 可在 build 目录生成未签名设备包。开发分支推送只有在提交说明含 IPA-Recipient 公共证书尾注时才执行该作业。仅上传加密的临时 CI 产物，保留一天，无自动 Release。
 - 无真机签名、安装或运行结论。开发设备签名需为三个 target 配置自己的团队和相应能力，参阅 [Apple 开发描述文件说明](https://developer.apple.com/help/account/provisioning-profiles/create-a-development-provisioning-profile)。
 
-## 当前代码结论
+## 早期基线结论
 
 [e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c](https://github.com/Darkspace-As/lanfetch/commit/e7cb24f9f81497a5be87e5d5c9cbccd6b7a5d63c) 的 [完整工作流](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978) 于 2026-12-24 12:56 UTC 成功。Linux 跑通 656 项，含 1 项独立联网校验。Apple 专项 11 项中离线 10 项通过，联网 1 项按设计跳过，零失败。Xcode 26.3 构建主应用、CloudnShare 与 CloudnWidget，检查两个嵌入式扩展后在全新模拟器安装 Debug 产物。
 

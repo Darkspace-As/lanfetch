@@ -9,6 +9,7 @@
 ## 接续开发
 
 - 先读 HANDOFF.md、docs/TEST_REPORT.md 与 docs/CAPABILITY_MATRIX.md。检查当前 worktree、远端、分支和未提交变更后再操作。需要并行时隔离模块或 worktree。
-- 默认运行 `bash scripts/test-core.sh`。Apple 专项在 CloudnKit 下执行 `swift test --filter 'RulePluginTests|ArchiveTests'`。界面或签名变更用干净的 iPhone 和 iPad 模拟器执行 `bash scripts/simulator.sh`，保留 job 链接。CI 只验证开发分支代码，不自动发布。
+- 默认运行 `bash scripts/test-core.sh`。Apple 专项在 CloudnKit 下执行 `swift test --filter 'BuiltInPluginTests|RulePluginTests|RuleCatalogTests|ArchiveTests'`。界面或签名变更用干净的 iPhone 和 iPad 模拟器执行 `bash scripts/simulator.sh`，保留 job 链接。CI 只验证开发分支代码，不自动发布。
 - 扩展接入已有 DownloadRequest / DownloadEngine。授权、重定向、缓存与存储在请求和落盘时检查。不得把网页会话、Cookie 或 Token 暴露给插件、镜像、共享容器或诊断。
 - 新协议和处理库按 docs/OPEN_SOURCE.md 的选择记录逐项试验。Android、Windows 和 macOS 客户端留待后续独立项目。不得清除用户原件或私自迁移其他应用容器。
+- 内置插件随 SwiftPM 资源装入，规则变更同步维护 Examples/README.md、BuiltInPluginTests 与打包校验。仅在干净的测试模拟器上运行 `LANFETCH_UI_CHECK=1 bash scripts/simulator.sh` 采集界面。
