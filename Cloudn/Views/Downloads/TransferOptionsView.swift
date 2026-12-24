@@ -66,7 +66,7 @@ struct TransferOptionsView: View {
                     }
                 }
             }
-            .navigationTitle("任务选项")
+            .nativePage("任务选项", inline: true)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

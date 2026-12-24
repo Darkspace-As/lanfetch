@@ -428,7 +428,10 @@ final class AppModel {
 extension AppModel {
     /// CI 只使用回环地址和测试服务器生成的确定性字节，不接收外部 URL 参数。
     func runLocalDownloadCheckIfRequested() {
+        let fixture = "http://127.0.0.1:8765/file/5242919"
         if ProcessInfo.processInfo.arguments.contains("-LanFetchReopenCheck") {
+            guard bookmarks.isBookmarked(fixture), bookmarks.history.first?.text == fixture,
+                  bookmarks.history.filter({ $0.text == fixture }).count == 1 else { return }
             guard settings.palette.id == "jade", settings.accentHex == "324EAD",
                   settings.appearance == .dark else { return }
             settings.palette = .clay
@@ -448,6 +451,19 @@ extension AppModel {
         guard ProcessInfo.processInfo.arguments.contains("-LanFetchLocalCheck") else { return }
         settings.acceptedNotice = true
         settings.notifyOnFinish = false
+        bookmarks.add(title: "本机测试", text: fixture, source: "测试")
+        bookmarks.record(title: "记录", text: fixture, source: "测试")
+        bookmarks.record(title: "记录更新", text: fixture, source: "测试")
+        // In-memory fixtures only. Do not save these to AccountVault or contact any provider.
+        do {
+            let instant = Date(timeIntervalSinceReferenceDate: 800)
+            let primary = Account(cookie: "invalid-primary", nickname: "测试主账号", updatedAt: instant)
+            let extra = Account(cookie: "invalid-extra", nickname: "测试附加账号", updatedAt: instant)
+            let password = UUID().uuidString
+            let backup = try AuthBackup.export([.quark: primary], extras: [.quark: [extra]], passphrase: password)
+            let restored = try AuthBackup.decrypt(backup, passphrase: password)
+            guard restored.count == 2, restored.accounts[.quark] == primary, restored.extras[.quark] == [extra] else { return }
+        } catch { return }
 
         // 在干净模拟器的进程内检查打包后的资源与外观偏好，重启后会再次读回。
         do {
@@ -478,7 +494,7 @@ extension AppModel {
             if tab == .platforms && platformGroup != (path.hasSuffix("/videos") ? .videos : .drives) { return }
             if tab == .files && fileLocation != (path.hasSuffix("/cloud") ? .cloud : .local) { return }
         }
-        downloads.enqueue(DownloadRequest(url: "http://127.0.0.1:8765/file/5242919",
+        downloads.enqueue(DownloadRequest(url: fixture,
                                           fileName: "lanfetch-check.bin", source: "本机测试"))
     }
 }

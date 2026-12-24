@@ -297,6 +297,7 @@ struct ResolveView: View {
                 open(text: text)
             }
         }
+        .accessibilityIdentifier("home.paste")
         .buttonBorderShape(.capsule)
         .tint(Self.pasteTint)
         .controlSize(.regular)

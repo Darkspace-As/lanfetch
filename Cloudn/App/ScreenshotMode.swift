@@ -148,6 +148,11 @@ enum ScreenshotMode {
             writeDownloads(support: support, port: port)
             seedAccounts()
         }
+        #if targetEnvironment(simulator)
+        if screen == .uiTest, port > 0 {
+            UIPasteboard.general.string = "http://127.0.0.1:\(port)/Clipboard.bin?size=16384"
+        }
+        #endif
         if screen == .clipboard {
             // 应用自己写进去的不算「处理过」：解析页照常提示
             UIPasteboard.general.string = "7.94 复制打开抖音，看看【山野散步的作品】雨后的西湖 https://v.douyin.com/iRNBho6/ 07/12 Gbq:/"

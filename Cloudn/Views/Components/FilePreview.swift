@@ -12,6 +12,8 @@ struct FilePreviewView: View {
     let url: URL
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var chromeVisible = true
     @State private var player: AVPlayer?
     /// 下滑关闭：手指往下拖的距离
@@ -65,16 +67,33 @@ struct FilePreviewView: View {
                 content.dismissDragEffect(dragY)
                 if chromeVisible && dragY == 0 { topBar.transition(.opacity) }
             } else {
-                // 播放器顶部有它自己的画中画 / 音量按钮，操作栏放在画面之外，不叠在一起
-                VStack(spacing: 0) {
-                    topBar.opacity(dragY > 0 ? 0 : 1)
-                    content.frame(maxHeight: .infinity).dismissDragEffect(dragY)
+                NavigationStack {
+                    content
+                        .frame(maxHeight: .infinity)
+                        .dismissDragEffect(dragY)
+                        .navigationTitle(url.lastPathComponent)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .modifier(NativeEdges())
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("关闭", systemImage: "xmark") { dismiss() }
+                                    .accessibilityIdentifier("preview.close")
+                            }
+                            ToolbarItem(placement: .principal) { title }
+                            ToolbarItemGroup(placement: .topBarTrailing) {
+                                if MediaTools.canSaveToPhotos(url) {
+                                    Button("保存到相册", systemImage: "photo.badge.arrow.down") { saveToPhotos() }
+                                }
+                                ShareLink(item: url)
+                                moreActions
+                            }
+                        }
                 }
             }
         }
         .statusBarHidden(immersive && !chromeVisible)
         .task(id: chromeVisible) { await autoHideChrome() }
-        .animation(.easeInOut(duration: 0.2), value: chromeVisible)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: chromeVisible)
         .preferredColorScheme(immersive ? .dark : nil)
         .presentationBackground(.clear)
         .task {
@@ -93,7 +112,7 @@ struct FilePreviewView: View {
 
     /// 视频播放中，操作栏显示 3 秒后自动隐藏（跟系统播放控件的节奏一致）
     private func autoHideChrome() async {
-        guard chromeVisible, isVideo else { return }
+        guard chromeVisible, isVideo, !UIAccessibility.isVoiceOverRunning else { return }
         try? await Task.sleep(for: .seconds(3))
         guard !Task.isCancelled, (player?.rate ?? 0) > 0 else { return }
         chromeVisible = false
@@ -104,7 +123,7 @@ struct FilePreviewView: View {
             if DismissDrag.shouldDismiss(distance, velocity) {
                 dismiss()
             } else {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { dragY = 0 }
+                withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85)) { dragY = 0 }
             }
         })
     }
@@ -141,54 +160,59 @@ struct FilePreviewView: View {
         return [ext.isEmpty ? nil : ext, size > 0 ? ByteFormat.string(size) : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private var topBar: some View {
-        HStack(spacing: 10) {
-            Button { dismiss() } label: { IconView(.close, size: 15) }
-                .buttonStyle(PreviewBarButtonStyle(dark: immersive))
-                .accessibilityLabel("关闭")
-            VStack(spacing: 2) {
-                Text(url.lastPathComponent)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if !meta.isEmpty {
-                    Text(meta).font(.caption2.monospacedDigit()).opacity(0.65)
-                }
+    private var title: some View {
+        VStack(spacing: 2) {
+            Text(url.lastPathComponent).font(.subheadline.weight(.semibold))
+                .lineLimit(1).truncationMode(.middle)
+            if !meta.isEmpty {
+                Text(meta).font(.caption2.monospacedDigit()).lineLimit(1).foregroundStyle(.secondary)
             }
-            .foregroundStyle(immersive ? Color.white : Color.ink)
-            .frame(maxWidth: .infinity)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var moreActions: some View {
+        Menu {
+            if converted != nil {
+                Button("转换后的 MP4 加入下载", systemImage: "arrow.down.circle") { saveConverted() }
+                    .disabled(savingConverted)
+            }
+            Button("在「文件」中查看", systemImage: "folder") {
+                DownloadsView.revealInFiles(url.deletingLastPathComponent())
+            }
+            Button("复制文件名", systemImage: "doc.on.doc") {
+                Clipboard.copy(url.lastPathComponent)
+                app.show("已复制文件名")
+            }
+        } label: {
+            Label("更多", systemImage: "ellipsis").labelStyle(.iconOnly)
+        }
+    }
+
+    /// Full-screen media retains tap-to-hide chrome and the AVPlayer controls underneath.
+    private var topBar: some View {
+        HStack(spacing: 4) {
+            Button("关闭", systemImage: "xmark") { dismiss() }
+                .accessibilityIdentifier("preview.close")
+            title.foregroundStyle(.white).frame(maxWidth: .infinity)
             if mode == .player, FileNames.kind(of: url.lastPathComponent) == .video {
                 RotateButton()
             }
-            // 保存到相册放在顶栏上（以前在「…」里），预览完直接存
             if MediaTools.canSaveToPhotos(url) {
-                Button { saveToPhotos() } label: { IconView(.download, size: 16) }
-                    .buttonStyle(PreviewBarButtonStyle(dark: immersive))
-                    .accessibilityLabel("保存到相册")
+                Button("保存到相册", systemImage: "photo.badge.arrow.down") { saveToPhotos() }
             }
-            ShareLink(item: url) { IconView(.share, size: 16) }
-                .buttonStyle(PreviewBarButtonStyle(dark: immersive))
-                .accessibilityLabel("分享")
-            Menu {
-                if converted != nil {
-                    Button { saveConverted() } label: { Label("转换后的 MP4 加入下载", glyph: .download) }
-                        .disabled(savingConverted)
-                }
-                Button { DownloadsView.revealInFiles(url.deletingLastPathComponent()) } label: { Label("在「文件」中查看", glyph: .folder) }
-                Button { Clipboard.copy(url.lastPathComponent); app.show("已复制文件名") } label: { Label("复制文件名", glyph: .paste) }
-            } label: { IconView(.more, size: 16) }
-                .buttonStyle(PreviewBarButtonStyle(dark: immersive))
-                .accessibilityLabel("更多")
+            ShareLink(item: url)
+            moreActions
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
+        .buttonStyle(PreviewBarButtonStyle(dark: true))
+        .labelStyle(.iconOnly)
+        .padding(.horizontal, 12).padding(.vertical, 6)
         .background {
-            if immersive {
-                LinearGradient(colors: [.black.opacity(0.65), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea(edges: .top)
+            if opaque {
+                Color.black.ignoresSafeArea(edges: .top)
             } else {
-                (immersive ? Color.black : Color.paper).ignoresSafeArea(edges: .top)
+                LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: .top)
             }
         }
     }
@@ -334,17 +358,24 @@ struct FilePreviewView: View {
     }
 }
 
-/// 预览页顶栏的圆形按钮（深色画面上用半透明黑底）
 struct PreviewBarButtonStyle: ButtonStyle {
     var dark: Bool
+    @Environment(\.accessibilityReduceTransparency) private var opaque
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let control = configuration.label
+            .font(.body.weight(.medium))
             .foregroundStyle(dark ? Color.white : Color.ink)
-            .frame(width: 38, height: 38)
-            .background(dark ? AnyShapeStyle(Color.white.opacity(0.14)) : AnyShapeStyle(Color.fillMuted), in: Circle())
-            .contentShape(Circle().inset(by: -4))
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
             .opacity(configuration.isPressed ? 0.6 : 1)
+        if opaque {
+            control.background(dark ? Color.black : Color.surface, in: Circle())
+        } else if #available(iOS 26.0, *) {
+            control.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            control.background(.regularMaterial, in: Circle())
+        }
     }
 }
 

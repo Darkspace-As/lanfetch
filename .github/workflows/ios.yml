@@ -19,6 +19,7 @@ jobs:
       - name: Exercise pinned LanFetch HTTPS sample through the native queue
         run: cd CloudnKit && LANFETCH_TEST_OFFICIAL=1 swift test --skip-build --filter RuleCatalogTests.testFirstPartyOnline
   simulator:
+    if: "!contains(github.event.head_commit.message, '[interaction-only]')"
     # Requeue on the alternate simulator pool if no arm64 host accepts a job.
     runs-on: ${{ (github.run_attempt > 1 || contains(github.event.head_commit.message, '[simulator-intel]')) && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 110
@@ -44,8 +45,9 @@ jobs:
           retention-days: 1
 
   interaction:
+    if: "!contains(github.event.head_commit.message, '[simulator-only]')"
     runs-on: ${{ (github.run_attempt > 1 || contains(github.event.head_commit.message, '[simulator-intel]')) && 'macos-15-intel' || 'macos-26' }}
-    timeout-minutes: 80
+    timeout-minutes: 95
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -60,12 +62,13 @@ jobs:
           print(next(d["udid"] for key, ds in reversed(list(json.load(sys.stdin)["devices"].items()))
                      if "iOS-" in key for d in ds if d["name"].startswith("iPhone")))')
           xcrun simctl boot "$device"
+          set -o pipefail
           xcodebuild -project Cloudn.xcodeproj -scheme Cloudn -configuration Debug \
             -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/interactions \
             CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=YES -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 \
             -maximum-test-execution-time-allowance 1800 -only-testing:LanFetchUITests test \
-            | grep -E 'Test [Cc]ase|Test Suite|Executed |error:|warning:|failed| t = |TEST (SUCCEEDED|FAILED)'
+            | grep -E 'Test [Cc]ase|Test Suite|Executed |error:|warning:|failed| t = |TEST (SUCCEEDED|FAILED)|XCTAssert|Missing '
 
   device-ipa:
     if: "contains(github.event.head_commit.message, 'IPA-Recipient: ')"

@@ -67,7 +67,7 @@ struct RuleSourcesView: View {
                     Button("移除订阅", role: .destructive) { apply { try app.ruleCatalog.remove(source.id) } }
                 }
             }
-            ForEach(source.offers) { item in
+            ForEach(source.offers, id: \.versionID) { item in
                 DisclosureGroup {
                     offer(item, source: source)
                 } label: {
@@ -82,6 +82,7 @@ struct RuleSourcesView: View {
         let installed = app.rules.entries.first { $0.id == item.id }
         return VStack(alignment: .leading, spacing: 5) {
             Text("\(item.author) · \(item.license)").font(.caption)
+            Text(verbatim: item.id).font(.caption.monospaced()).textSelection(.enabled)
             Text(verbatim: item.url).font(.caption).textSelection(.enabled)
             Text(verbatim: item.sha256).font(.caption.monospaced()).textSelection(.enabled)
             if let installed, installed.current.catalogAddress != source.id {

@@ -18,6 +18,8 @@ import FoundationNetworking
         public let url: String
         public let sha256: String
         public let license: String
+        /// Keep id as the rule identity. Every version must have its own row in the source.
+        public var versionID: String { "\(id)@\(version)" }
     }
 
     public struct Feed: Identifiable, Sendable {
@@ -176,7 +178,7 @@ import FoundationNetworking
         let url = try address(source)
         guard data.count <= 256 * 1024, source != official || SHA256Hasher.hex(data) == expected,
               let result = try? JSONDecoder().decode(Manifest.self, from: data), result.version == 1,
-              result.plugins.count <= 64, Set(result.plugins.map(\.id)).count == result.plugins.count else {
+              result.plugins.count <= 64, Set(result.plugins.map(\.versionID)).count == result.plugins.count else {
             throw CloudnError("清单版本、大小、摘要或条目有误")
         }
         for entry in result.plugins {
@@ -188,7 +190,10 @@ import FoundationNetworking
                   labels.allSatisfy({ !$0.trimmed.isEmpty && $0.count <= 80 && $0.rangeOfCharacter(from: .controlCharacters) == nil })
             else { throw CloudnError("规则缺少有效许可、作者、版本或 SHA-256") }
         }
-        return result.plugins
+        return result.plugins.sorted {
+            if $0.id == $1.id { return $0.version > $1.version }
+            return $0.id < $1.id
+        }
     }
 
     /// 每次只请求明确操作的地址，清单和安装包均无 Cookie、凭据、重定向或共享缓存。

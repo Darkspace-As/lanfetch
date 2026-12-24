@@ -72,6 +72,38 @@ final class RuleCatalogTests: XCTestCase {
         XCTAssertEqual(RuleLibrary(directory: dir).entries.first?.current.catalogAddress, "direct:" + url)
     }
 
+    @MainActor func testSelectableVersionsKeepArchiveChecksAndRollback() async throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let catalogs = RuleCatalog(directory: dir)
+        let library = RuleLibrary(directory: dir)
+        let bytes = try ["sample", "sample-v2"].map {
+            try Data(contentsOf: root.appendingPathComponent("Examples/\($0).wdplugin"))
+        }
+        let offers: [[String: Any]] = try bytes.map { data in
+            let package = try RuleLibrary.Package(data: data, filename: "test.wdplugin")
+            return ["id": package.id, "version": package.version, "name": package.name,
+                    "author": "LanFetch", "license": "AGPL-3.0-or-later", "sha256": package.checksum,
+                    "url": "https://files.example.org/\(package.version).wdplugin"]
+        }
+        try catalogs.add(source)
+        try catalogs.cache(JSONSerialization.data(withJSONObject: ["version": 1, "plugins": offers]), source: source)
+        let options = try XCTUnwrap(RuleCatalog(directory: dir).feeds.last?.offers)
+        XCTAssertEqual(options.map(\.version), [2, 1])
+        XCTAssertEqual(Set(options.map(\.versionID)).count, 2)
+        let latest = try XCTUnwrap(options.first)
+        let first = try XCTUnwrap(options.last)
+        XCTAssertThrowsError(try catalogs.verify(bytes[0], offer: latest, from: source))
+        let oldPackage = try catalogs.verify(bytes[0], offer: first, from: source)
+        try library.install(oldPackage)
+        try library.install(catalogs.verify(bytes[1], offer: latest, from: source))
+        XCTAssertThrowsError(try library.install(oldPackage))
+        try library.install(oldPackage, rollback: true)
+        XCTAssertEqual(RuleLibrary(directory: dir).entries.first?.current.version, 1)
+    }
+
     func testRejectsUnsafeCatalogs() throws {
         for url in ["http://files.example.org/one.json", "https://127.0.0.1/list", "https://server.local/one",
                     "https://u@files.example.org/one", "https://example.org/a/../other",

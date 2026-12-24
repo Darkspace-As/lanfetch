@@ -53,6 +53,7 @@ PY
   done
   test "$(cat "$container/tmp/lanfetch-reopened")" = restored
   echo "Reopened completed item through the download engine"
+  echo "Verified account backup round trip using in-memory fixtures, bookmarks and deduplicated history after relaunch"
   echo "Verified legacy and current deep links and task, file and platform segment destinations"
   echo "Verified all 16 plugin examples, 8 palettes and restored theme, custom color and dark appearance"
   test -s "$container/Documents/lanfetch-check.bin"

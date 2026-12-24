@@ -75,7 +75,11 @@ struct RuleLibraryView: View {
                     Button(candidate.rollback ? "允许并回滚" : "允许并安装") {
                         if !candidate.rollback, let address = candidate.package.catalogAddress, !address.hasPrefix("direct:"),
                            !app.ruleCatalog.feeds.contains(where: {
-                               $0.id == address && $0.offers.contains { $0.sha256 == candidate.package.checksum }
+                               $0.id == address && $0.offers.contains { offer in
+                                   offer.id == candidate.package.id && offer.version == candidate.package.version &&
+                                   offer.name == candidate.package.name && offer.url == candidate.package.source &&
+                                   offer.sha256 == candidate.package.checksum
+                               }
                            }) {
                             review = nil
                             message = "来源已移除或版本已更改，请重新获取"
