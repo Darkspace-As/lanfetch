@@ -13,6 +13,8 @@ final class NavigationTests: XCTestCase {
     }
 
     @MainActor private func locate(_ name: String, _ fallback: String = "") -> XCUIElement {
+        let identified = app.descendants(matching: .any).matching(identifier: name).firstMatch
+        if identified.exists { return identified }
         let predicate = NSPredicate(format: "identifier == %@ OR label == %@ OR label == %@", name, name, fallback.isEmpty ? name : fallback)
         return app.descendants(matching: .any).matching(predicate).firstMatch
     }
@@ -43,7 +45,10 @@ final class NavigationTests: XCTestCase {
     @MainActor private func assertOrder(_ first: String, _ next: String) {
         let firstRow = visible("task." + first, first)
         let nextRow = visible("task." + next, next)
-        XCTAssertLessThan(firstRow.frame.midY, nextRow.frame.midY)
+        let firstY = firstRow.frame.midY
+        let secondY = nextRow.frame.midY
+        print("UI-ORDER \(first) \(firstY) then \(next) \(secondY)")
+        XCTAssertLessThan(firstY, secondY)
     }
 
     @MainActor func testImportAndClipboard() {
@@ -96,7 +101,9 @@ final class NavigationTests: XCTestCase {
         visible("填入示例").tap()
         visible("builtin.run", "本地解析").tap()
         visible("builtin.results", "找到 1 个文件")
-        visible("全选").tap()
+        let selectAll = visible("全选")
+        if !selectAll.isHittable { app.swipeUp() }
+        selectAll.tap()
         XCTAssertTrue(visible("加入前台下载（1）").isEnabled)
     }
 
@@ -111,6 +118,7 @@ final class NavigationTests: XCTestCase {
         tab("首页")
         tab("设置")
         visible("settings.theme", "主题").tap()
+        if !locate("自选颜色").exists { app.swipeUp() }
         visible("自选颜色")
         XCTAssertEqual(app.navigationBars.count, 1)
         XCUIDevice.shared.orientation = .landscapeLeft

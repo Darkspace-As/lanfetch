@@ -52,23 +52,56 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - name: Exercise native navigation, sorting and history on an iPhone
+      - name: Build the app and UI runner before booting the test simulator
         run: |
           if [[ -d /Applications/Xcode_26.3.app ]]; then
             export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           fi
+          xcodebuild -version
           device=$(xcrun simctl list devices available -j | python3 -c '
           import sys,json
           print(next(d["udid"] for key, ds in reversed(list(json.load(sys.stdin)["devices"].items()))
                      if "iOS-" in key for d in ds if d["name"].startswith("iPhone")))')
-          xcrun simctl boot "$device"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcodebuild -quiet -project Cloudn.xcodeproj -scheme Cloudn -configuration Debug \
+            -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/interactions \
+            CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=YES build-for-testing
+      - name: Wait for iPhone SpringBoard
+        run: xcrun simctl bootstatus "$DEVICE" -b
+      - name: Exercise native navigation, sorting and history on an iPhone
+        run: |
           set -o pipefail
           xcodebuild -project Cloudn.xcodeproj -scheme Cloudn -configuration Debug \
-            -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/interactions \
+            -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath build/interactions \
             CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=YES -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 \
-            -maximum-test-execution-time-allowance 1800 -only-testing:LanFetchUITests test \
-            | grep -E 'Test [Cc]ase|Test Suite|Executed |error:|warning:|failed| t = |TEST (SUCCEEDED|FAILED)|XCTAssert|Missing |UI-DEBUG'
+            -resultBundlePath build/UI.xcresult -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 720 -maximum-test-execution-time-allowance 900 \
+            -only-testing:LanFetchUITests test-without-building 2>&1 | tee build/UI.log
+      - name: Record test counts and failure locations
+        if: "!cancelled()"
+        run: |
+          if [[ -d build/UI.xcresult ]]; then
+            xcrun xcresulttool get test-results summary --path build/UI.xcresult
+            xcrun xcresulttool get test-results tests --path build/UI.xcresult > build/UI-tests.json
+            python3 - <<'PY'
+          import json
+          with open("build/UI-tests.json") as f:
+              result = json.load(f)
+          def cases(nodes):
+              for node in nodes:
+                  if node.get("nodeType") == "Test Case":
+                      yield node
+                  yield from cases(node.get("children", []))
+          executed = list(cases(result["testNodes"]))
+          for item in executed:
+              print(item.get("name"), item.get("result"))
+          assert len(executed) == 4 and all(t["result"] == "Passed" for t in executed)
+          PY
+          else
+            echo "No result bundle produced."
+            exit 1
+          fi
 
   device-ipa:
     if: "contains(github.event.head_commit.message, 'IPA-Recipient: ')"
