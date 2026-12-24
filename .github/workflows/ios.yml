@@ -19,7 +19,7 @@ jobs:
   simulator:
     # Requeue on the alternate simulator pool if no arm64 host accepts a job.
     runs-on: ${{ (github.run_attempt > 1 || contains(github.event.head_commit.message, '[simulator-intel]')) && 'macos-15-intel' || 'macos-26' }}
-    timeout-minutes: 55
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
