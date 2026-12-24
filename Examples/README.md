@@ -1,12 +1,25 @@
 # 规则包验证与集成
 
-这些示例由 LanFetch 项目创建，使用 AGPL-3.0-or-later。包中只有 plugin.json。`files.example.org` 是保留的示例域名，只有 XCTest 里的 URLProtocol 会返回测试数据。在应用中导入样例可以检查安装、权限、配置和回滚，实际网络解析需改用自有 HTTPS 服务。勿输入个人密码或真实网站令牌。
+下表的本地授权测试样例由 LanFetch 项目创建，使用 AGPL-3.0-or-later。包中只有 plugin.json。`files.example.org` 是保留的示例域名，只有 XCTest 里的 URLProtocol 会返回测试数据。在应用中导入样例可以检查安装、权限、配置和回滚，实际网络解析需改用自有 HTTPS 服务。勿输入个人密码或真实网站令牌。
 
 |文件|用途|SHA-256|
 |---|---|---|
 |[sample.wdplugin](sample.wdplugin)|v1，Store|`bfd21b370a8b88035bb0ddd78203dbb45fc1ce96ff9725660c9197cc3fc6c4d6`|
 |[sample-deflate.wdplugin](sample-deflate.wdplugin)|v1，Deflate，Apple Compression|`6c4e13115fb7f631014118f632fe6a38182388b701c312d1005b55f79d096d47`|
 |[sample-v2.wdplugin](sample-v2.wdplugin)|v2，Store，升级或回滚|`3aca11168afac840559e73959af535785b813f5777abd283b1caa7e6de6ae923`|
+
+## 从固定源运行公开规则
+
+1. 首页 → 用插件解析 → 插件源与订阅 → 澜取固定源。点“刷新清单”，核对 [官方清单](../docs/examples/official.json)。固定源只有项目自制的“澜取公开文件示例”。
+2. 选择“获取并审阅”。核验 [lanfetch-public.wdplugin](../docs/examples/lanfetch-public.wdplugin) 的 SHA-256 为 `3b5d13120e9b386070dcf00fbb8c5ea5440afccb7466d8617579b319de8ac769`。权限为访问 raw.githubusercontent.com 与下载，无登录。这个公共主机承载许多项目，请同时核对输入和结果路径。
+3. 允许安装，进入“输入链接并解析”。只粘贴下面这个地址。这个样例无需授权码。
+
+```text
+https://raw.githubusercontent.com/Darkspace-As/lanfetch/34006e73de2b21ef6f126f7a9990a63b7841cfbc/docs/examples/resolve.json
+```
+
+4. 核对结果指向 Darkspace-As/lanfetch 的 LanFetch.meta4 后加入前台下载。在文件页查看。清单为 878 字节，SHA-256 为 `34377f990726ee286a738f422a198bed699fc1aa7d2a9dc5ecab16fbb5e94113`，可按下节再次导入。原生 Swift 联网检查在 CloudnKit 目录以 `LANFETCH_TEST_OFFICIAL=1 swift test --filter RuleCatalogTests.testFirstPartyOnline` 运行。
+5. 自定义订阅只接受无查询参数、无内嵌凭据的 HTTPS 地址。可按上方清单结构制作自己的来源。清单和包必须同站，下载后核对 ID、名称、版本和摘要。作者与许可文本取自来源，不保证身份。刷新失败保留上次完整缓存，移除订阅不会删除已安装的包。不同来源不能接管相同标识，已有规则需先由用户移除。
 
 ## 用 Metalink 获取测试包
 

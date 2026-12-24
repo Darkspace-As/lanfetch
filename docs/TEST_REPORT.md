@@ -16,6 +16,7 @@
 |C/E · 3681563|[Linux Swift 6.4.3](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770/job/159428051366)|651 项通过、0 失败。包含 Dropbox 独立回调、模拟插件完整文件链路、版本切换和回滚。测试桩有 Linux URLProtocol 的 Sendable 警告|
 |C/E · 3681563|[Apple 专项](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770/job/159428050806)|RulePluginTests 和 ArchiveTests 步骤通过，含 Apple Deflate 读取和 CryptoKit 迁移、篡改检测及备份回退|
 |C/E · 6c6b3a6|[Linux](https://github.com/Darkspace-As/lanfetch/actions/runs/51583836222/job/159432206966) · [逐类索引](CORE_TESTS.md)|653 项通过、0 失败，含同名拒绝与重新编号、原件字节保留、外部目录复制、拒绝目录链接。|
+|C/E · 6c6b3a6|[Apple 构建和专项](https://github.com/Darkspace-As/lanfetch/actions/runs/51583836222/job/159432207284)|Apple 专项、主应用和两个扩展构建已通过。|
 
 ## 样本与验收方法
 
@@ -29,6 +30,10 @@
 
 [LanFetch.meta4](examples/LanFetch.meta4) 固定到本项目三个已推送的资源路径。2026-12-24 工作站匿名 HTTPS 请求全部无重定向，普通 GET 均返回 200 和 946 字节，Range 0-0 均返回 206、`Content-Range: bytes 0-0/946` 和正确首字节。两个 v1 地址内容相同。全文摘要见 [样例清单](../Examples/README.md)。仅取本项目自制规则，无第三方媒体。尚未通过模拟器手动选择该清单。
 
+## 规则源与自有联网样本
+
+e7cb24f 增加 RuleCatalogTests。订阅测试使用临时目录，覆盖错误清单保留上次缓存、重载、跨来源更新拒绝、覆盖摘要拒绝、移除后不再接受旧清单条目和损坏缓存重置。联网用例仅允许使用本项目固定公开清单和样例。工作站已用匿名 HTTPS 取回清单 445 字节、规则包 536 字节、解析响应 163 字节与 Metalink 文件 878 字节，均直接 200 且逐字节匹配源文件。应用内操作步骤见 [规则说明](../Examples/README.md)。
+
 ## 仍需单独验收
 
 |层级|未通过或未执行范围|
@@ -37,5 +42,5 @@
 |设备|未签名安装到 iPhone 或 iPad。无升级、卸载重装、锁屏与首次解锁、低电量、满盘、长时内存和能耗结论|
 |后台|普通 HTTP/HTTPS 需分别测进入后台、系统回收、强退、断网、过期和响应改变。HLS、分轨、BT、上传、外部目录写入和网页录制需验证暂停、中断与用户可见结果|
 |平台|44 个启用的内容解析器、18 类网盘的适用操作、私有 GitHub、认证刷新、部分服务身份和资源授权均缺独立在线回归|
-|扩展|自定义与官方订阅、脚本或网页插件、原始第三方包、FTP/FTPS/SFTP 与可选库不计入实测|
+|扩展|自定义订阅的设备交互、脚本或网页插件、原始第三方包、FTP/FTPS/SFTP 与可选库不计入实测|
 |分发|无签名 IPA、TestFlight 或正式 Release。未合并主分支、未更改可见性|

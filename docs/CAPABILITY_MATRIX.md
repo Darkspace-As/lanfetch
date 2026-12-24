@@ -134,7 +134,7 @@
 |TaskManager.kt，队列|851f2ef · DownloadsView、DownloadEngine|高优先级先入槽，同级保序，运行任务不抢占，批量控制复用原入口，核对速率和分片进度|已实现待测|TransferPolicy，交互待测|
 |Plugin.kt、PluginPack.kt，本地包|9eafcf2 · 首页或设置 → RuleLibraryView、RuleArchive|导入单个 plugin.json 的 ZIP，核对来源、权限和校验值，启停、原包导出、升级、回滚与删除|已实现待测|[自制夹具](../Examples/README.md)，未验证外部包|
 |PluginEngine.kt，授权与解析|9eafcf2 · 规则 → 选画质 → 输入链接 → 授权 → 确认 → 原队列|仅单站 HTTPS、单步 JSON、可选一次性表单、匿名直链，禁止跨站、重定向和未声明权限|已实现待测|d2181c4 · RulePluginTests 用自制包和模拟 HTTPS 从配置、授权测至原队列保存字节，真实服务待测|
-|PluginSource.kt，来源与维护|RuleLibrary 本地包固定版本，最多 32 项，每项留一个前版|固定官方源与自定义订阅需分开验签、缓存、回滚及诊断，包体需单独审查|待实现|无联网源与外置包兼容结论|
+|PluginSource.kt，来源与维护|e7cb24f · 首页 → 用插件解析 → 插件源与订阅，RuleSourcesView、RuleCatalog、RuleLibrary|澜取固定源锁定 URL 与摘要。最多 8 个用户订阅，显式刷新，失败保留旧缓存，限制同主机，禁止跨源更新。本地最多 32 项，前一版本可回滚|已实现待测|RuleCatalogTests，来源发布者签名和 Woodearth 外置包未验证|
 |网页与界面脚本|无执行入口|需隔离 WebKit、导航、子资源、桥接、授权与存储|待实现|无，未知规则直接拒绝|
 |NetworkGuard.kt，网络策略|分片与连接 → 新增普通文件仅在 Wi-Fi 下载，DownloadStore、DownloadEngine、RangeTransfer|前台按网络调度并禁止蜂窝，离线排队后自动恢复，手动暂停保持。排除解析、HLS、分轨、BT、上传与后台交接|已实现待测|ea86cda · 测试注入网络变化并核对文件内容与手动暂停，设备切网未测|
 |文件命名、子目录与冲突策略|任务长按 → 任务选项，TransferOptionsView、DownloadDestination|普通文件可选自动编号或遇同名停止，保留原件。无覆盖选项。外部目录先暂存再发布|已实现待测|DownloadEngine 测冲突重试、目录链接、外部复制，文件提供商撤权待测|
