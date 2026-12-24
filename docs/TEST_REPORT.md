@@ -31,6 +31,19 @@
 |testPluginNavigationAndSelection · 59.929 秒|导入插件 → 链接导入 → 返回文件入口 → 内置插件。搜索 GitHub，进入详情、填入示例、本地解析得到一个文件，全选并检查入队按钮启用|此界面用例止于选择。实际下载、错误包、订阅来源与回滚见核心测试|
 |testPlatformsFilesAndSettings · 58.681 秒|切到视频平台、通过更多进入文件并选网盘、返回首页、通过更多进入设置与主题。检查自选颜色、单一导航栏，旋转为横屏后仍显示主题页并恢复竖屏|未向真实网盘发起操作。横屏仅覆盖这条路径|
 
+### 追加复测与行坐标
+
+在 [6efe5d0](https://github.com/Darkspace-As/lanfetch/commit/6efe5d03c0c701f3e924502d9ef6f5a20acb3203) 的 [Apple Silicon 交互复测](https://github.com/Darkspace-As/lanfetch/actions/runs/51669274489/job/159717303568) 中，Xcode 26.3 使用 iPhone 17 Pro、iOS 26.2、arm64 模拟器。四项测试全部通过，173.483 秒。独立读取 xcresult，确认 4 项执行、4 项通过、0 项失败、0 项跳过。[核心复测](https://github.com/Darkspace-As/lanfetch/actions/runs/51669274489/job/159717303923) 也再次通过全部 663 项。该提交仅调整测试、CI 和说明。应用、核心、扩展、工程及配置相对设备包代码无差异。
+
+|实测顺序|上行中心 Y，约 373.33 pt|下行中心 Y，约 447.33 pt|
+|---|---|---|
+|启动时按添加时间倒序|Alpha.txt|Zeta.txt|
+|选择文件大小，保留降序|Zeta.txt|Alpha.txt|
+|改为升序|Alpha.txt|Zeta.txt|
+|进入已下载，预览 Done.txt，关闭并返回|Alpha.txt|Zeta.txt|
+
+补充诊断时，[Intel 首次运行](https://github.com/Darkspace-As/lanfetch/actions/runs/51653734987/job/159665837262) 和 [独立重跑](https://github.com/Darkspace-As/lanfetch/actions/runs/51653734987/job/159688313393) 均在等待辅助功能加载通知时超时，测试程序初始化失败。这两次未计为通过。此后交互作业固定使用 macos-26，保留上面的成功记录和独立计数断言。打包和双设备截图作业仍可使用 Intel 主机。
+
 ### 待验收边界
 
 - 未在用户的真实设备进行签名、覆盖安装、升级回滚或侧载工具兼容性验证。未使用用户旧版容器。临时目录与旧格式记录可验证兼容路径，不能证明跨签名后仍能访问旧钥匙串。

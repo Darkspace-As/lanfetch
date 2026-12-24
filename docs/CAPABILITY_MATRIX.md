@@ -169,3 +169,4 @@
 |澜取 18e2bff|[Release 设备作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644573601)|核验构建 4 的主应用与扩展平台、版本及内置资源|实测通过|[设备包验证](TEST_REPORT.md)，未签名，未真机安装|
 |澜取 18e2bff|[六栏目、主题与相关问题](ui-v2/README.md)|两种模拟器检查所示状态、图标对齐与单一返回栈。脚本独立验证下载、重启、收藏、历史、账号备份、深链与主题|实测通过|[双设备模拟器](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644574242)，无生产账号|
 |澜取 18e2bff|[四组 XCUITest](https://github.com/Darkspace-As/lanfetch/blob/18e2bffa1d6efeb9d36180e6b4e4b0cfc3e05282/LanFetchUITests/NavigationTests.swift)|实际点按加号、粘贴与本地下载，按大小升降序比较行坐标，切换历史、预览、插件搜索与勾选、网盘、设置与主题横屏|实测通过|[4 项零失败](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644574203)，仅限所列的 iPhone 模拟器动作|
+|澜取 6efe5d0|[iOS 26.2 交互复测](https://github.com/Darkspace-As/lanfetch/actions/runs/51669274489/job/159717303568)|iPhone 17 Pro 模拟器检查两行中心坐标、历史返回后顺序及 xcresult 计数|实测通过|两行在 373.33 与 447.33 pt 间按方向交换，4 项通过，无跳过|
