@@ -17,8 +17,9 @@ jobs:
       - name: Exercise pinned LanFetch HTTPS sample through the native queue
         run: cd CloudnKit && LANFETCH_TEST_OFFICIAL=1 swift test --skip-build --filter RuleCatalogTests.testFirstPartyOnline
   simulator:
-    runs-on: macos-26
-    timeout-minutes: 40
+    # Requeue on the alternate simulator pool if no arm64 host accepts a job.
+    runs-on: ${{ (github.run_attempt > 1 || contains(github.event.head_commit.message, '[simulator-intel]')) && 'macos-15-intel' || 'macos-26' }}
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
