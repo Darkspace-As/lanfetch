@@ -32,3 +32,26 @@ jobs:
       - name: Launch, verify local download bytes and relaunch on iPhone and iPad
         if: "!cancelled() && steps.app.outcome == 'success'"
         run: bash scripts/simulator.sh run
+
+  device-ipa:
+    if: "contains(github.event.head_commit.message, 'IPA-Recipient: ')"
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Package unsigned iOS device app for the designated recipient
+        run: |
+          IPA_RECIPIENT=$(git log -1 --format='%(trailers:key=IPA-Recipient,valueonly)')
+          test -n "$IPA_RECIPIENT"
+          export IPA_RECIPIENT
+          bash scripts/package-ipa.sh
+      - name: Save only the encrypted package
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: LanFetch-device-encrypted
+          path: build/LanFetch-unsigned.ipa.p7m
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
