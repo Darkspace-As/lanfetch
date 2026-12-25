@@ -108,7 +108,7 @@ PY
       if [[ -f "$log" ]]; then offset=$(wc -c < "$log"); fi
       xcrun simctl launch "$device" io.github.darkspace-as.lanfetch "-LanFetch${check}Check"
       if python3 - "$container" "$check" "$log" "$offset" <<'PY'
-import pathlib, sys, time
+import json, pathlib, sys, time
 root, name = pathlib.Path(sys.argv[1]), sys.argv[2]
 log, offset = pathlib.Path(sys.argv[3]), int(sys.argv[4])
 
@@ -135,6 +135,8 @@ path = root / "Documents" / files[name]
 # appear. This is the launch + verification budget, not an HTTP timeout.
 start = time.monotonic()
 while time.monotonic() - start < 360:
+    if name == "Bili" and (tmp / "LFDash.failed").exists():
+        break
     if proof.is_file() and (name == "Pause" or path.is_file()): break
     # Once WebLoginStore times out it stops the web view and waits for user
     # input. Only a pre-response timeout is eligible for one fresh launch.
@@ -143,7 +145,16 @@ while time.monotonic() - start < 360:
         print(name, "WebKit stages:", stages)
         raise SystemExit(75)
     time.sleep(1)
-else:
+if not proof.is_file() or (name != "Pause" and not path.is_file()):
+    if name == "Bili":
+        events = json.loads((root / "Library/Caches/download-verification.json").read_bytes())["entries"]
+        print("Bili steps", [(e["stage"], e.get("bytes"), e.get("status")) for e in events])
+        codes = ["视频轨读取失败", "未读取到音轨", "音视频时间范围不重叠", "音视频合并失败",
+                 "合并结果缺少有效音视频轨道", "合轨结果无法读取", "合轨后未读到有效媒体样本",
+                 "当前平台不支持音视频合并", "连接提前断开", "音频分轨", "视频分轨"]
+        if log.exists():
+            delta = log.read_bytes()[offset:].decode(errors="replace")
+            print("Known failure categories", [i for i in codes if i in delta])
     print(name, "WebKit stages:", login_stages())
     restored = (tmp / "LFRange.restored").is_file() if name == "Range" else None
     raise SystemExit(f"{name} output present={path.is_file()}, in-app proof present={proof.is_file()}, range restored={restored}")
@@ -207,7 +218,8 @@ PY
     done
   done
   if [[ "${LANFETCH_REGISTRY_TEST:-}" == 1 ]]; then
-    # Public project asset with a pinned digest. Do not pass a user URL to CI.
+    # Public source archive with a pinned digest. Never run or unpack it.
+    # The first task and the restored task must have the same single range.
     for stage in Pause Range; do
       xcrun simctl launch "$device" io.github.darkspace-as.lanfetch "-LanFetchPublic${stage}Check"
       if python3 - "$container" "$stage" <<'PY'
@@ -217,9 +229,17 @@ paused = root / "tmp/PublicRange.paused"
 restored = root / "tmp/PublicRange.restored"
 file = root / "Documents/PublicRange.bin"
 trace = root / "Library/Caches/download-verification.json"
-for _ in range(100):
+verified = False
+for _ in range(120):
+    invalid = root / "tmp/PublicRange.invalid"
+    if invalid.exists():
+        result = invalid.read_text()
+        assert result in ("failed", "already finished", "no validator")
+        print("Public HTTPS", result)
+        break
     if stage == "Pause" and paused.exists():
-        assert 0 < int(paused.read_text()) < 2789836 and not file.exists()
+        assert 0 < int(paused.read_text()) < 20520960 and not file.exists()
+        verified = True
         print("Public HTTPS partial file", paused.read_text())
         break
     if stage == "Range" and file.exists() and restored.exists() and trace.exists():
@@ -228,11 +248,15 @@ for _ in range(100):
             assert paused.read_bytes() == restored.read_bytes()
             assert any(e["stage"] == "系统分段写回" and e["status"] == 206
                        and e["offset"] == int(paused.read_text()) for e in entries)
-            assert hashlib.sha256(file.read_bytes()).hexdigest() == "c5b42267e1aca8c0e235b5e1305c284fcd4f386f04c590b311a30853b8a11dd9"
+            assert file.stat().st_size == 20520960
+            assert hashlib.sha256(file.read_bytes()).hexdigest() == "07ab697474595e06f06647417d3c7fa97ded07afc1a7e4454c5639919b46eaea"
+            verified = True
             print("Verified public HTTPS system 206 from", restored.read_text(), "through", file.stat().st_size, "bytes and SHA-256")
             break
     time.sleep(1)
-else:
+if not verified:
+    if trace.exists():
+        print("Public HTTPS stages", [(e["stage"], e.get("status"), e.get("bytes")) for e in json.loads(trace.read_bytes())["entries"]])
     raise SystemExit(2)
 PY
       then
@@ -241,7 +265,8 @@ PY
         code=$?
         xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch || true
         if [[ "$code" == 2 ]]; then
-          echo "::warning::$family public $stage missing. No online resume proof."
+          echo "::error::$family public $stage missing. No online resume proof."
+          missed=1
         else
           echo "::error::$family invalid public $stage evidence"
           missed=1

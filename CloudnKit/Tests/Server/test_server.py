@@ -121,12 +121,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if cookie:
                 return self.send_bytes(403, b"unexpected session on media origin")
             path = "/silent.mp4"
+        if path in ("/bili/view", "/bili/play", "/lf-video.m4s", "/lf-audio.m4s"):
+            print("Loopback Bili", path, "has session", bool(cookie), flush=True)
         if path == "/bili/view":
             return self.send_json({"code": 0, "data": {"title": "LFDash", "cid": 42, "bvid": "BV1LF1234567"}})
         if path == "/bili/play":
             return self.send_json({"code": 0, "data": {"dash": {
                 "video": [{"id": 32, "codecid": 7, "baseUrl": origin + "/lf-video.m4s"}],
-                "audio": [{"id": 30280, "bandwidth": 128000, "baseUrl": origin + "/lf-audio.m4s"}]}}})
+                "audio": [{"id": 30280, "bandwidth": 128000, "mimeType": "audio/mp4",
+                           "codecs": "mp4a.40.2", "baseUrl": origin + "/lf-audio.m4s"}]}}})
         if path in ("/lf-video.m4s", "/lf-audio.m4s"):
             if cookie:
                 return self.send_bytes(403, b"unexpected session on media origin")

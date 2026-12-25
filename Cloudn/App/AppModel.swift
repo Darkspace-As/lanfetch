@@ -501,10 +501,10 @@ extension AppModel {
         guard settings.acceptedNotice else { return }
         let engine = downloads.engine
         let address = online
-            ? "https://raw.githubusercontent.com/Darkspace-As/lanfetch/998a24abc75d0fa3328354a865654563f0d927fe/docs/ui-v4/iPhone-springboard.png"
+            ? "https://www.python.org/ftp/python/3.12.10/Python-3.12.10.tar.xz"
             : "http://127.0.0.1:8765/file/9437231?slow=1"
         let prefix = online ? "PublicRange" : "LFRange"
-        let size: Int64 = online ? 2_789_836 : 9_437_231
+        let size: Int64 = online ? 20_520_960 : 9_437_231
         // Wait for applicationDidBecomeActive before requesting a system handoff.
         try? await Task.sleep(for: .seconds(2))
         if resuming {
@@ -517,11 +517,24 @@ extension AppModel {
             let previous = settings.speedLimitKB
             if online { settings.speedLimitKB = 256 }
             defer { if online { settings.speedLimitKB = previous } }
-            let id = await engine.enqueue(DownloadRequest(url: address, fileName: prefix + ".bin"))
-            for _ in 0..<300 {
+            var request = DownloadRequest(url: address, fileName: prefix + ".bin")
+            if online {
+                request.preferredConnections = 1
+                request.preferredSegments = 1
+            }
+            let id = await engine.enqueue(request)
+            for _ in 0..<(online ? 800 : 300) {
                 try? await Task.sleep(for: .milliseconds(100))
-                guard let item = await engine.snapshot().first(where: { $0.id == id }),
-                      item.receivedBytes > 0, item.status == .running else { continue }
+                guard let item = await engine.snapshot().first(where: { $0.id == id }) else { continue }
+                if online, item.status == .failed || item.status == .completed {
+                    localProof(prefix + ".invalid", item.status == .failed ? "failed" : "already finished")
+                    return
+                }
+                guard item.receivedBytes > 0, item.status == .running else { continue }
+                if online, item.chunks.first?.validator == nil {
+                    localProof(prefix + ".invalid", "no validator")
+                    return
+                }
                 await engine.pause(id)
                 guard let paused = await engine.snapshot().first(where: { $0.id == id }),
                       paused.receivedBytes > 0, paused.receivedBytes < size, paused.status == .paused,
@@ -588,8 +601,12 @@ extension AppModel {
             Task {
                 for _ in 0..<100 {
                     try? await Task.sleep(for: .seconds(1))
-                    guard let item = await downloads.engine.snapshot().first(where: { $0.request.fileName == "LFDash.mp4" }),
-                          case .dash = item.request.kind, item.status == .completed,
+                    guard let item = await downloads.engine.snapshot().first(where: { $0.request.fileName == "LFDash.mp4" }) else { continue }
+                    if item.status == .failed {
+                        localProof("LFDash.failed", "failed")
+                        return
+                    }
+                    guard case .dash = item.request.kind, item.status == .completed,
                           let url = downloads.engine.fileURL(for: item) else { continue }
                     do {
                         try await Self.checkMergedFile(url)
