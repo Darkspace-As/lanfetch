@@ -2,6 +2,14 @@
 
 评估日 2026-12-24。Cloudn 保持主工程，Woodearth 作为功能参考，其版本、许可、差量和导入方式见 [上游快照](upstream/IMPORT.md) 与 [声明](../THIRD_PARTY_NOTICES.md)。以下为对照版本，未把五个项目作为二进制、源码依赖或命令行程序加入产物。回应档位、协议和文件限制以 [能力矩阵](CAPABILITY_MATRIX.md) 为准。
 
+## 0.3.0 公开来源与媒体选型复核
+
+本轮采用 [JSON 接口的独立声明式映射](SOURCE_MIGRATION.md)。三个包共用 HTTPS、RuleSession、DownloadEngine 与文件发布路径，限长响应、最多 128 个目标，安装后不启动巡检。新增成本是按需读取元数据、少量临时对象和带摘要文件的校验 I/O。规则只在前台运行，无新二进制引擎。未实测耗电与峰值内存。
+
+对照 [yt-dlp 2026.12.12](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12)、[lux v0.24.1](https://github.com/iawia002/lux/releases/tag/v0.24.1) 与 [gallery-dl v1.32.23](https://github.com/mikf/gallery-dl/releases/tag/v1.32.23) 的公开项目、发行资料。gallery-dl 官方[迁移公告](https://github.com/mikf/gallery-dl/issues/9374) 指向 [Codeberg 开发仓库](https://codeberg.org/mikf/gallery-dl)，本轮无法直接读取 Codeberg 内容，没有按 GitHub 镜像推断新源码。三个项目涉及的媒体选择、文件命名、图库集合与现有原生服务重叠。暂不嵌入 Python 或 Go 运行时，避免重复网络栈、站点更新、体积、后台生命周期及多项许可维护。未复制其代码或站点规则，未采用需要保护绕过的路径。后续以有权使用的具体资源和可独立验证的缺口为准。
+
+[aria2](https://github.com/aria2/aria2)、[libtorrent](https://github.com/arvidn/libtorrent)、[OpenList](https://github.com/OpenListTeam/OpenList) 和 [FFmpeg](https://ffmpeg.org/) 继续采用下方固定版本的选型结论。本轮保留单一调度器，新增 WebDAV 同源约束和回环传输验证。独立音轨合并失败保留工作文件并报错，不引入第二个媒体处理框架。
+
 ## 先交付多镜像清单
 
 [aria2 release-1.37.0](https://github.com/aria2/aria2/tree/02f2d0d8472b3c38c29b4dba8c75ebd5fdd2899a) · `02f2d0d8472b3c38c29b4dba8c75ebd5fdd2899a`

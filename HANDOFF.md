@@ -1,6 +1,16 @@
-# 澜取交接 · 2026-12-24
+# 澜取交接 · 2026-12-25
 
 当前从 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 接续。原 [codex/ios-cloudn-foundation](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) 保留在 `f27d0e4`。起点 main `edcea8a9fc0c2f41fffb089bab012c3dbe3c1390`。保留上游 SwiftUI 工程与 CloudnKit，开发仅限 iPhone 和 iPad。没有正式发布、合并或改写历史。
+
+## 0.3.0 (5) · 当前开发
+
+- 从 [2e9d0d6](https://github.com/Darkspace-As/lanfetch/commit/2e9d0d61ae8d5d55edb0178e67cba912cf578ea2) 接续。[1b62648](https://github.com/Darkspace-As/lanfetch/commit/1b62648ad9e02ae987cee2ce2d6551abe62de98b) 提交公开规则，[4543a7a](https://github.com/Darkspace-As/lanfetch/commit/4543a7a346883dadb4e204c6411e8950104c9da0) 提交固定清单。[fb82136](https://github.com/Darkspace-As/lanfetch/commit/fb82136f68fc9ee9ed0b8cc797f2abbf0f3c44bf) 包含规则、下载校验和核心回归，[c1fd3a4](https://github.com/Darkspace-As/lanfetch/commit/c1fd3a48379943e15323ecabdd978a219e631d56) 包含首页、五栏目、文件和插件层级。
+- [60a8f24](https://github.com/Darkspace-As/lanfetch/commit/60a8f24d054e229f76c436913b8c20e3704d5cb1) 更新图标、构建号、模拟器和交互检查。因复现 WebDAV 异端口认证头问题，在旧构建排队时取消。采用 [c53d57f](https://github.com/Darkspace-As/lanfetch/commit/c53d57f7fa0268b1fea7efbf844a035ddbef7c1c) 的修复与 [Actions](https://github.com/Darkspace-As/lanfetch/actions/runs/51728411922)。
+- 本地 Swift 已验证三个公开规则的四个真实文件、原生 GitHub raw 与 Release 公开附件、回环 WebDAV 和 HTML 误存。固定快照本机遇到 503，GitHub 核心作业的固定样例成功。无需搭建远程执行器。可从 [Examples](Examples/README.md) 文件导入。
+- 跨进程复测用旧版写出的暂停状态、完成文件和安装来源，在新版原目录继续下载并逐字节核对通过。仅限隔离的 CloudnKit 存储，不含真机覆盖安装。
+- 接续先看[测试报告](docs/TEST_REPORT.md)、[来源规范](docs/SOURCE_SPEC.md)、[迁移记录](docs/SOURCE_MIGRATION.md)、[界面验收](docs/UI_REVIEW.md)。订阅信息和旧安装来源 ID 分开维护。不要把默认规则地址改成浮动分支。
+
+## 原始导入与历史里程碑
 
 |阶段|已推送的代码提交与范围|验收位置|
 |---|---|---|
@@ -10,7 +20,7 @@
 |D|[b687372](https://github.com/Darkspace-As/lanfetch/commit/b68737220ae0af82c145b6fbf315ec5b1e744356) Metalink 导入与保存校验|[扩展清单](docs/OPEN_SOURCE.md)。未引入第二个传输引擎|
 |E|[39b82c7](https://github.com/Darkspace-As/lanfetch/commit/39b82c7e2832753bbd2d0ae775d186620c4f9b37) 临时副本与 UC 限制，[73bc93d](https://github.com/Darkspace-As/lanfetch/commit/73bc93d68d4fd2c05e00f2555f0128cfa3ed5a4b) 存档，[3681563](https://github.com/Darkspace-As/lanfetch/commit/3681563fb9aa7f96d02be29c52ea7da356715c89) Apple 类型修复，[6c6b3a6](https://github.com/Darkspace-As/lanfetch/commit/6c6b3a64c58534f2eabe0da145e7834a839d6626) 重启检查|[测试报告](docs/TEST_REPORT.md)，真机与分发尚未验收|
 
-## 0.2.0 (4) · 当前设备构建
+## 0.2.0 (4) · 历史设备构建
 
 - [18e2bff](https://github.com/Darkspace-As/lanfetch/commit/18e2bffa1d6efeb9d36180e6b4e4b0cfc3e05282) 统一紧凑宽度的文件和设置返回栈。iPad 限制过长的行宽，八个主题在常规宽度分两排展示。界面测试拆分为四条独立路径。
 - [设备构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51647376371/job/159644573601) 生成未签名 IPA，共 9,613,682 字节，SHA-256 为 `2be987972aeff52b04eb61948634dd2a67dac72e4bc93858195a4f9337a2ab41`。实际 CFBundleVersion 为 4。三份 iOS arm64 可执行文件与 16 份内置插件已经核验。旧版 0.2.0 (3) 请勿作为当前验收版本。
@@ -52,7 +62,7 @@
 1. 进入 feat/lanfetch-ui-rebuild 后检查 `git status -sb`、`git remote -v` 和最新 Actions。文档提交不触发代码 CI。按测试报告区分代码 SHA 与文档 SHA。
 2. 对照矩阵，用自有资源逐项补齐入口到落盘的设备回归。优先分享扩展、系统后台交接与重启、外部目录撤权、任务切网、账号过期与副本身份校验。留存失败类型和脱敏证据。
 3. 用 Examples/README.md 的公开链接复测澜取固定源和用户订阅的缓存、撤销与权限。第三方旧格式包先核实许可，再逐包验收。网页与脚本执行前补充网络子资源、会话和存储隔离测试。新增协议按选型表逐批验证。
-4. 分发前处理应用图标、非商业表述与 AGPL 口径、商店协议、网页接口和依赖许可。核实版本更新渠道、安装、回滚与对应源码入口。保留说明和历史，勿从早期导入快照发版。
+4. 分发前复核真机桌面图标、非商业表述与 AGPL 口径、商店协议、网页接口和依赖许可。核实版本更新渠道、安装、回滚与对应源码入口。保留说明和历史，勿从早期导入快照发版。
 
 ## 最少外部条件
 

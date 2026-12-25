@@ -1,8 +1,61 @@
-# 测试报告 · 2026-12-24
+# 测试报告 · 2026-12-25
 
-[开发分支](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) · [Actions](https://github.com/Darkspace-As/lanfetch/actions/workflows/ios.yml)。当前工作站是 Windows，未安装 Xcode 或 Swift。核心测试实际由 GitHub 托管的 Swift 工具链执行，iOS 构建与启动由托管 Mac 执行。下表按 job 记录，个别绿色 job 所在的总工作流未通过，不能混用不同版本的结论。
+## 0.3.0 (5) · 来源与传输
 
-## 0.2.0 (4) · 当前设备构建
+[开发分支](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 从 [2e9d0d6](https://github.com/Darkspace-As/lanfetch/commit/2e9d0d61ae8d5d55edb0178e67cba912cf578ea2) 接续。以下键入、安装、传输和文件证据分开记录。较早版本的截图和测试仅作历史参照。
+
+### 起点与失败复现
+
+|阶段|复现条件与旧行为|本轮修复与核对方式|
+|---|---|---|
+|输入与匹配|安装一个匹配 JSON 接口的规则，首页将同一链接视作普通直链。16 个内置工具均从文本取目标。|[ResolveView](../Cloudn/Views/Resolve/ResolveView.swift) 路由检查已启用版本，匹配冲突可选。停用、重开、相似域、错误路径由 [SourceRouteTests](../CloudnKit/Tests/CloudnKitTests/SourceRouteTests.swift) 验证。|
+|资源与取址|旧单步仅能读取一个地址，无法表示 PyPI 的多文件和独立成品主机。|增加 JSON 数组、字段、目标域、大小与摘要。测试拒绝部分越权的数组、重复项、空数组、未知步骤、错误引擎版本。无查询且无登录的唯一文件可重取。实际过期触发的全链路尚待设备验证。|
+|WebDAV 取址|自有服务器在 HEAD 后跳到同主机另一端口。旧测试拿到了不应发出的 Authorization。|[WebDAV](../CloudnKit/Sources/CloudnKit/Share/WebDAV.swift) 只在同源保留认证头。跨端口、跨主机、查询值及完整文件场景通过。旧测试失败，修复后同一断言通过。|
+|传输与保存|文件名 movie.mp4，响应 200 且标为二进制，正文实际为带 BOM 的登录页。旧逻辑未进入失败状态。|[DownloadEngineTests](../CloudnKit/Tests/CloudnKitTests/DownloadEngineTests.swift) 中 testDisguisedLoginNeverPublished 先失败后通过。验证未发布、同任务换址重试成功。普通文件发布前读取至多 4096 字节查明显 HTML 标记，刻意下载网页的扩展名例外，不能识别所有伪装错误。|
+|合并与打开|双轨音视频合并失败可能回退为无声视频。历史完成后文件被移动，仍显示可用。|双轨失败保留轨道供重试。重入已下载、应用激活、刷新或更新目录时重查文件，缺失提示或重新授权。合并失败和真实文件提供商撤权待真机复验。|
+
+### 本机与 Linux
+
+- Windows 工作站的隔离 Ubuntu 24.04 / Swift 6.1.2 环境，使用项目回环服务和 `LANFETCH_GITHUB_TEST=1 LANFETCH_REGISTRY_TEST=1`。最终代码 [c53d57f](https://github.com/Darkspace-As/lanfetch/commit/c53d57f7fa0268b1fea7efbf844a035ddbef7c1c) 对应 671 项中 670 通过、1 跳过、0 失败，105.24 秒。应用、扩展及 UI 测试另做 Swift 语法检查。
+- 本机单独联网复验固定快照遇到 raw.githubusercontent.com HTTP 503。GitHub 测试中也曾遇到固定 SHA 的 raw 链接返回 503。实际公共文件使用开发分支 URL 并核对已知字节摘要。生产固定清单仍锁定提交和摘要，未降低校验要求。
+- [GitHub 核心作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51728411922/job/159911479617) 常规运行 668 项通过，跳过 3 项显式联网检查，无失败。另启用 testFirstPartyOnline，固定清单与公开示例通过，1.022 秒。三个新包均用仓库 ZIP 按固定清单核对 SHA-256、解包对照 JSON、安装并重开。独立请求各自的固定 raw 路径，本机取到 npm 与原示例包且校验相符，PyPI、GitHub Contents 和清单本身返回 503。三份包可直接从交付件经文件导入。安装来源绑定，切换渠道前需明确移除旧安装。
+- 复测命令与接口限制见[迁移记录](SOURCE_MIGRATION.md)。以下为 Swift 测试实际等待 DownloadEngine 完成、取文件并校验 SHA-256 的结果。仅使用公开无需账号的包和附件。资源内容没有执行，文件数不代表平台数。
+
+|来源与测试输入|实际文件|字节|SHA-256|
+|---|---|---:|---|
+|npm 规则 · `https://registry.npmjs.org/is-number/7.0.0`|is-number-7.0.0.tgz|3730|`7b75c1057198cf97696909a9bee176c9c5e9bcb5b03bf3ecef2f484defadd51e`|
+|PyPI 规则 · `https://pypi.org/pypi/six/1.17.0/json`|six-1.17.0-py2.py3-none-any.whl|11050|`4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274`|
+|同一次 PyPI 解析的另一资源|six-1.17.0.tar.gz|34031|`ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81`|
+|原生 GitHub · jq 1.7.1 Release 附件|sha256sum.txt|2129|`f1f692fe9f923a4f5c6741729fb5931212ebccfff976225feb7a2ccec8635da4`|
+|原生 GitHub · 本仓库 raw|LanFetch.meta4|878|`34377f990726ee286a738f422a198bed699fc1aa7d2a9dc5ecab16fbb5e94113`|
+|Contents 规则 · 同一文件，带 ref 参数|LanFetch (1).meta4|878|`34377f990726ee286a738f422a198bed699fc1aa7d2a9dc5ecab16fbb5e94113`|
+
+GitHub 的完整输入见 [testGitHubContentsRawAndRelease](../CloudnKit/Tests/CloudnKitTests/SourceRouteTests.swift)。原生 raw 和 Release 测试直接用识别结果构造现有请求，未覆盖 iOS 镜像设置、浏览整个仓库或使用私有令牌。testRegistryToFinalFiles 在同版本重取后逐文件入队。WebDAV 另用隔离服务器完成 PROPFIND、带空格路径解析、认证取链和 4096 字节文件比对。
+
+### 恢复与处理边界
+
+|场景|本轮结果|仍需验证|
+|---|---|---|
+|HTTP|本机 Range、忽略范围、异常 206、空文件 416 回退、身份变化、未知长度及重名场景有核心用例。|极端磁盘空间、慢速代理、真实切网。|
+|暂停与重启|testPauseResumeAndPersistence 通过。testWiFiGateStopsAndResumesOnlyEligibleTasks 覆盖策略变化。|不能据此证明 iOS 在移动网络切换时一定恢复。|
+|后台|13 项 BackgroundHandoffTests 检查交接状态及分片恢复。受限来源和仅 Wi-Fi 仍在前台执行。|真机正常切后台、系统回收、用户强退分别待测。未承诺无限后台。|
+|磁力和媒体|TorrentTests 的 14 个本地样例包含元数据、选择、校验与恢复。HLS、双轨和容器处理仍走原路径，通用 MPD 清单不接入。|未接入公共种群、真实视频账号或受限内容。离线资产未统一为可导出文件。|
+|账号与迁移|旧存储位置和可选字段保持，测试读取账号、书签、配置与存档的范围分别记录。|115、网盘账号有效性、商业 WebDAV、线上作品和图集、用户旧包原位升级未验收。|
+|插件|旧格式兼容、来源绑定、固定校验值、启停、更新与回滚及 v2 数组有核心测试。|未支持任意脚本、多步骤请求和通用分页。批量中需要重新授权、多个来源或多资源时需单独打开。|
+
+### 跨版本存档实测
+
+用 `git archive` 分别提取 `2e9d0d6` 和 `c53d57f` 的 CloudnKit 与 docs/examples，在两个独立目录把同一份 [UpgradeProbe.swift](examples/UpgradeProbe.swift) 临时放入 Tests/CloudnKitTests。使用 127.0.0.1:18768 的项目回环服务，两次执行 `swift test --filter UpgradeProbe`。旧进程写入 4291 字节的完成文件及 8 MiB 传输的部分文件，暂停时 4 个分片合计 5,701,632 字节。新进程重开相同目录，读回相同 ID、状态、字节数和分片数，继续到完成并逐字节比对两份成品。旧进程和新进程各一项通过，分别 1.638 和 2.477 秒。
+
+另核对旧固定订阅缓存、已停用的示例插件和渠道标识。损坏的新清单被拒，旧缓存保留。更换为真实新清单后从 1 个候选变成 4 个，安装项校验值不变。此实验只用本机生成的数据、明文核心存档和临时目录。没有读取用户容器，未覆盖 Apple 钥匙串、真实备份、签名变更和 iOS 覆盖升级。
+
+复现时两次运行使用同一个新建临时目录作为 `LANFETCH_UPGRADE_FIXTURE`，预先放入两个版本的 official.json（分别改名为 old.json 和 new.json）及旧版 lanfetch-public.wdplugin，按先后设置 `LANFETCH_PROBE=write` 和 `LANFETCH_PROBE=read`。这项实验与 671 项常规用例分开统计。
+
+### Apple 设备与界面
+
+验收按作业分别记录。[本轮 Actions](https://github.com/Darkspace-As/lanfetch/actions/runs/51728411922) 与[界面检查](UI_REVIEW.md)对应。构建成功不代表已在用户设备上安装。
+
+## 0.2.0 (4) · 历史设备构建
 
 [打包提交 18e2bff](https://github.com/Darkspace-As/lanfetch/commit/18e2bffa1d6efeb9d36180e6b4e4b0cfc3e05282) 处理了构建 3 截图中的双返回栏、首页输入对齐和 iPad 列宽问题。各证据对应的测试层次如下。
 

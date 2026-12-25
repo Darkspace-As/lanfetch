@@ -1,12 +1,28 @@
 # 能力矩阵
 
-本表按源码入口、调度调用和测试文件核对。证据日期 2026-12-24。每节的来源、入口和验收条件适用于该节每一行。测试文件链接表示有直接引用的离线用例。各测试类的实测数量见 [核心测试索引](CORE_TESTS.md)，具体运行和例外见 [测试报告](TEST_REPORT.md)。外部站点、账号和真实文件均未做全量回归。
+本表按源码入口、调度调用和测试文件核对。目录复核日期 2026-12-25。当前入口以 0.3.0 增量为准，历史版本入口保留供对照。每节的来源、入口和验收条件适用于该节每一行。测试文件链接表示有直接引用的离线用例。各测试类的实测数量见 [核心测试索引](CORE_TESTS.md)，具体运行和例外见 [测试报告](TEST_REPORT.md)。外部站点、账号和真实文件均未做全量回归。
 
 - **保留 Cloudn** 对应 [289586c48ada3ddd8656c95d589c84ee331da3fb](https://github.com/mengangs/Cloudn/tree/289586c48ada3ddd8656c95d589c84ee331da3fb)。基线快照 0b3bc09，身份及入口 0679322，后续差异见 [引入记录](upstream/IMPORT.md)。
 - **吸收 Woodearth** 对应 [225d661e0dc5127d991a1378f53377f1457e795e](https://github.com/TinyXit/woodearth-downloader/tree/225d661e0dc5127d991a1378f53377f1457e795e)。仅参考特性、数据结构与规则格式。
 - **新增能力** 以本仓库实现提交为依据。固定版本和未采纳项见 [选型](OPEN_SOURCE.md)。
 
 “已实现待测”表示存在调用路径，还缺端到端回归。“实测通过”仅覆盖明列的样例和环境。“外部阻塞”缺少授权或服务配置。“受限”停用相关路径。“系统受限”表示生命周期等受 iOS 控制。“待实现”没有完整路径。各项不折算为覆盖率。
+
+## 0.3.0 · 来源、入口与恢复增量
+
+以下证据对应 [c53d57f](https://github.com/Darkspace-As/lanfetch/commit/c53d57f7fa0268b1fea7efbf844a035ddbef7c1c) 及其祖先。原生平台的存在只表示有适配路径。平台页按账号能力提供入口。文件现位于「任务 → 文件」，原「我的」位于「设置」。详细文件与哈希见[测试报告](TEST_REPORT.md)。
+
+|分类与提交|入口及源码|条件、用例和结果|状态与证据|
+|---|---|---|---|
+|保留 Cloudn · c1fd3a4|首页、平台、插件 → [原生目录](../Cloudn/Views/Resolve/SourceDirectory.swift)|保留视频、分享、GitHub、磁力及 HTTP 专用路径。按平台启停、排序、登录或试用，账号只读来源不参与自动匹配。|已实现待测，平台状态参考近期任务与账号。未逐站验证。|
+|保留 Cloudn · c53d57f|平台 → WebDAV → 任务 → 文件 → [个人盘](../CloudnKit/Sources/CloudnKit/Share/WebDAV.swift)|地址、用户名和密码。带空格路径、PROPFIND、同源认证、跳转隔离、4096 字节文件。|实测通过，仅回环服务器。[用例](../CloudnKit/Tests/CloudnKitTests/WebDAVTests.swift)和引擎测试。|
+|保留 Cloudn · fb82136|首页 → [GitHub](../CloudnKit/Sources/CloudnKit/GitHub/GitHub.swift)|公开 raw 和 Release 附件。115、网盘和视频专用授权不在该样本内。|实测通过，仅两个公开文件。[在线用例](../CloudnKit/Tests/CloudnKitTests/SourceRouteTests.swift)|
+|吸收 Woodearth · fb82136|插件 → [安装与规则匹配](../CloudnKit/Sources/CloudnKit/Plugins/SourceRoute.swift)|旧包仅兼容一部分。重开、停用、域名欺骗、未知字段、数组内越界、重复目标。|实测通过，限声明子集。[规范](SOURCE_SPEC.md)|
+|新增 · 1b62648、4543a7a|[三个公开规则](../Examples/README.md) → 首页 → 队列|安装授权后，npm 指定公开版本、PyPI 指定发行、GitHub Contents 单文件。[迁移表](SOURCE_MIGRATION.md)|实测通过，Swift 核心到四个真实文件。安装包清单另有一个示例，不计入在线来源。|
+|新增 · c1fd3a4|插件 → [创建源](../Cloudn/Views/Resolve/SourceCreator.swift)、[订阅详情](../Cloudn/Views/Resolve/RuleSourcesView.swift)|样例提取、导出、重新导入、权限与版本复核。|已实现待测，核心打包和解包已过，系统文件选择器完整往返待测。|
+|新增 · fb82136|[下载引擎](../CloudnKit/Sources/CloudnKit/Download/DownloadEngine.swift) → 已下载|伪装成媒体的登录页应失败，清理已污染片段，同任务换址重试。|实测通过，testDisguisedLoginNeverPublished。仅覆盖明显 HTML 前缀。|
+|新增 · c1fd3a4|任务 → [已下载](../Cloudn/Views/Downloads/DownloadsView.swift) ↔ [文件](../Cloudn/Views/Downloads/LocalFilesView.swift)|文件缺失时检查状态，定位文件、重新授权、仅删记录。应用重新激活刷新。|已实现待测，外部目录失权、异地移动和系统文件提供商需真机。|
+|新增 · 60a8f24|设置、安装 → [图标](../Cloudn/Assets.xcassets/AppIcon.appiconset)|独立浅色、深色、着色资源，主应用和两个扩展沿用签名标识。|真机安装外部阻塞，需自签。[构建与界面报告](UI_REVIEW.md)|
 
 ## 保留 Cloudn · 内容
 
@@ -122,7 +138,7 @@
 |主屏与锁屏|QuickActions、Notifier、DownloadActivity、CloudnWidget|冷启动快捷入口、通知允许和拒绝、实时活动进度与结束|系统受限|已验证扩展嵌入，真机待测|
 |平台 → 多账号、设置 → 账号与备份|AccountListView、AccountStore、AuthBackupView、AuthBackup、Keychain|切换账号、过期、重新授权、本人导出后恢复，备份不含下载文件|已实现待测|CredentialRenewal、PasswordLogin，跨设备待测|
 |设置 → 更新、诊断|SettingsView、Theme、UpdateChecker、DownloadDebugView、Log|明暗主题、大字、读屏、减少动画，检查版本并审阅脱敏日志|已实现待测|UpdateChecker，无正式发行|
-|六区导航与 iPad|AppTabView、LocalFilesView、LinkDrop|首页、任务、平台、插件、文件、设置，分栏、窗口缩放、键盘和拖放分别验收|已实现待测|两种模拟器启动与 iPhone 导航通过，分屏、硬件键盘和辅助功能待测|
+|五区导航与 iPad|AppTabView、LocalFilesView、LinkDrop|首页、任务（含文件）、平台、插件、设置。分栏、窗口缩放、键盘和拖放分别验收|已实现待测|分屏、硬件键盘和辅助功能待测，脚本执行范围见测试报告|
 
 ## 吸收 Woodearth
 

@@ -57,17 +57,17 @@ OAuth 使用 ASWebAuthenticationSession、PKCE、state 和回调地址校验。�
 
 单文件 ZIP 只允许根目录 plugin.json，Store 或 Apple Compression 支持的 Deflate。限制压缩包和展开尺寸，校验 CRC，拒绝额外文件和未知权限。显示本地来源、版本、权限、登录位置和 SHA-256，安装、更新、回滚分别确认。哈希用于核对一致性，不能证明发布者。缓存损坏时拒绝加载和覆盖。
 
-解析只允许一个明确 HTTPS 主机、默认端口和固定字段路径。单次临时会话禁用共享 Cookie、缓存和系统凭据。表单只接收指定站点的一次性码，验证会话域、路径和时效，拒绝重定向。下载只接收核准的精确地址，不带解析登录头。停用后禁止继续从页面提交，新旧版本按校验值区分。网页与脚本执行未开放。DNS 层及局域网访问策略仍须独立复核后再扩展权限。
+每个规则只允许一个明确 HTTPS 请求主机、默认端口和固定字段路径。v2 可单独声明一个成品主机。单次临时会话禁用共享 Cookie、缓存和系统凭据。表单只接收指定站点的一次性码，验证会话域、路径和时效，拒绝重定向。下载只接收核准的精确地址，不带解析登录头。停用后禁止继续从页面提交，新旧版本按校验值区分。网页与脚本执行未开放。DNS 层及局域网访问策略仍须独立复核后再扩展权限。
 
 ## 06 · 固定源和用户订阅
 
-[RuleCatalog](../CloudnKit/Sources/CloudnKit/Plugins/RuleCatalog.swift) 固定到 [澜取清单 88eee39](https://github.com/Darkspace-As/lanfetch/blob/88eee396be351f9898e4aa7c0283517526342901/docs/examples/official.json) 及其编译期 SHA-256。固定源只列本项目制作、已核对源码和授权的公开文件规则，不代理上游第三方插件仓库。清单更新通过新构建显式变更固定引用。自定义源按完整 URL 区分，最多 8 个，不自动刷新、安装或升级。
+[RuleCatalog](../CloudnKit/Sources/CloudnKit/Plugins/RuleCatalog.swift) 固定到 [澜取清单 4543a7a](https://github.com/Darkspace-As/lanfetch/blob/4543a7a346883dadb4e204c6411e8950104c9da0/docs/examples/official.json) 及其编译期 SHA-256。旧 88eee39 地址保留为本地安装渠道标识。固定源只列本项目制作、已核对源码和授权的公开文件规则，不代理上游第三方插件仓库。清单更新通过新构建显式变更固定引用。自定义源按完整 URL 区分，最多 8 个，不自动刷新、安装或升级。
 
 每个清单 ≤256 KiB、至多 64 项，必须提供唯一 ID、版本、名称、作者、许可、同站 HTTPS 包地址和 SHA-256。获取前后均核对选中条目。网络失败或格式错误保留上一次有效缓存，损坏的本地清单可单独重置。规则包按来源绑定，禁止同一 ID 跨源更新。安装时继续校验包内声明并要求确认，允许升级和明确回滚。用户源的元数据和摘要由发布者提供，未实现签名信任链，用户需自行核实来源和权限。清单和软件包禁止重定向、端口、IP 字面量、认证参数和共享会话。主机名检查未提供 DNS 地址级隔离。
 
-## 07 · 六区导航与主题
+## 07 · 五个栏目与任务内文件管理
 
-[AppTabView](../Cloudn/App/CloudnApp.swift) 通过 AppModel.selectedTab 统一标签、键盘、深链与通知。参考 Cloudn 的粘贴识别流程和 BookCraft 的原生列表、表单、控件语义与顶部滚动边缘规范。iOS 26 由系统提供 Liquid Glass、选中动效和软边缘。iOS 18 起使用 sidebarAdaptable。iOS 17 使用带 tabItem 的 TabView。iPhone 和窄屏窗口将文件与设置放入原生「更多」列表，LibraryNavigation 统一管理该栈。直接使用六个紧凑 Tab 会把两个已有 NavigationStack 再包进系统溢出栈，造成重复返回栏。宽屏 iPad 直接排列六个标签。旧系统使用原生兼容材质。降低透明度时操作栏使用实色，降低动态效果时列表减少动画。
+[AppTabView](../Cloudn/App/CloudnApp.swift) 将首页、任务、平台、插件、设置的选择绑定到 AppModel.selectedTab，沿用 BookCraft 的原生列表和滚动边缘规范。iOS 26 采用系统材质，iOS 18 起支持 sidebarAdaptable，iOS 17 使用兼容 TabView。紧凑窗口没有溢出栏目。任务的三个分段共享一个 NavigationStack 与 filePath。平台进入个人盘、文件深链、完成通知都经 AppModel 指定目的分段，避免叠加第二个返回栈。
 
 |目的地|入口和状态|
 |---|---|
@@ -75,7 +75,7 @@ OAuth 使用 ASWebAuthenticationSession、PKCE、state 和回调地址校验。�
 |任务|`lanfetch://downloads`、`lanfetch://tasks` 进入当前任务，`/completed` 指向历史。完成通知直接去已下载。新任务跳转清除筛选，以免被隐藏。|
 |平台|`lanfetch://platforms` 和 `lanfetch://drives` 默认进入网盘，`/videos` 进入视频。平台及文件使用同一 AccountStore。|
 |插件|`lanfetch://plugins` 只打开栏目，外部链接不会自动安装、解析或授权。|
-|文件|`lanfetch://files` 与 `lanfetch://files/cloud`。AppModel.filePath 路由到原 MyDriveView 或本机目录。切换网盘账号时退回文件根，令牌续期保留当前目录。|
+|任务内的文件|`lanfetch://files` 与 `lanfetch://files/cloud`。AppModel.filePath 路由到原 MyDriveView 或本机目录。切换网盘账号时退回文件根，令牌续期保留当前目录。|
 |设置|`lanfetch://settings` 兼容 `lanfetch://me`。主题、布局、备份、帮助和各设置分组直接进入。|
 
 [TaskListQuery](../CloudnKit/Sources/CloudnKit/Download/TaskListQuery.swift) 从同一 DownloadStore 生成显示顺序。状态筛选只作用于未完成下载，上传仍由 UploadStore 管理。任务、历史分别选择排序字段，共享升降序和密度偏好，大小和完成时间未知的排最后。同组按首个匹配成员排位，展开只显示匹配成员，进度按整个组计算。排序不改变引擎优先级。已下载是任务记录，文件位置取自引擎与导出书签。文件页直接读取 Documents，系统相册和外部目录保持独立。
@@ -90,4 +90,12 @@ OAuth 使用 ASWebAuthenticationSession、PKCE、state 和回调地址校验。�
 
 ## 09 · 链接导入与授权
 
-`RuleCatalog.obtainDirect` 复用匿名、限长、禁止重定向的清单网络路径。直链另存为 `direct:` 加完整 HTTPS 文件地址，沿用原 `catalogAddress` 可选字段和 RuleLibrary 的来源比较。文件格式、归档、用户提供的摘要、插件标识和版本校验通过后仍须审阅权限。只有已安装的外部包出现在一级列表，包、开关、质量、回滚和订阅缓存位置不变。更新不会自动授予会话。没有可信摘要时无法仅凭散列确认身份。
+`RuleCatalog.obtainDirect` 复用匿名、限长、禁止重定向的清单网络路径。直链另存为 `direct:` 加完整 HTTPS 文件地址，沿用原 `catalogAddress` 可选字段和 RuleLibrary 的来源比较。文件格式、归档、用户提供的摘要、插件标识和版本校验通过后仍须审阅权限。外部包和随应用提供的原生来源在一级列表分区展示，包、开关、质量、回滚和订阅缓存位置不变。更新不会自动授予会话。没有可信摘要时无法仅凭散列确认身份。
+
+## 10 · 输入和来源
+
+[NativeSource](../Cloudn/Views/Resolve/SourceDirectory.swift) 从原生平台和视频可用性生成来源目录，账号页保留仅能登录的历史项。来源排序、停用和平台账号排序分别存储。首页不读取剪贴板正文做轮询。粘贴、分享确认和来源试用进入同一输入路径。专用适配先于普通直链。多个规则竞争同一地址时由用户决定。数组只在完整校验后展示，提交前再次核对安装版本。
+
+直链和外部规则逐步使用 [DownloadPlan](../CloudnKit/Sources/CloudnKit/Plugins/SourceRoute.swift) 交接原有 DownloadRequest。可选 RuleOrigin 兼容旧任务。已授权且无登录、输入查询或同名歧义的规则可在满足版本和身份检查时重新取址。详见[规则规范](SOURCE_SPEC.md)。WebDAV 取址按协议、主机和URL 端口字段隔离 Basic 头。普通 HTTP 文件成品在最终发布前检查内容前缀。外部目录不可读时保留原记录，等待重新授权。
+
+没有引入第二套账号、下载队列、索引或后台执行器。受限目标仍拒绝系统接管，以免丢失逐次请求的限制。仅 Wi-Fi 和自定义媒体处理仍按现有策略回到前台。待真机验证系统接管、进程终止、主动强退、切网和后台恢复的区别。未接入 BGContinuedProcessingTask。
