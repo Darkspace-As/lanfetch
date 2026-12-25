@@ -62,7 +62,18 @@ GitHub 的完整输入见 [testGitHubContentsRawAndRelease](../CloudnKit/Tests/C
 
 ### Apple 设备与界面
 
-验收按作业分别记录。[本轮 Actions](https://github.com/Darkspace-As/lanfetch/actions/runs/51730077807) 与[界面检查](UI_REVIEW.md)对应。构建成功不代表已在用户设备上安装。
+`332d0a7` 的 [Xcode 编译](https://github.com/Darkspace-As/lanfetch/actions/runs/51730077807/job/159916809786) 在 RuleSourcesView.swift 第 37 行报 Section 参数错误。改用显式 header 和 footer。实际设备包代码为 [1adce98](https://github.com/Darkspace-As/lanfetch/commit/1adce9802d02e80e66e3ae9d4fa4c4c4021e7847)，仅该 SwiftUI 文件相对上一版应用代码有变动。[本轮 Actions](https://github.com/Darkspace-As/lanfetch/actions/runs/51732279898) 与[界面检查](UI_REVIEW.md)对应。
+
+|检查|实际结果|
+|---|---|
+|[核心与语法](https://github.com/Darkspace-As/lanfetch/actions/runs/51732279898/job/159923873700)|675 项中 672 通过、3 项跳过、0 失败，85.989 秒。单独执行固定清单联网样例 1 项通过，1.061 秒。|
+|[Release 构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51732279898/job/159923873452)|Xcode 26.3，iphoneos，主应用、Share、Widget 全部为 0.3.0 (5)，iOS 17.0 最低，支持 iPhone 和 iPad。未签名。|
+|设备包独立核验|下载加密作业产物 ZIP，SHA-256 `680e11f3f83a73f955f9e60759682885245d33d781830d3ebfb7a75ffb006090`。本机解密后 IPA 13,217,927 字节，SHA-256 `da0e3b15a9ec900a3ff15be66ab4be8645087909628818d6516e1afcacd055cf`，与 Mac 上原始 IPA 完全一致。|
+|包内证据|3 个 Mach-O 均为 iOS 平台 2、arm64、0755，没有 LC_CODE_SIGNATURE 和描述文件。标识 io.github.darkspace-as.lanfetch 及 .Share、.Widget。核对扩展类型、lanfetch URL scheme、AppIcon、iPhone 和 iPad 编译图标、Assets.car、16 个文本工具字节，不含测试宿主。|
+|[iPhone 交互](https://github.com/Darkspace-As/lanfetch/actions/runs/51732279898/job/159923873586)|iPhone 17 Pro，iOS 26.2。XCResult 共 4 项、通过 4 项、0 失败。按大小降序时 Alpha 与 Zeta 从 280.33 / 354.33 pt 变成 354.33 / 280.33 pt，升序后恢复，历史返回保持顺序。|
+|[首次模拟器](https://github.com/Darkspace-As/lanfetch/actions/runs/51732279898/job/159923873158)|Apple 专项 24 项中 21 通过、3 项显式联网检查跳过。iPhone 安装、回环 5,242,919 字节比对、重启、保护存档和 npm 线上下载均通过。安装图标和系统桌面已获取。首次首页截图等待标记超时，作业失败，未测到 iPad。|
+|[截图脚本复测](https://github.com/Darkspace-As/lanfetch/actions/runs/51736091539/job/159935966811)|1e88422 仅调整模拟器脚本，首次 Apple Silicon 排队 15 分钟后由平台自动取消，未执行测试。单独重试该作业。|
+|签名和真机|需要自行签名后侧载。无真机安装、覆盖更新、通知、活动、移动网络或后台完成证明。|
 
 ## 0.2.0 (4) · 历史设备构建
 

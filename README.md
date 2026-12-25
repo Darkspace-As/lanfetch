@@ -4,7 +4,7 @@ LanFetch — 原生多来源下载、网盘管理与插件扩展工具
 
 当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.3.0 (5)，尚未签名发行。开发分支 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 保留原工程与 scheme 名称 Cloudn。
 
-从 [0.2.0 的开发分支](https://github.com/Darkspace-As/lanfetch/commit/2e9d0d61ae8d5d55edb0178e67cba912cf578ea2) 继续，保留已有账号、主题、任务存档和插件位置。[本轮构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51730077807) 对应 [332d0a7](https://github.com/Darkspace-As/lanfetch/commit/332d0a75cec755e66b0ef2fa5a6e72cb49bcfb6a)。设备包需自行签名。详见[更新日志](CHANGELOG.md)、[测试报告](docs/TEST_REPORT.md)和[交接](HANDOFF.md)。
+从 [0.2.0 的开发分支](https://github.com/Darkspace-As/lanfetch/commit/2e9d0d61ae8d5d55edb0178e67cba912cf578ea2) 继续，保留已有账号、主题、任务存档和插件位置。[本轮构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51732279898) 对应 [1adce98](https://github.com/Darkspace-As/lanfetch/commit/1adce9802d02e80e66e3ae9d4fa4c4c4021e7847)。设备包需自行签名。详见[更新日志](CHANGELOG.md)、[测试报告](docs/TEST_REPORT.md)和[交接](HANDOFF.md)。
 
 ## 试用一个下载源
 
