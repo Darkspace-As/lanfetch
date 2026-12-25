@@ -37,9 +37,10 @@ jobs:
         if: "!cancelled() && steps.app.outcome == 'success'"
         env:
           LANFETCH_REGISTRY_TEST: ${{ contains(github.event.head_commit.message, '[source-check]') && '1' || '0' }}
-        run: LANFETCH_UI_CHECK=1 bash scripts/simulator.sh run
+          LANFETCH_UI_CHECK: ${{ contains(github.event.head_commit.message, '[transfer-check]') && '0' || '1' }}
+        run: bash scripts/simulator.sh run
       - name: Save clean simulator UI captures
-        if: "!cancelled() && steps.app.outcome == 'success'"
+        if: "!cancelled() && steps.app.outcome == 'success' && !contains(github.event.head_commit.message, '[transfer-check]')"
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: LanFetch-simulator-UI

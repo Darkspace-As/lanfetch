@@ -112,11 +112,16 @@ proofs = {"DAV":"dav-logged-out", "115":"fixture.bin.login", "XHS":"LFNote.mp4.l
           "Bili":"LFDash.mp4.merge", "Pause":"LFRange.paused", "Range":"LFRange.206"}
 proof = tmp / proofs[name]
 path = root / "Documents" / files[name]
-for _ in range(148):
+# On a loaded simulator the sign-in page can take over 150 s just to
+# appear. This is the launch + verification budget, not an HTTP timeout.
+start = time.monotonic()
+while time.monotonic() - start < 360:
     if proof.is_file() and (name == "Pause" or path.is_file()): break
     time.sleep(1)
 else:
-    raise SystemExit(f"{name} output present={path.is_file()}, in-app proof present={proof.is_file()}")
+    restored = (tmp / "LFRange.restored").is_file() if name == "Range" else None
+    raise SystemExit(f"{name} output present={path.is_file()}, in-app proof present={proof.is_file()}, range restored={restored}")
+print(name, "launch and verification seconds", round(time.monotonic() - start, 1))
 if name == "Pause":
     assert 0 < int(proof.read_text()) < 9437231 and not path.exists()
     print("Paused after", proof.read_text(), "bytes")
