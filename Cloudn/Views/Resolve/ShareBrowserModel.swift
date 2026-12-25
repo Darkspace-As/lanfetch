@@ -79,7 +79,7 @@ final class ShareBrowserModel: Hashable, Identifiable {
         switch share.platform {
         case .quark: return "未登录夸克：只能下载约 50MB 以内的文件"
         case .uc: return "未登录 UC：可直接下载，登录后视频取原画"
-        case .pan115: return "未登录 115：只能下载小文件"
+        case .pan115: return "115 允许浏览部分分享，下载时可能要求登录"
         default:
             guard resolver?.supportsGuestDownload == false else { return nil }
             return "未登录\(kind.displayName)：可浏览，下载需先登录"

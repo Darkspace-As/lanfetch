@@ -50,6 +50,8 @@ final class NavigationTests: XCTestCase {
         launch()
         let paste = visible("home.paste", "粘贴链接")
         XCTAssertTrue(paste.label.contains("粘贴链接"))
+        XCTAssertGreaterThanOrEqual(paste.frame.width, 108)
+        XCTAssertFalse(app.buttons["home.submit"].exists)
         visible("source.drive.webdav", "WebDAV").tap()
         visible("首页展示与自动识别")
         app.navigationBars.buttons.firstMatch.tap()

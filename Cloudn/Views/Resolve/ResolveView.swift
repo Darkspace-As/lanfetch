@@ -203,23 +203,26 @@ struct ResolveView: View {
             } message: {
                 Text("夸克 / UC 口令需发给第三方「\(QuarkKouling.serviceName)」服务换取分享 ID，只发送口令文字，不含账号信息。可在「设置 › 解析偏好」中更改。")
             }
-            .alert(sniffOffer?.message ?? "", isPresented: Binding(get: { sniffOffer != nil }, set: { if !$0 { sniffOffer = nil } })) {
-                // 需要登录时「去登录」排第一，嗅探是备选；其他失败首选嗅探，另给「重试」
-                if let kind = sniffOffer?.loginKind {
+            .alert(sniffOffer?.message ?? "", isPresented: Binding(get: { sniffOffer != nil },
+                    set: { if !$0 { sniffOffer = nil } }), presenting: sniffOffer) { offer in
+                // The presentation binding can clear before the button action runs.
+                // Capture the original share, including the short URL, in the alert.
+                if let kind = offer.loginKind {
                     Button("去登录") {
-                        loginRetry = LoginRetry(text: sniffOffer?.text ?? "", kind: kind,
+                        loginRetry = LoginRetry(text: offer.text, kind: kind,
                                                 stamp: app.accounts.list(kind).first?.updatedAt)
                         loginKind = kind
                     }
-                    Button("网页嗅探") { if let offer = sniffOffer { sniffTarget = SniffTarget(url: offer.url) } }
                 } else {
-                    Button("网页嗅探") { if let offer = sniffOffer { sniffTarget = SniffTarget(url: offer.url) } }
-                    Button("重试") { if let text = sniffOffer?.text, !text.isEmpty { open(text: text) } }
+                    Button("重试") { if !offer.text.isEmpty { open(text: offer.text) } }
+                }
+                if !offer.requiresLogin {
+                    Button("网页嗅探") { sniffTarget = SniffTarget(url: offer.url) }
                 }
                 Button("取消", role: .cancel) {}
-            } message: {
-                Text(sniffOffer?.loginKind.map { "登录\($0.displayName)后可重新解析，也可以用网页嗅探：在网页里播放后抓取视频。" }
-                     ?? "可以重试，或用网页嗅探：在网页里播放后抓取视频。")
+            } message: { offer in
+                Text(offer.loginKind.map { "登录\($0.displayName)后将自动重新解析这条分享。" }
+                     ?? "可以重试，或在网页播放时查看可用媒体。")
             }
             .sheet(item: $loginKind, onDismiss: {
                 // 真的登录了（主账号是新保存的）才重新解析刚才失败的链接；取消登录不重试
@@ -312,22 +315,40 @@ struct ResolveView: View {
                 Text(exampleHint)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
-            AdaptiveStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    composerPasteButton.disabled(working)
-                    trailingControl.disabled(working)
-                }
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 2) }
-                if working {
-                    Button("取消解析", role: .cancel) { cancelWork() }.buttonStyle(.bordered)
-                } else {
-                    Button(trimmed.isEmpty ? "解析下载" : submitLabel, action: submit)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .buttonStyle(.borderedProminent).disabled(!canSubmit)
-                        .accessibilityIdentifier("home.submit")
+            if trimmed.isEmpty && !working {
+                pasteControls
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        pasteControls.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 4)
+                        submitControl.fixedSize(horizontal: true, vertical: false)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        pasteControls
+                        submitControl
+                    }
                 }
             }
         }.padding(.vertical, 6)
+    }
+
+    private var pasteControls: some View {
+        HStack(spacing: 8) {
+            composerPasteButton
+            trailingControl.fixedSize()
+        }
+        .disabled(working)
+    }
+
+    @ViewBuilder private var submitControl: some View {
+        if working {
+            Button("取消解析", role: .cancel) { cancelWork() }.buttonStyle(.bordered)
+        } else {
+            Button(submitLabel, action: submit)
+                .buttonStyle(.borderedProminent).disabled(!canSubmit)
+                .accessibilityIdentifier("home.submit")
+        }
     }
 
     private var trailingControl: some View {
@@ -358,10 +379,15 @@ struct ResolveView: View {
             markClipboardHandled()
             open(text: value)
         } label: {
-            Label("粘贴链接", systemImage: "doc.on.clipboard")
-                .labelStyle(.titleAndIcon).lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: 6) {
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "doc.on.clipboard").accessibilityHidden(true)
+                }
+                Text("粘贴链接").lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .frame(minWidth: 108, maxWidth: trimmed.isEmpty ? 240 : nil, minHeight: 32)
         }
-        .accessibilityIdentifier("home.paste")
+        .accessibilityLabel("粘贴链接").accessibilityIdentifier("home.paste")
         .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
         .controlSize(.regular)
     }
@@ -530,9 +556,11 @@ struct ResolveView: View {
                     .accessibilityIdentifier("source." + source.id)
             }
             ForEach(Array(app.rules.entries.filter(\.enabled).prefix(4))) { entry in
-                sourceButton(entry.current.name, target: .installed(entry.id)) {
+                let titles = ["npm-tarball": "npm 归档", "pypi-release": "PyPI 文件", "repo-contents": "GitHub API"]
+                let label = entry.current.bundled ? titles[entry.id] ?? entry.current.name : entry.current.name
+                sourceButton(label, target: .installed(entry.id)) {
                     Image(systemName: "puzzlepiece.extension").font(.title2).foregroundStyle(.tint)
-                }.accessibilityIdentifier("source." + entry.id)
+                }.accessibilityLabel(entry.current.name).accessibilityIdentifier("source." + entry.id)
             }
         }.padding(.vertical, 8)
     }
@@ -1173,6 +1201,7 @@ private struct SniffOffer {
     var text = ""
     /// 可以就地登录的平台（需要登录 / 登录已失效时）
     var loginKind: AccountKind?
+    var requiresLogin: Bool { loginKind != nil && message.contains("登录") }
 }
 
 /// 批量入口沿用 Cloudn 的视频识别和 BatchJob，提交前列出实际识别的作品。

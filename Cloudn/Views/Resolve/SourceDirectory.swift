@@ -71,6 +71,8 @@ enum NativeSource: Identifiable, Hashable {
     var summary: String {
         switch self {
         case .drive(.webdav): "配置账号后，粘贴服务目录内的文件或文件夹地址"
+        case .drive(.pan115): "分享链接与访问码，下载时可能要求登录"
+        case .video(.xiaohongshu): "分享笔记与图集，请保留完整链接和登录状态"
         case .drive(.uc): "分享与个人盘，部分路径受限"
         case .drive: "分享链接与提取码"
         case .video: "作品链接，按实际响应提供资源"
@@ -84,7 +86,10 @@ enum NativeSource: Identifiable, Hashable {
         if let account, app.accounts.isExpired(account) { return "需要登录" }
         switch self {
         case .drive(.webdav) where !app.accounts.isLoggedIn(.webdav): return "需要登录"
-        case .github, .drive(.uc), .magnet: return "部分支持"
+        case .video(.xiaohongshu) where !app.accounts.isLoggedIn(.xiaohongshu): return "需要登录"
+        case .video(.douyin), .video(.bilibili): return "单作品已测"
+        case .drive(.webdav): return "本机服务已测"
+        case .github, .drive(.uc), .drive(.pan115), .magnet: return "部分支持"
         case .http: return "已验证 · 本机样例"
         default: return "待验证"
         }

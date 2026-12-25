@@ -109,7 +109,7 @@ struct ShareBrowserView: View {
                 if let previous, let file = model.files.first(where: {
                     $0.fid == previous.fid && $0.name == previous.name && !$0.isDirectory && $0.size == previous.size
                 }), !model.downloadNeedsLogin, !model.loginExpired {
-                    download(file)
+                    download(file, afterLogin: true)
                 } else if previous != nil { app.show("已重新登录，请确认文件后继续", error: true) }
                 else if model.share.platform == .pan115 && !model.needs115Login { trySingleFile() }
             }
@@ -693,7 +693,9 @@ struct ShareBrowserView: View {
         if model.downloadNeedsLogin { presentLogin() } else { action() }
     }
 
-    private func download(_ file: ShareFile) {
+    private func download(_ file: ShareFile) { download(file, afterLogin: false) }
+
+    private func download(_ file: ShareFile, afterLogin: Bool) {
         guard !model.downloadNeedsLogin, !model.loginExpired else { pendingFile = file; presentLogin(); return }
         guard !model.busyFileIds.contains(file.fid) else { return }
         run {
@@ -704,6 +706,10 @@ struct ShareBrowserView: View {
                 app.show("已加入下载")
             } catch let error as CloudnError where model.share.platform == .pan115 &&
                 (error.code == 990001 || ([50029, 50028].contains(error.code) && !app.accounts.isLoggedIn(.pan115))) {
+                if afterLogin {
+                    app.show("115 未接受本次登录，请在平台页检查账号后重试", error: true)
+                    return
+                }
                 pendingFile = file
                 presentLogin()
             }
