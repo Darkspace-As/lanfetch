@@ -16,7 +16,7 @@
 
 ### 本机与 Linux
 
-- Windows 工作站的隔离 Ubuntu 24.04 / Swift 6.1.2 环境，使用项目回环服务和 `LANFETCH_GITHUB_TEST=1 LANFETCH_REGISTRY_TEST=1`。最终代码 [c53d57f](https://github.com/Darkspace-As/lanfetch/commit/c53d57f7fa0268b1fea7efbf844a035ddbef7c1c) 对应 671 项中 670 通过、1 跳过、0 失败，105.24 秒。应用、扩展及 UI 测试另做 Swift 语法检查。
+- Windows 工作站的隔离 Ubuntu 24.04 / Swift 6.1.2 环境，使用项目回环服务和 `LANFETCH_GITHUB_TEST=1 LANFETCH_REGISTRY_TEST=1`。首次复测 [c53d57f](https://github.com/Darkspace-As/lanfetch/commit/c53d57f7fa0268b1fea7efbf844a035ddbef7c1c) 对应 671 项中 670 通过、1 跳过、0 失败，105.24 秒。应用、扩展及 UI 测试另做 Swift 语法检查。
 - 本机单独联网复验固定快照遇到 raw.githubusercontent.com HTTP 503。GitHub 测试中也曾遇到固定 SHA 的 raw 链接返回 503。实际公共文件使用开发分支 URL 并核对已知字节摘要。生产固定清单仍锁定提交和摘要，未降低校验要求。
 - [GitHub 核心作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51728411922/job/159911479617) 常规运行 668 项通过，跳过 3 项显式联网检查，无失败。另启用 testFirstPartyOnline，固定清单与公开示例通过，1.022 秒。三个新包均用仓库 ZIP 按固定清单核对 SHA-256、解包对照 JSON、安装并重开。独立请求各自的固定 raw 路径，本机取到 npm 与原示例包且校验相符，PyPI、GitHub Contents 和清单本身返回 503。三份包可直接从交付件经文件导入。安装来源绑定，切换渠道前需明确移除旧安装。
 - 复测命令与接口限制见[迁移记录](SOURCE_MIGRATION.md)。以下为 Swift 测试实际等待 DownloadEngine 完成、取文件并校验 SHA-256 的结果。仅使用公开无需账号的包和附件。资源内容没有执行，文件数不代表平台数。
@@ -51,9 +51,18 @@ GitHub 的完整输入见 [testGitHubContentsRawAndRelease](../CloudnKit/Tests/C
 
 复现时两次运行使用同一个新建临时目录作为 `LANFETCH_UPGRADE_FIXTURE`，预先放入两个版本的 official.json（分别改名为 old.json 和 new.json）及旧版 lanfetch-public.wdplugin，按先后设置 `LANFETCH_PROBE=write` 和 `LANFETCH_PROBE=read`。这项实验与 671 项常规用例分开统计。
 
+### 修复同名替换与误路由
+
+- 在隔离目录复现了一个误删。旧逻辑只按相对路径打开成品，文件移走后将同名同大小的另一文件视为成品。执行删除后，测试无法再读到替代文件。另一个失败用例中，已安装的 npm 规则会意外匹配同域的实际归档直链。
+- [332d0a7](https://github.com/Darkspace-As/lanfetch/commit/332d0a75cec755e66b0ef2fa5a6e72cb49bcfb6a) 新增 [DownloadImportTests](../CloudnKit/Tests/CloudnKitTests/DownloadImportTests.swift) 的三项文件测试与一项直链回归，均通过。覆盖移动与替换、重启、跨根同名目录、导出后删除、符号链接、仅删除记录与缺少身份的旧存档。文件系统标识和时间属性只能用于保护性检查，无法保证所有文件提供商行为一致。
+- 同一份升级脚本在修复后重新运行。旧版暂停于 5,963,776 字节和 4 个分片。新版恢复相同进度、续传并核对两个文件和订阅缓存，写入与读取测试分别 1.643 和 2.525 秒。
+- 本机运行 675 项时，首次 GitHub raw 访问返回 HTTP 503，同一用例产生两个断言失败。另跳过固定清单联网项。单独重跑 GitHub 用例 3.166 秒通过，三份成品哈希均与上表相同。保留此失败作为网络不稳定的证据。
+
+- `332d0a7` 最终本机重跑全套 675 项，674 项通过、1 项跳过、0 失败，用时 98.021 秒。上表六份公开文件均再次匹配摘要。[同版 CI](https://github.com/Darkspace-As/lanfetch/actions/runs/51730077807/job/159916810111) 运行 675 项，672 项通过、3 项跳过、0 失败，用时 89.518 秒。随后单独启用 testFirstPartyOnline 通过，用时 0.6 秒。两边互补覆盖全部用例，不重复相加。
+
 ### Apple 设备与界面
 
-验收按作业分别记录。[本轮 Actions](https://github.com/Darkspace-As/lanfetch/actions/runs/51728411922) 与[界面检查](UI_REVIEW.md)对应。构建成功不代表已在用户设备上安装。
+验收按作业分别记录。[本轮 Actions](https://github.com/Darkspace-As/lanfetch/actions/runs/51730077807) 与[界面检查](UI_REVIEW.md)对应。构建成功不代表已在用户设备上安装。
 
 ## 0.2.0 (4) · 历史设备构建
 

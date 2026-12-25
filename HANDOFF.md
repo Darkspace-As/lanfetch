@@ -5,7 +5,8 @@
 ## 0.3.0 (5) · 当前开发
 
 - 从 [2e9d0d6](https://github.com/Darkspace-As/lanfetch/commit/2e9d0d61ae8d5d55edb0178e67cba912cf578ea2) 接续。[1b62648](https://github.com/Darkspace-As/lanfetch/commit/1b62648ad9e02ae987cee2ce2d6551abe62de98b) 提交公开规则，[4543a7a](https://github.com/Darkspace-As/lanfetch/commit/4543a7a346883dadb4e204c6411e8950104c9da0) 提交固定清单。[fb82136](https://github.com/Darkspace-As/lanfetch/commit/fb82136f68fc9ee9ed0b8cc797f2abbf0f3c44bf) 包含规则、下载校验和核心回归，[c1fd3a4](https://github.com/Darkspace-As/lanfetch/commit/c1fd3a48379943e15323ecabdd978a219e631d56) 包含首页、五栏目、文件和插件层级。
-- [60a8f24](https://github.com/Darkspace-As/lanfetch/commit/60a8f24d054e229f76c436913b8c20e3704d5cb1) 更新图标、构建号、模拟器和交互检查。因复现 WebDAV 异端口认证头问题，在旧构建排队时取消。采用 [c53d57f](https://github.com/Darkspace-As/lanfetch/commit/c53d57f7fa0268b1fea7efbf844a035ddbef7c1c) 的修复与 [Actions](https://github.com/Darkspace-As/lanfetch/actions/runs/51728411922)。
+- [60a8f24](https://github.com/Darkspace-As/lanfetch/commit/60a8f24d054e229f76c436913b8c20e3704d5cb1) 更新图标、构建号、模拟器和交互检查。因复现 WebDAV 异端口认证头问题，在旧构建排队时取消。随后 [c53d57f](https://github.com/Darkspace-As/lanfetch/commit/c53d57f7fa0268b1fea7efbf844a035ddbef7c1c) 的[核心作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51728411922/job/159911479617)通过。发现同名替换误删后也取消了排队中的 Apple 作业。
+- [332d0a7](https://github.com/Darkspace-As/lanfetch/commit/332d0a75cec755e66b0ef2fa5a6e72cb49bcfb6a) 增加了成品身份校验、批量删除失败保留记录、错误恢复提示和归档直链判断。采用[修复后构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51730077807)。
 - 本地 Swift 已验证三个公开规则的四个真实文件、原生 GitHub raw 与 Release 公开附件、回环 WebDAV 和 HTML 误存。固定快照本机遇到 503，GitHub 核心作业的固定样例成功。无需搭建远程执行器。可从 [Examples](Examples/README.md) 文件导入。
 - 跨进程复测用旧版写出的暂停状态、完成文件和安装来源，在新版原目录继续下载并逐字节核对通过。仅限隔离的 CloudnKit 存储，不含真机覆盖安装。
 - 接续先看[测试报告](docs/TEST_REPORT.md)、[来源规范](docs/SOURCE_SPEC.md)、[迁移记录](docs/SOURCE_MIGRATION.md)、[界面验收](docs/UI_REVIEW.md)。订阅信息和旧安装来源 ID 分开维护。不要把默认规则地址改成浮动分支。

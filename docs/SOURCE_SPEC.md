@@ -55,7 +55,7 @@
 |`id`、`name`、`version`|小写英文、数字、连字符和下划线的稳定 ID，首字符字母或数字，最长 64。名称最多 64 字。版本为正整数。包格式和来源版本相互独立。|
 |`format`、`engine`、`type`|v2 指定 2 和 2，类型为 rule。没有 format 的兼容包按旧版处理。需要其他引擎、脚本或多步骤的规则拒绝导入。|
 |`author`、`license`|v2 必填。订阅包与清单核对。`description` 可作兼容元数据，不能改变执行。图标使用系统符号。上游版本、许可与差异见[迁移记录](SOURCE_MIGRATION.md)。|
-|`match`、`prefix`|固定 HTTPS 主机与锚定表达式完全匹配，不执行任意正则。prefix 为以斜线开头的路径前缀。无自动短链展开。名称相同不会增加优先级。|
+|`match`、`prefix`|固定 HTTPS 主机与锚定表达式完全匹配，不执行任意正则。prefix 为以斜线开头的路径前缀。无自动短链展开。名称相同不会增加优先级。自动匹配会跳过常见成品扩展（如 tgz、whl、mp4、m3u8、torrent），避免把同域的下载地址再当作 JSON 接口。|
 |`permissions`|唯一接口域 request、唯一成品域 target 和 download。显式 CDN 域可与接口不同。禁用 HTTP、端口、URL 用户信息、片段、任意头、自定义 Cookie 及跳转。正常查询参数保留。DNS 解析到的网络范围仍需另行评审。|
 |`steps`|仅一项 GET `$url`，接收最多 1 MiB 的 JSON。独立临时会话，无共享缓存、Cookie 或凭据。资源超时 25 秒，超时或断线最多重试一次 GET，可取消。|
 |`extract`|`from` 为 json。`items` 可指向 1 至 128 项数组。每项 `path` 指向文件 URL。可选 `size` 指向非负整数字节数，`sha256` 需同时声明 size。均按最多八级点路径读取。重复地址、错误主机、非法字段和缺失值拒绝整组，避免部分误入队。v2 文件规则拒绝 HLS 与 MPD 清单。|
