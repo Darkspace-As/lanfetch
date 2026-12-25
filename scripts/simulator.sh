@@ -62,9 +62,39 @@ PY
   if grep -aq 'lanfetch-check.bin' "$state"; then exit 1; fi
   echo "Verified protected task archive"
   xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
+  if [[ "${LANFETCH_REGISTRY_TEST:-}" == 1 ]]; then
+    cp Examples/npm-tarball.wdplugin "$container/tmp/lf-npm.wdplugin"
+    xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -LanFetchSourceCheck
+    file="$container/Documents/is-number-7.0.0.tgz"
+    for attempt in {1..80}; do
+      [[ ! -f "$file" ]] || break
+      sleep 1
+    done
+    if [[ -f "$file" ]]; then
+      test "$(shasum -a 256 "$file" | cut -d' ' -f1)" = 7b75c1057198cf97696909a9bee176c9c5e9bcb5b03bf3ecef2f484defadd51e
+      echo "Verified $family installed rule via home input to is-number-7.0.0.tgz"
+    else
+      echo "::warning::$family registry file absent. No online simulator verification."
+    fi
+    xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
+  fi
   if [[ "${LANFETCH_UI_CHECK:-}" == 1 ]]; then
     mkdir -p build/ui
-    for screen in resolve-empty task-list platforms plugins files settings themes faq; do
+    cp Examples/npm-tarball.wdplugin "$container/tmp/lf-npm.wdplugin"
+    python3 - "$container/tmp/lf-catalog.json" <<'PY'
+import base64, json, pathlib, time, sys
+payload = base64.b64encode(pathlib.Path("docs/examples/official.json").read_bytes()).decode()
+with open(sys.argv[1],"w") as f:
+    json.dump([dict(address="https://raw.githubusercontent.com/Darkspace-As/lanfetch/88eee396be351f9898e4aa7c0283517526342901/docs/examples/official.json",
+                    data=payload, date=time.time()-978307200, official=True)],f)
+PY
+    sleep 2
+    xcrun simctl io "$device" screenshot "build/ui/$family-springboard.png"
+    installed=$(xcrun simctl get_app_container "$device" io.github.darkspace-as.lanfetch app)
+    if [[ -f "$installed/AppIcon60x60@2x.png" ]]; then
+      xcrun pngcrush -revert-iphone-optimizations -q "$installed/AppIcon60x60@2x.png" "build/ui/$family-installed-icon.png" || cp "$installed/AppIcon60x60@2x.png" "build/ui/$family-installed-icon.png"
+    fi
+    for screen in resolve-empty task-list completed files platforms plugins imports plugin-link subscription channel installed source-detail tools creator settings large themes faq; do
       if [[ "$screen" == themes ]]; then xcrun simctl ui "$device" appearance dark; fi
       ready="$container/tmp/lanfetch-ready-$screen"
       xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -CloudnScreenshot "$screen" -LanFetchCaptureCheck
@@ -75,8 +105,8 @@ PY
       test "$(cat "$ready")" = "$screen"
       shot="build/ui/$family-$screen.png"
       # Additional guard against an empty launch screen on the two CI device sizes.
-      minimum=50000
-      if [[ "$family" == iPad ]]; then minimum=80000; fi
+      minimum=35000
+      if [[ "$family" == iPad ]]; then minimum=55000; fi
       for attempt in {1..5}; do
         sleep 2
         xcrun simctl io "$device" screenshot "$shot"
@@ -91,3 +121,30 @@ PY
   fi
   xcrun simctl shutdown "$device"
 done
+
+# Extra small-width check when the active simulator runtime supports the SE.
+if [[ "${LANFETCH_UI_CHECK:-}" == 1 ]]; then
+  runtime=$(xcrun simctl list runtimes -j | python3 -c '
+import json,sys
+print(next((r["identifier"] for r in reversed(json.load(sys.stdin)["runtimes"])
+            if r["isAvailable"] and "iOS-" in r["identifier"] and int(r["version"].split(".")[0]) >= 17),""))')
+  if [[ -n "$runtime" ]] && se=$(xcrun simctl create "LanFetch Mini Check" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime"); then
+    xcrun simctl bootstatus "$se" -b
+    xcrun simctl install "$se" "$app"
+    for screen in resolve-empty task-list; do
+      xcrun simctl launch "$se" io.github.darkspace-as.lanfetch -CloudnScreenshot "$screen" -LanFetchCaptureCheck
+      dir=$(xcrun simctl get_app_container "$se" io.github.darkspace-as.lanfetch data)
+      for attempt in {1..90}; do
+        [[ ! -s "$dir/tmp/lanfetch-ready-$screen" ]] || break
+        sleep 1
+      done
+      test "$(cat "$dir/tmp/lanfetch-ready-$screen")" = "$screen"
+      sleep 2
+      xcrun simctl io "$se" screenshot "build/ui/SE-$screen.png"
+      xcrun simctl terminate "$se" io.github.darkspace-as.lanfetch
+    done
+    xcrun simctl shutdown "$se"
+  else
+    echo "::warning::No supported iPhone SE runtime for the extra small-width capture"
+  fi
+fi

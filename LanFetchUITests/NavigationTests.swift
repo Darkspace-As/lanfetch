@@ -34,10 +34,7 @@ final class NavigationTests: XCTestCase {
         } else if app.buttons[name].firstMatch.exists && app.buttons[name].firstMatch.isHittable {
             app.buttons[name].firstMatch.tap()
         } else {
-            let overflow = app.tabBars.buttons.matching(NSPredicate(format: "label IN %@", ["更多", "More"])).firstMatch
-            XCTAssertTrue(overflow.waitForExistence(timeout: 15))
-            overflow.tap()
-            visible(name == "文件" ? "more.files" : "more.settings", name).tap()
+            XCTFail("Missing primary tab " + name)
         }
     }
     @MainActor private func assertOrder(_ first: String, _ next: String) {
@@ -52,10 +49,11 @@ final class NavigationTests: XCTestCase {
     @MainActor func testImportAndClipboard() {
         launch()
         visible("home.more", "更多下载方式").tap()
+        visible("导入清单").tap()
         visible("导入 Metalink 清单").tap()
         visible("选择 .meta4 清单")
         app.navigationBars.buttons.firstMatch.tap()
-        visible("home.paste", "粘贴").tap()
+        visible("home.paste", "粘贴链接").tap()
         tab("任务")
         app.segmentedControls.buttons["已下载"].firstMatch.tap()
         visible("task.Clipboard.bin", "Clipboard.bin")
@@ -83,13 +81,18 @@ final class NavigationTests: XCTestCase {
     @MainActor func testPluginNavigationAndSelection() {
         launch()
         tab("插件")
+        visible("plugins.sources", "源与订阅").tap()
+        visible("sources.official", "澜取固定源").tap()
+        visible("刷新并检查更新")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
         visible("plugins.import", "导入插件").tap()
         visible("plugins.link", "链接导入").tap()
         visible("plugin.url")
         app.navigationBars.buttons.firstMatch.tap()
         visible("plugins.file", "文件导入")
         app.navigationBars.buttons.firstMatch.tap()
-        visible("plugins.builtin", "内置插件").tap()
+        visible("plugins.builtin", "内置工具").tap()
         let catalog = app.searchFields.firstMatch
         XCTAssertTrue(catalog.waitForExistence(timeout: 30))
         catalog.tap()
@@ -110,7 +113,10 @@ final class NavigationTests: XCTestCase {
         tab("平台")
         app.segmentedControls.buttons["视频平台"].firstMatch.tap()
         XCTAssertTrue(app.segmentedControls.buttons["视频平台"].firstMatch.isSelected)
-        tab("文件")
+        tab("任务")
+        app.segmentedControls.buttons["文件"].firstMatch.tap()
+        visible("Done.txt")
+        XCTAssertEqual(app.navigationBars.count, 1)
         app.segmentedControls.buttons["网盘"].firstMatch.tap()
         XCTAssertTrue(app.segmentedControls.buttons["网盘"].firstMatch.isSelected)
         tab("首页")

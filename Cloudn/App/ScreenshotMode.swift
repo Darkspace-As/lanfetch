@@ -66,7 +66,8 @@ enum ScreenshotMode {
         case meEmpty = "me-empty"
         case accountList = "account-list"
         case drive
-        case settings, themes, plugins, platforms, faq, files
+        case settings, themes, plugins, platforms, faq, files, completed
+        case imports, subscription, channel, installed, creator, tools, pluginLink = "plugin-link", sourceDetail = "source-detail", large
         case uiTest = "ui-test", taskList = "task-list"
         /// 真实网络：GitHub 仓库（和粘贴链接后的正常流程一样）
         case github
@@ -74,8 +75,8 @@ enum ScreenshotMode {
         var tab: AppTab {
             switch self {
             case .downloads, .downloadsEmpty, .downloadsGroup, .previewImage, .previewText: return .downloads
-            case .plugins: return .plugins
-            case .files: return .files
+            case .plugins, .imports, .subscription, .channel, .installed, .creator, .tools, .pluginLink, .sourceDetail: return .plugins
+            case .files, .completed: return .downloads
             case .taskList: return .downloads
             case .platforms: return .platforms
             case .me, .meEmpty, .accountList, .drive, .settings, .themes, .faq: return .settings
@@ -84,7 +85,7 @@ enum ScreenshotMode {
         }
 
         /// 首次使用：不预置任何记录、下载与账号
-        var isFresh: Bool { [Screen.resolveEmpty, .clipboard, .downloadsEmpty, .meEmpty, .themes, .plugins, .platforms, .settings, .faq, .uiTest, .taskList, .files].contains(self) }
+        var isFresh: Bool { [Screen.resolveEmpty, .imports, .subscription, .channel, .installed, .creator, .tools, .pluginLink, .sourceDetail, .large, .clipboard, .downloadsEmpty, .meEmpty, .themes, .plugins, .platforms, .settings, .faq, .uiTest, .taskList, .files, .completed].contains(self) }
 
         var isShare: Bool { [Screen.share, .shareSelect, .sharePassword, .shareExpired, .shareGuest, .save].contains(self) }
     }
@@ -140,6 +141,18 @@ enum ScreenshotMode {
         for dir in [support, documents, media] { try? fm.createDirectory(at: dir, withIntermediateDirectories: true) }
 
         #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-LanFetchCaptureCheck") {
+            try? fm.copyItem(at: fm.temporaryDirectory.appendingPathComponent("lf-catalog.json"),
+                             to: support.appendingPathComponent("catalog-v1.json"))
+            if screen == .installed || screen == .plugins {
+                let fixture = fm.temporaryDirectory.appendingPathComponent("lf-npm.wdplugin")
+                if let data = try? Data(contentsOf: fixture),
+                   let package = try? RuleLibrary.Package(data: data, filename: "npm-tarball.wdplugin"),
+                   package.checksum == "b2994b0ebbadfe4c7bf318e6a3c7eed64a262b98590574d7574a22e6fdc74061" {
+                    try? RuleLibrary(directory: support).install(package)
+                }
+            }
+        }
         if screen == .uiTest {
             for key in ["tasks.order", "tasks.history.order", "tasks.ascending", "tasks.filter", "tasks.compact"] {
                 UserDefaults.standard.removeObject(forKey: key)
@@ -149,7 +162,7 @@ enum ScreenshotMode {
         applyDefaults(screen)
         let port: UInt16 = server.start() ? server.port : 0
         let images = writeMedia(media: media, documents: documents)
-        if screen == .uiTest || screen == .taskList { writeDownloads(support: support, port: 0) }
+        if [Screen.uiTest, .taskList, .completed, .files].contains(screen) { writeDownloads(support: support, port: 0) }
         if !screen.isFresh {
             writeBookmarks(support: support)
             writeDownloads(support: support, port: port)
@@ -350,9 +363,12 @@ enum ScreenshotMode {
             list.append(item)
         }
 
-        if screen == .uiTest || screen == .taskList {
+        if let screen, [Screen.uiTest, .taskList, .completed, .files].contains(screen) {
             add("Zeta.txt", source: "本机测试", total: 8000, status: .paused, ago: 90)
             add("Alpha.txt", source: "本机测试", total: 2000, status: .paused, ago: 10)
+            if screen == .completed {
+                add("Moved.txt", source: "本机测试", total: 32, status: .completed, ago: 180, finishedAgo: 90)
+            }
             add("Done.txt", source: "本机测试", total: 50, status: .completed, ago: 120, finishedAgo: 40)
             if let data = try? JSONSerialization.data(withJSONObject: list) {
                 try? data.write(to: support.appendingPathComponent("downloads.json"), options: .atomic)
@@ -763,6 +779,7 @@ struct ScreenshotRootView: View {
 
     var body: some View {
         AppTabView { resolveTab } settings: { settingsTab }
+        .dynamicTypeSize(screen == .large ? .accessibility2 : .large)
         .background(Color.paper)
         .background(WindowSceneReader { ToastWindowPresenter.shared.install(in: $0, model: model) })
         .background(WindowTint(color: model.settings.accentUIColor))
@@ -847,6 +864,8 @@ struct ScreenshotRootView: View {
     /// 停到指定页面后要做的事：打开链接、弹出面板、进入多选等
     private func setUp() {
         if screen == .platforms { model.platformGroup = .videos }
+        if screen == .files { model.showFiles(.local) }
+        if screen == .completed { model.showTransfers(completed: true) }
         model.selectedTab = screen.tab
         if screen.isShare, shareModel == nil, let share = ShareLinkParser.parse(ScreenshotMode.demoLink) {
             shareModel = ShareBrowserModel(app: model, share: share, pwd: share.pwd, sourceText: ScreenshotMode.demoLink)
