@@ -117,3 +117,9 @@ OAuth 使用 ASWebAuthenticationSession、PKCE、state 和回调地址校验。�
 [DownloadEngine](../CloudnKit/Sources/CloudnKit/Download/DownloadEngine.swift) 每次向系统交接任务时生成 UUID。`DownloadItem.backgroundGeneration` 可空，旧记录缺失时继续使用四段任务描述。新系统任务在 `itemId|chunkIndex|offset|end` 后追加一段交接 UUID。启动时按整段任务描述核对。若只有部分分片仍在系统中，保留有效任务并重建缺失分片。全部缺失时由引擎重新调度。进度、失败和文件回调须匹配本轮计划。系统在途字节只作展示，分片写回仍需校验 HTTP 状态、ETag、Content-Range、文件长度及目标大小。
 
 [MediaTools](../Cloudn/Services/MediaTools.swift) 合并前用合适扩展名为已下载的分轨创建临时硬链接，无法建链接时才复制。不会为了导出移动原件。视频和音频各自下载后检查空文件和 HTML 页，再持久化阶段。恢复时检查工作文件是否还在，丢失音轨时从音频阶段继续。合并取消或失败时删除当轮不完整输出，保留有效分轨。只有在确认轨道时间重叠且输出可读到音视频两轨时才交给引擎发布。此路径针对独立轨道，不处理通用 MPD。
+
+## 14 · 验证记录与交接时序
+
+[TransferEvidence](../CloudnKit/Sources/CloudnKit/Support/TransferEvidence.swift) 仅接受事件枚举、来源类别和数值。开启后以序号替代任务 ID，仅内存保存映射。缓存保留一小时内最多 240 个事件，结束后仍可手动分享和清除。重启后读回旧事件，后续事件分配新序号。开启验证时首页绕过短时解析缓存，以便观察真实请求。数据保护状态变化与后台会话写回是独立事件。
+
+若应用在 Range 探测完成前进入后台，引擎按已有的进度刷新时钟及挂起前的最后一次检查补交任务。只接管已有分片计划且符合系统传输条件的任务。分段写回事件发生在响应、身份、偏移和字节核对完成之后。小红书与 B 站单文件可携带匹配来源的固定公开首页 Referer，不能携带登录凭据、任意页面路径或查询串。双轨合并、仅 Wi-Fi 及受插件网络限制的任务保留前台边界。

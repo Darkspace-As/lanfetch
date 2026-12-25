@@ -1,12 +1,23 @@
 # 能力矩阵
 
-本表按源码入口、调度调用和测试文件核对。目录复核日期 2026-12-25。当前入口以 0.5.0 及 0.4.0 增量为准，历史版本入口保留供对照。每节的来源、入口和验收条件适用于该节每一行。测试文件链接表示有直接引用的离线用例。各测试类的实测数量见 [核心测试索引](CORE_TESTS.md)，具体运行和例外见 [测试报告](TEST_REPORT.md)。外部站点、账号和真实文件均未做全量回归。
+本表按源码入口、调度调用和测试文件核对。目录复核日期 2026-12-26。当前入口以 0.5.1、0.5.0 及 0.4.0 增量为准，历史版本入口保留供对照。每节的来源、入口和验收条件适用于该节每一行。测试文件链接表示有直接引用的离线用例。各测试类的实测数量见 [核心测试索引](CORE_TESTS.md)，具体运行和例外见 [测试报告](TEST_REPORT.md)。外部站点、账号和真实文件均未做全量回归。
 
 - **保留 Cloudn** 对应 [289586c48ada3ddd8656c95d589c84ee331da3fb](https://github.com/mengangs/Cloudn/tree/289586c48ada3ddd8656c95d589c84ee331da3fb)。基线快照 0b3bc09，身份及入口 0679322，后续差异见 [引入记录](upstream/IMPORT.md)。
 - **吸收 Woodearth** 对应 [225d661e0dc5127d991a1378f53377f1457e795e](https://github.com/TinyXit/woodearth-downloader/tree/225d661e0dc5127d991a1378f53377f1457e795e)。仅参考特性、数据结构与规则格式。
 - **新增能力** 以本仓库实现提交为依据。固定版本和未采纳项见 [选型](OPEN_SOURCE.md)。
 
 “已实现待测”表示存在调用路径，还缺端到端回归。“实测通过”仅覆盖明列的样例和环境。“外部阻塞”缺少授权或服务配置。“受限”停用相关路径。“系统受限”表示生命周期等受 iOS 控制。“待实现”没有完整路径。各项不折算为覆盖率。
+
+## 0.5.1 · 真实下载与验证
+
+本轮继续保留原生适配和同一条下载队列。构建 11 的[合轨校验](https://github.com/Darkspace-As/lanfetch/commit/1fa09fd8b133a0f198e22a3c66875274896e1cdf)取代了构建 10 的首个缓冲区检查。以下四项首次引入于 [4ddb0ec](https://github.com/Darkspace-As/lanfetch/commit/4ddb0ec0e7ed6580ef395d0ce351588fd254cfd8)，环境与复现条件见[测试报告](TEST_REPORT.md)。
+
+|功能|入口与源码|验收状态|
+|---|---|---|
+|115 和小红书登录|首页分享、[网页登录](../Cloudn/Views/Accounts/WebLoginView.swift)、[笔记校验](../CloudnKit/Sources/CloudnKit/Video/Parsers/XiaohongshuParser.swift)|真站游客请求均明确要求登录。115 单文件列出成功。两平台的 iPhone、iPad 回环登录、自动重试与文件落盘[最终复测通过](https://github.com/Darkspace-As/lanfetch/actions/runs/51844624550/job/160283070941)，登录后真站取址与文件外部阻塞。|
+|B 站视频|首页原链接、[音轨选择](../CloudnKit/Sources/CloudnKit/Video/Parsers/BilibiliParser.swift)、[系统合并](../Cloudn/Services/MediaTools.swift)|真站视频下载与 WSL 合并、解码实测通过。构建 11 双设备模拟器 AVFoundation 合轨、样本读取和缺轨拒绝通过。原作品 iPhone 合并待测。|
+|断点续传|任务暂停继续、[分片计划](../CloudnKit/Sources/CloudnKit/Download/RangeTransfer.swift)|公开 HTTPS 文件重开后收到非零起点 206 并通过摘要。小文件单段、探测未完成就进入后台已回归。双设备模拟器回环恢复和公网 20,520,960 字节文件的系统后台 206 续传及 SHA-256 均通过。锁屏受系统限制，待真机验收。|
+|下载验证|设置中[下载验证](../Cloudn/Views/Settings/TransferEvidenceView.swift)与[本机事件](../CloudnKit/Sources/CloudnKit/Support/TransferEvidence.swift)|本机已验关闭、写入、脱敏、容量、停止、重开和清除。iPhone 模拟器已验记录开关和清除，真机记录待回传。|
 
 ## 0.5.0 · 授权返回与恢复
 

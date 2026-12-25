@@ -1,13 +1,13 @@
 # 核心测试索引
 
-[构建 9 核心代码](https://github.com/Darkspace-As/lanfetch/commit/bd36f456904cd0e2d62676352bf06972a02e2009) 和 [GitHub Actions 日志](https://github.com/Darkspace-As/lanfetch/actions/runs/51792134723/job/160115707028)。首轮 Linux XCTest 共 687 项，683 项通过、4 项按环境跳过，0 失败。另跑固定源联网测试成功，下表按日志中的通过记录计数，77 个测试类合计 684 项。其余 3 项在本机另行验证。登录、下载到文件和 Apple 平台证据见[测试报告](TEST_REPORT.md)。
+[构建 11 核心代码](https://github.com/Darkspace-As/lanfetch/commit/1fa09fd8b133a0f198e22a3c66875274896e1cdf) 和 [GitHub Actions 日志](https://github.com/Darkspace-As/lanfetch/actions/runs/51835297240/job/160253265224)。Linux XCTest 共 694 项，690 项通过、4 项按环境跳过，0 失败。另跑固定源联网测试成功，下表按日志中的通过记录计数，78 个测试类合计 691 项。四项可选测试在本机另行验证。登录、下载到文件和 Apple 平台证据见[测试报告](TEST_REPORT.md)。
 
 |测试类|通过项数|源文件|
 |---|---:|---|
 |AliyunDriveTests|7|[AliyunDriveTests.swift](../CloudnKit/Tests/CloudnKitTests/AliyunDriveTests.swift)|
 |ArchiveTests|1|[ArchiveTests.swift](../CloudnKit/Tests/CloudnKitTests/ArchiveTests.swift)|
 |AuthorStyledNameTests|1|[LivePhotoParsingTests.swift](../CloudnKit/Tests/CloudnKitTests/LivePhotoParsingTests.swift)|
-|BackgroundHandoffTests|14|[BackgroundHandoffTests.swift](../CloudnKit/Tests/CloudnKitTests/BackgroundHandoffTests.swift)|
+|BackgroundHandoffTests|16|[BackgroundHandoffTests.swift](../CloudnKit/Tests/CloudnKitTests/BackgroundHandoffTests.swift)|
 |BuiltInPluginTests|3|[BuiltInPluginTests.swift](../CloudnKit/Tests/CloudnKitTests/BuiltInPluginTests.swift)|
 |ChunkSchedulerTests|6|[ChunkSchedulerTests.swift](../CloudnKit/Tests/CloudnKitTests/ChunkSchedulerTests.swift)|
 |Cloud189Tests|32|[Cloud189Tests.swift](../CloudnKit/Tests/CloudnKitTests/Cloud189Tests.swift)|
@@ -21,7 +21,7 @@
 |DomesticVariantsTests|16|[DomesticVariantsTests.swift](../CloudnKit/Tests/CloudnKitTests/DomesticVariantsTests.swift)|
 |DouyinOriginalTests|1|[LivePhotoParsingTests.swift](../CloudnKit/Tests/CloudnKitTests/LivePhotoParsingTests.swift)|
 |DouyinRaceTests|6|[DouyinRaceTests.swift](../CloudnKit/Tests/CloudnKitTests/DouyinRaceTests.swift)|
-|DownloadEngineTests|25|[DownloadEngineTests.swift](../CloudnKit/Tests/CloudnKitTests/DownloadEngineTests.swift)|
+|DownloadEngineTests|26|[DownloadEngineTests.swift](../CloudnKit/Tests/CloudnKitTests/DownloadEngineTests.swift)|
 |DownloadImportTests|5|[DownloadImportTests.swift](../CloudnKit/Tests/CloudnKitTests/DownloadImportTests.swift)|
 |DownloadResilienceTests|15|[DownloadResilienceTests.swift](../CloudnKit/Tests/CloudnKitTests/DownloadResilienceTests.swift)|
 |DownloadSettingsTests|6|[DownloadSettingsTests.swift](../CloudnKit/Tests/CloudnKitTests/DownloadSettingsTests.swift)|
@@ -68,6 +68,7 @@
 |TSRemuxerTests|9|[TSRemuxerTests.swift](../CloudnKit/Tests/CloudnKitTests/TSRemuxerTests.swift)|
 |TaskListQueryTests|2|[TaskListQueryTests.swift](../CloudnKit/Tests/CloudnKitTests/TaskListQueryTests.swift)|
 |TorrentTests|14|[TorrentTests.swift](../CloudnKit/Tests/CloudnKitTests/TorrentTests.swift)|
+|TransferEvidenceTests|4|[TransferEvidenceTests.swift](../CloudnKit/Tests/CloudnKitTests/TransferEvidenceTests.swift)|
 |TransferPolicyTests|5|[TransferPolicyTests.swift](../CloudnKit/Tests/CloudnKitTests/TransferPolicyTests.swift)|
 |TransferReceiptTests|2|[TransferReceiptTests.swift](../CloudnKit/Tests/CloudnKitTests/TransferReceiptTests.swift)|
 |UpdateCheckerTests|3|[UpdateCheckerTests.swift](../CloudnKit/Tests/CloudnKitTests/UpdateCheckerTests.swift)|

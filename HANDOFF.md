@@ -1,8 +1,25 @@
-# 澜取交接 · 2026-12-25
+# 澜取交接 · 2026-12-26
 
 当前从 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 接续。原 [codex/ios-cloudn-foundation](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) 保留在 `f27d0e4`。起点 main `edcea8a9fc0c2f41fffb089bab012c3dbe3c1390`。保留上游 SwiftUI 工程与 CloudnKit，开发仅限 iPhone 和 iPad。没有正式发布、合并或改写历史。
 
-## 0.5.0 (9) · 当前开发
+## 0.5.1 (11) · 当前开发
+
+[构建 11 应用代码](https://github.com/Darkspace-As/lanfetch/commit/1fa09fd8b133a0f198e22a3c66875274896e1cdf)修复了构建 10 合轨检查过早拒绝首个空缓冲区的问题。请使用构建 11 验证原始 B 站短链。记录中同时核对版本和构建号。未更改界面、数据格式和登录方式。
+
+[构建 11 设备包](https://github.com/Darkspace-As/lanfetch/actions/runs/51835297240/job/160253265445) 已生成并在本机核验，仍需用户签名安装。请参照[测试报告](docs/TEST_REPORT.md)核对构建号、登录和锁屏状态。
+
+双设备模拟器确认样例中有空的时间缓冲区。修复后两轨分别读到 48 和 95 个有效样本，公网系统后台会话 206 恢复与文件摘要通过。首两轮 115 检查在不同模拟器上偶发未启动。[最后复测](https://github.com/Darkspace-As/lanfetch/actions/runs/51844624550/job/160283070941)两台模拟器均通过 115 和小红书回环登录与下载。额外的 iPad npm 用例最后一次无成品。真机重点仍是登录后取址与落盘、原视频声音及同步、真实锁屏时间和后台交接。
+
+## 0.5.1 (10) · 已替代
+
+从 [998a24a](https://github.com/Darkspace-As/lanfetch/commit/998a24abc75d0fa3328354a865654563f0d927fe) 继续。[4ddb0ec](https://github.com/Darkspace-As/lanfetch/commit/4ddb0ec0e7ed6580ef395d0ce351588fd254cfd8) 为构建 10 代码。保留上版标识、主工程、账号和下载协议。更新登录校验、分轨选取和合并检查、探测时切后台的交接与单段续传。加入一小时手动验证记录。
+
+- [0.5.1 (10) 设备构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51816611110/job/160193690742)已通过，未签名 IPA 已核对并交给设备持有人，SHA-256 和安装条件见[测试报告](docs/TEST_REPORT.md)。
+- 授权 B 站短链真实文件及公开 HTTPS 非零断点复测已通过，115 列出文件后要求登录，小红书要求登录。各自环境与不适用范围见[测试报告](docs/TEST_REPORT.md)。
+- 设备持有人会在 iPhone 登录并回传脱敏结果。下一步按原输入、账号验证、重试、取址、入队、系统回调、成品的顺序核对。不要索取密码、访问码、Cookie 或账号备份。优先确认授权会话、锁屏期间系统写回和真实分轨播放，不能以本地登录页或 WSL 合并替代。
+- 独立测试输入、音视频和签名资料不提交，模拟器的外网续传使用公开文件并核对固定摘要，不解压或执行。
+
+## 0.5.0 (9) · 历史开发
 
 从 [0544545](https://github.com/Darkspace-As/lanfetch/commit/05445458429925612e9a2e10d74f6caa6fc4b6c4) 接续。[d9557f8](https://github.com/Darkspace-As/lanfetch/commit/d9557f87de2cf48e4c848940b9c369f835dc8511) 加入 115 与小红书授权重试、分轨恢复和后台交接标识。[bd36f45](https://github.com/Darkspace-As/lanfetch/commit/bd36f456904cd0e2d62676352bf06972a02e2009) 将单文件 115 登录留在首页，是[设备 IPA](https://github.com/Darkspace-As/lanfetch/actions/runs/51792134723/job/160115707320)的代码。之后 [872e1fd](https://github.com/Darkspace-As/lanfetch/commit/872e1fd592a3ee6faed1b0f697e9cb1201f7e4a4) 调整等待时间，[efe1f77](https://github.com/Darkspace-As/lanfetch/commit/efe1f773af7c7be909d65aaaef4f518afa236210) 增加 HttpOnly 测试登录和分阶段诊断。两次只修改测试和工作流，未改变设备包代码。
 

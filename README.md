@@ -2,9 +2,9 @@
 
 LanFetch — 原生多来源下载、网盘管理与插件扩展工具
 
-当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.5.0 (9)，尚未签名发行。开发分支 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 保留原工程与 scheme 名称 Cloudn。
+当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.5.1 (11)，尚未签名发行。开发分支 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 保留原工程与 scheme 名称 Cloudn。
 
-从 [0544545](https://github.com/Darkspace-As/lanfetch/commit/05445458429925612e9a2e10d74f6caa6fc4b6c4) 继续，沿用账号、主题、任务存档和插件位置。[本轮构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51792134723) 对应 [bd36f45](https://github.com/Darkspace-As/lanfetch/commit/bd36f456904cd0e2d62676352bf06972a02e2009)。设备包需自行签名。[双设备测试](https://github.com/Darkspace-As/lanfetch/actions/runs/51811935612/job/160178728490)使用本地登录和自制媒体样例，115 与小红书的真站账号下载还需验证。详见[更新日志](CHANGELOG.md)、[测试报告](docs/TEST_REPORT.md)和[交接](HANDOFF.md)。
+从 [998a24a](https://github.com/Darkspace-As/lanfetch/commit/998a24abc75d0fa3328354a865654563f0d927fe) 继续，沿用账号、主题、任务存档和插件位置。[本轮构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51835297240) 对应 [1fa09fd](https://github.com/Darkspace-As/lanfetch/commit/1fa09fd8b133a0f198e22a3c66875274896e1cdf)。设备包需自行签名。真实 115、小红书的登录后下载及锁屏传输尚需设备验证。详见[更新日志](CHANGELOG.md)、[测试报告](docs/TEST_REPORT.md)和[交接](HANDOFF.md)。
 
 ## 从粘贴开始
 
@@ -14,6 +14,12 @@ LanFetch — 原生多来源下载、网盘管理与插件扩展工具
 - 小红书请粘贴完整分享，保留查询参数。收到明确登录要求时在澜取内登录，成功后自动重试一次。需要验证或无访问权限时，请按平台提示处理。多图笔记进入选择页。
 - B 站分离音视频由 AVFoundation 合并。合轨前确认两个输入有效，合轨后核对音视频轨道。导出失败可重试。该功能不解析任意 MPD。
 - 支持强 ETag 的普通 HTTP 任务可分段续传。应用重开时核对系统后台会话，保留已写入的有效分片。携带受限凭据、插件白名单和仅 Wi-Fi 的任务仍由前台引擎执行。
+
+## 在 iPhone 上验证下载
+
+在「设置 → 存储、缓存与诊断 → 下载验证」开始记录，分别粘贴原分享。需要登录时在应用内完成登录。原账号可用时直接解析。多图笔记需要选择文件。B 站分轨视频请保持前台至合并结束，再预览检查声音与画面同步。
+
+锁屏测试另用允许下载、支持 Range 且有强 ETag 的 HTTPS 大文件。先暂停并继续，再在下载过程中锁屏，等一两分钟后解锁。请勿划掉应用。返回验证页关闭记录，点「分享脱敏结果」即可查看或发送。普通诊断日志包含更多信息，请勿公开。记录和系统限制见[测试报告](docs/TEST_REPORT.md)。
 
 ## 试用一个内置源
 
