@@ -26,7 +26,7 @@ open Cloudn.xcodeproj
 
 ## 使用入口
 
-[界面验收](docs/UI_REVIEW.md) · [制作自己的源](docs/SOURCE_SPEC.md) · [迁移与复验](docs/SOURCE_MIGRATION.md) · [能力与限制](docs/CAPABILITY_MATRIX.md)
+[42 张模拟器原图](docs/ui-v3/README.md) · [界面验收](docs/UI_REVIEW.md) · [制作自己的源](docs/SOURCE_SPEC.md) · [迁移与复验](docs/SOURCE_MIGRATION.md) · [能力与限制](docs/CAPABILITY_MATRIX.md)
 
 |入口|常用操作|
 |---|---|

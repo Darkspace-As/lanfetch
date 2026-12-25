@@ -73,6 +73,9 @@ GitHub 的完整输入见 [testGitHubContentsRawAndRelease](../CloudnKit/Tests/C
 |[iPhone 交互](https://github.com/Darkspace-As/lanfetch/actions/runs/51732279898/job/159923873586)|iPhone 17 Pro，iOS 26.2。XCResult 共 4 项、通过 4 项、0 失败。按大小降序时 Alpha 与 Zeta 从 280.33 / 354.33 pt 变成 354.33 / 280.33 pt，升序后恢复，历史返回保持顺序。|
 |[首次模拟器](https://github.com/Darkspace-As/lanfetch/actions/runs/51732279898/job/159923873158)|Apple 专项 24 项中 21 通过、3 项显式联网检查跳过。iPhone 安装、回环 5,242,919 字节比对、重启、保护存档和 npm 线上下载均通过。安装图标和系统桌面已获取。首次首页截图等待标记超时，作业失败，未测到 iPad。|
 |[截图脚本复测](https://github.com/Darkspace-As/lanfetch/actions/runs/51736091539/job/159935966811)|1e88422 仅调整模拟器脚本，首次 Apple Silicon 排队 15 分钟后由平台自动取消，未执行测试。单独重试该作业。|
+|[双模拟器复测](https://github.com/Darkspace-As/lanfetch/actions/runs/51736091539/job/159942575703)|备用 Mac 通过。Xcode 26.3，Apple 专项 21 通过、3 跳过。两台模拟器均安装启动，核对 5,242,919 字节成品、重启后的完成状态、任务存档保护、测试账号备份往返、收藏和历史去重、旧深链目的地、16 个内置工具样例与 8 套主题、自选色和暗色偏好。|
+|首页实链 → 已安装规则 → 文件|调试启动参数只装入摘要固定的 npm 包，传入公开 URL。首页消费 pendingInput，应用队列真实写入 Documents/is-number-7.0.0.tgz。iPhone 和 iPad 各出现已核验日志，均对照上表 tgz 摘要。系统粘贴手势另用 XCUITest 验证。该测试没有自动点选订阅安装，没有登录真实账号。|
+|[截图原件](ui-v3/README.md)|42 张 PNG。含 36 张双设备页面、2 张系统桌面、2 张安装图标和 2 张 SE 页面。ZIP 摘要 `3ee7027a272deb56b73f39c27cd016fef899d805ec587990abb73eb8e991b481`。离线图集逐一测试 21 个分组和放大、退出、360 px 窄屏滚动宽度。|
 |签名和真机|需要自行签名后侧载。无真机安装、覆盖更新、通知、活动、移动网络或后台完成证明。|
 
 ## 0.2.0 (4) · 历史设备构建

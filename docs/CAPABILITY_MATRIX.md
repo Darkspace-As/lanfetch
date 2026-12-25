@@ -25,7 +25,8 @@
 |新增 · 332d0a7|已下载 → [文件身份检查](../CloudnKit/Sources/CloudnKit/Download/DownloadDestination.swift)|移动后同名替换、不同外部目录同名文件、目录链接、保留记录和删除真实副本。|实测通过，仅临时文件系统。[文件回归](../CloudnKit/Tests/CloudnKitTests/DownloadImportTests.swift)及跨版本进程测试。|
 |新增 · 1adce98|[设备构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51732279898/job/159923873452)|0.3.0 (5)，iPhone 与 iPad、arm64 和两个扩展，无描述文件。|实测通过，仅产物与内容校验。[设备包核验](TEST_REPORT.md)|
 |新增 · 1adce98|首页 → 任务 → 文件、插件、平台、设置。见[操作记录](UI_REVIEW.md)|模拟器上点系统粘贴、切换排序、预览、切网盘和主题横屏。|实测通过，[4 组交互](https://github.com/Darkspace-As/lanfetch/actions/runs/51732279898/job/159923873586)。|
-|新增 · 60a8f24|设置、安装 → [图标](../Cloudn/Assets.xcassets/AppIcon.appiconset)|独立浅色、深色、着色资源，主应用和两个扩展沿用签名标识。|真机安装外部阻塞，需自签。[构建与界面报告](UI_REVIEW.md)|
+|新增 · 1adce98、1e88422|首页 → 已安装的 npm 规则 → 下载引擎 → Documents|干净 iPhone / iPad 模拟器装入已核验包，明确触发联网，核对 tgz 摘要。|实测通过，[双设备记录](https://github.com/Darkspace-As/lanfetch/actions/runs/51736091539/job/159942575703)。仅此条外部规则在 iOS 上完成实际下载。|
+|新增 · 60a8f24|设置、安装 → [图标](../Cloudn/Assets.xcassets/AppIcon.appiconset)|独立浅色、深色、着色资源，主应用和两个扩展沿用签名标识。|[两个模拟器的桌面](ui-v3/README.md)实测通过。真机安装外部阻塞，需自签。[构建与界面报告](UI_REVIEW.md)|
 
 ## 保留 Cloudn · 内容
 

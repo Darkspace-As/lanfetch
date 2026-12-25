@@ -14,6 +14,12 @@
 
 使用 `LANFETCH_UI_CHECK=1 LANFETCH_REGISTRY_TEST=1 bash scripts/simulator.sh` 在专用干净设备采集。第二个开关显式联网验证已安装规则。基础回环传输、进程重开和 [XCUITest](../LanFetchUITests/NavigationTests.swift) 分开执行。系统粘贴用回环链接，在线规则试验使用同一首页输入处理入口。截图预置数据不作为下载成功证据。
 
+### 截图复核
+
+[42 张原始图片](ui-v3/README.md) 覆盖两个系统桌面、安装包图标、首页、任务三个分段、平台、插件各层级、设置、主题、大字号及 SE 小屏。两台桌面均能看到新图标。常规手机每行四项，辅助字号每行两项。已下载行底部没有多余横线，Done.txt 和 Moved.txt 分别显示导出操作与异常提示。图集只反映采样时的状态。
+
+保留系统 PasteButton。简体中文系统实际显示「粘贴」，其读屏标签是「粘贴链接」，输入提示为「粘贴链接或口令」。系统列表为每个下载来源显示导航箭头，iPad 常规字号下 WebDAV 等名称出现换行。缺失提示在手机上会挤压同一行的来源文字。后续可调整列宽、辅助文字优先级与网格导航呈现。外部目录重选、实际服务登录和无障碍全流程不在截图验收范围。
+
 ### 真实交互
 
 [1adce98 的 XCUITest](https://github.com/Darkspace-As/lanfetch/actions/runs/51732279898/job/159923873586) 使用 iPhone 17 Pro 模拟器、iOS 26.2。XCResult 四项均通过。测试读取交互前后的行位置和选中状态，不按截图推测功能。
