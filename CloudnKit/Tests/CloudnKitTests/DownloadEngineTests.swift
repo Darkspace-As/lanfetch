@@ -151,6 +151,30 @@ final class DownloadEngineTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: engine.downloadsDirectory.appendingPathComponent("bad.bin").path))
     }
 
+    func testWebDAVListToFinishedFileAndCrossPortIsolation() async throws {
+        struct Fixture: CredentialStore {
+            let url: String
+            func cookie(for kind: AccountKind) async -> String? {
+                WebDAVResolver.makeCredential(url: url, username: "fixture", password: UUID().uuidString)
+            }
+            func updateCookie(_ new: String, replacing old: String, for kind: AccountKind) async {}
+        }
+        let dav = WebDAVResolver(credentials: Fixture(url: server + "/dav/"))
+        let files = try await dav.listDrive(dav.driveRootId)
+        XCTAssertEqual(files.map(\.name), ["test file.bin"])
+        let link = try await dav.driveDownloadLink(XCTUnwrap(files.first))
+        let request = DownloadRequest(url: link.url, headers: link.headers, fileName: link.fileName, expectedSize: link.size)
+        XCTAssertFalse(request.permitsSystemBackground)
+        let engine = makeEngine()
+        let id = await engine.enqueue(request)
+        let item = try await wait(engine, id, for: .completed)
+        let file = try XCTUnwrap(engine.fileURL(for: item))
+        XCTAssertEqual(try Data(contentsOf: file), expected(4096))
+        let remote = try await dav.driveDownloadLink(ShareFile(fid: "/remote", name: "remote", size: 4, isDirectory: false))
+        XCTAssertEqual(remote.url, "http://127.0.0.1:9876/file?part=1")
+        XCTAssertTrue(remote.headers["Authorization"] == nil, "WebDAV auth must stay on its original port")
+    }
+
     func testDisguisedLoginNeverPublished() async throws {
         let engine = makeEngine()
         let id = await engine.enqueue(DownloadRequest(url: "\(server!)/expired.mp4", fileName: "movie.mp4"))

@@ -35,6 +35,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if slow:
                     time.sleep(0.05)
 
+    def do_PROPFIND(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if self.path != "/dav/" or not self.headers.get("Authorization", "").startswith("Basic "):
+            return self.send_bytes(401, b"")
+        xml = b"""<d:multistatus xmlns:d="DAV:">
+          <d:response><d:href>/dav/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+          <d:response><d:href>/dav/test%20file.bin</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>4096</d:getcontentlength></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+        </d:multistatus>"""
+        return self.send_bytes(207, xml, {"Content-Type": "application/xml"})
+
     def do_HEAD(self):
         self.do_GET()
 
@@ -64,6 +74,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "Content-Range": f"bytes {start}-{end}/{len(data)}", "Accept-Ranges": "bytes",
                     "Content-Type": "application/octet-stream"})
             return self.send_bytes(200, data, {"Content-Type": "application/octet-stream"})
+        if path == "/dav/test%20file.bin":
+            if not self.headers.get("Authorization", "").startswith("Basic "):
+                return self.send_bytes(401, b"")
+            return self.send_bytes(200, data_for(4096))
+        if path == "/dav/remote":
+            return self.send_bytes(302, b"", {"Location": "http://127.0.0.1:9876/file?part=1"})
         if path == "/expired.mp4":
             return self.send_bytes(200, b"\xef\xbb\xbf  <!Doctype HTML><html><title>Login</title></html>",
                                    {"Content-Type": "application/octet-stream"})

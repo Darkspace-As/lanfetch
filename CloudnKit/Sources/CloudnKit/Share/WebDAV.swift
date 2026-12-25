@@ -301,7 +301,7 @@ extension WebDAVResolver: DriveManager {
     }
 
     /// 文件地址 + Basic 认证头。Alist / OpenList 的 /dav 会 302 到真实存储：先不跟随跳转 HEAD 一次取 Location，
-    /// 跳到别的主机时不再带认证头（直链自带签名）
+    /// 跨来源时不再带认证头（直链自带签名）
     public func driveDownloadLink(_ file: ShareFile) async throws -> DownloadLink {
         guard !file.isDirectory else { throw CloudnError("文件夹不能直接下载") }
         let cred = try await credential()
@@ -313,15 +313,31 @@ extension WebDAVResolver: DriveManager {
         if let r = try? await client.send(probe) {
             if r.status == 401 { throw Self.statusError(401, action: "下载") }
             if r.status == 404 { throw Self.statusError(404, action: "下载") }
-            if [301, 302, 303, 307, 308].contains(r.status), let location = r.header("location")?.nilIfBlank,
-               let target = URL(string: location, relativeTo: URL(string: url))?.absoluteURL.absoluteString {
-                if URL(string: target)?.host?.lowercased() != URL(string: url)?.host?.lowercased() {
-                    headers.removeValue(forKey: "Authorization")
+            if [301, 302, 303, 307, 308].contains(r.status) {
+                guard let location = r.header("location")?.nilIfBlank,
+                      let original = URL(string: url),
+                      let resolved = URL(string: location, relativeTo: original)?.absoluteURL else {
+                    throw CloudnError("WebDAV 未返回有效下载地址，请检查服务器配置")
                 }
-                return DownloadLink(fileName: file.name, url: target, size: file.size, headers: headers)
+                return try Self.redirected(file: file, from: original, to: resolved, headers: headers)
             }
         }
         return DownloadLink(fileName: file.name, url: url, size: file.size, headers: headers)
+    }
+
+    /// This redirect is resolved before the streaming delegate runs. Apply the
+    /// same origin boundary here, including port and scheme, with no downgrade.
+    static func redirected(file: ShareFile, from source: URL, to target: URL,
+                           headers: [String: String]) throws -> DownloadLink {
+        guard let scheme = target.scheme?.lowercased(), ["https", "http"].contains(scheme),
+              target.host?.isEmpty == false, target.user == nil, target.password == nil,
+              !(source.scheme?.lowercased() == "https" && scheme != "https") else {
+            throw CloudnError("WebDAV 跳转不安全，请检查服务器的下载地址")
+        }
+        let same = source.scheme?.lowercased() == scheme && source.port == target.port &&
+            source.host?.lowercased() == target.host?.lowercased()
+        let scoped = same ? headers : headers.filter { $0.key.lowercased() == "user-agent" }
+        return DownloadLink(fileName: file.name, url: target.absoluteString, size: file.size, headers: scoped)
     }
 
     public func createFolder(_ name: String, in parentId: String) async throws {

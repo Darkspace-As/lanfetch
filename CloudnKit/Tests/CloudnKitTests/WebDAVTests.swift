@@ -126,6 +126,24 @@ final class WebDAVTests: XCTestCase {
         XCTAssertEqual(WebDAVResolver.statusError(500, action: "删除").message, "删除失败（HTTP 500）")
     }
 
+    func testRedirectScopeKeepsQueryButNotCredentials() throws {
+        let file = ShareFile(fid: "one", name: "image.png", size: 90, isDirectory: false)
+        let source = try XCTUnwrap(URL(string: "https://files.example.org/dav/image.png"))
+        func result(_ url: String) throws -> DownloadLink {
+            try WebDAVResolver.redirected(file: file, from: source, to: XCTUnwrap(URL(string: url)),
+                headers: ["User-Agent":"LanFetch","Authorization":"fixture"])
+        }
+        XCTAssertTrue(try result("https://files.example.org/cache").headers["Authorization"] != nil)
+        for url in ["https://files.example.org:8443/cache?part=2","https://cdn.example.org/cache?part=3"] {
+            let link = try result(url)
+            XCTAssertEqual(link.url, url)
+            XCTAssertEqual(link.headers, ["User-Agent":"LanFetch"])
+        }
+        for url in ["http://files.example.org/cache","https://user@files.example.org/cache","file:///test"] {
+            XCTAssertThrowsError(try result(url))
+        }
+    }
+
     func testWiring() async {
         let resolvers = ShareResolvers(credentials: NoCredentials())
         XCTAssertNotNil(resolvers.manager(for: .webdav))
