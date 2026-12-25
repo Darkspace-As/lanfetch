@@ -116,7 +116,7 @@ for _ in range(148):
     if proof.is_file() and (name == "Pause" or path.is_file()): break
     time.sleep(1)
 else:
-    raise SystemExit(name + " missing file or in-app verification marker")
+    raise SystemExit(f"{name} output present={path.is_file()}, in-app proof present={proof.is_file()}")
 if name == "Pause":
     assert 0 < int(proof.read_text()) < 9437231 and not path.exists()
     print("Paused after", proof.read_text(), "bytes")

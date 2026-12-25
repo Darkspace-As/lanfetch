@@ -229,6 +229,10 @@ struct ResolveView: View {
                 defer { loginRetry = nil }
                 guard let retry = loginRetry, !retry.text.isEmpty,
                       let account = app.accounts.list(retry.kind).first, account.updatedAt != retry.stamp else { return }
+                if let share = retry.share {
+                    start115(share, afterLogin: true, expected: retry.file)
+                    return
+                }
                 if retry.kind == .webdav {
                     guard let address = WebDAVCredential.explicitAddress(retry.text) ?? ShareLinkParser.firstURL(in: retry.text),
                           WebDAVCredential.parse(account.cookie)?.pastedPath(address) != nil else {
@@ -837,7 +841,9 @@ struct ResolveView: View {
             // 收藏/历史里保存的文本要带上手填的提取码，下次点开能直接解析
             var source = trimmed
             if let p = effectivePwd, !p.isEmpty, ShareLinkParser.parse(source)?.pwd != p { source += " 提取码：\(p)" }
-            shareModel = ShareBrowserModel(app: app, share: share, pwd: effectivePwd, sourceText: source)
+            let browser = ShareBrowserModel(app: app, share: share, pwd: effectivePwd, sourceText: source)
+            if share.platform == .pan115 { start115(browser) }
+            else { shareModel = browser }
         case .video(let original):
             let link = resumedNote ?? original
             let text = input
@@ -925,6 +931,27 @@ struct ResolveView: View {
                 }
             } else {
                 enqueueDirect(url)
+            }
+        }
+    }
+
+    private func start115(_ browser: ShareBrowserModel, afterLogin: Bool = false, expected: ShareFile? = nil) {
+        run {
+            let result = try await browser.startFromHome(afterLogin: afterLogin, expected: expected)
+            try Task.checkCancellation()
+            switch result {
+            case .signIn(let file):
+                loginRetry = LoginRetry(text: browser.sourceText, kind: .pan115,
+                                        stamp: app.accounts.list(.pan115).first?.updatedAt,
+                                        share: browser, file: file)
+                loginKind = .pan115
+            case .browse:
+                shareModel = browser
+                if browser.attemptedAuto { app.show("分享内容已变化，请重新选择文件", error: true) }
+            case .queued:
+                input = ""
+                pwd = ""
+                added = UUID()
             }
         }
     }
@@ -1209,6 +1236,8 @@ private struct LoginRetry {
     let kind: AccountKind
     let stamp: Date?
     var note: DetectedVideoLink? = nil
+    var share: ShareBrowserModel? = nil
+    var file: ShareFile? = nil
 }
 
 /// 解析失败后的嗅探提议

@@ -12,7 +12,6 @@ struct ShareBrowserView: View {
     @FocusState private var retryPwdFocused: Bool
     @State private var saveItems: SaveItems?
     /// 就地弹出的登录页；登录成功回来后重新打开分享（换成登录态）
-    @State private var attemptedAuto = false
     @State private var pendingFile: ShareFile?
     @State private var loginKind: AccountKind?
     /// 弹出登录页前主账号的保存时间：关掉登录页时据此判断是否真的（重新）登录了
@@ -422,15 +421,12 @@ struct ShareBrowserView: View {
     }
 
     private func trySingleFile(afterLogin: Bool = false) {
-        if model.needs115Login, !attemptedAuto, !afterLogin, !Task.isCancelled {
+        if model.needs115Login, !model.attemptedAuto, !afterLogin, !Task.isCancelled {
             presentLogin()
             return
         }
-        guard !Task.isCancelled, !attemptedAuto, model.crumbs.isEmpty,
-              model.files.count == 1, let file = model.files.first, !file.isDirectory,
-              model.errorMessage == nil, UserDefaults.standard.object(forKey: "resolve.singleShare") as? Bool != false,
-              app.downloads.shareFiles[model.share.url]?[file.fid] == nil else { return }
-        attemptedAuto = true
+        guard !Task.isCancelled, !model.attemptedAuto, let file = model.automaticFile else { return }
+        model.attemptedAuto = true
         download(file, afterLogin: afterLogin)
     }
 
@@ -713,8 +709,7 @@ struct ShareBrowserView: View {
             do {
                 try await model.download(file)
                 app.show("已加入下载")
-            } catch let error as CloudnError where model.share.platform == .pan115 &&
-                (error.code == 990001 || ([50029, 50028].contains(error.code) && !app.accounts.isLoggedIn(.pan115))) {
+            } catch let error as CloudnError where model.requiresSignIn(error) {
                 if afterLogin {
                     app.show("115 未接受本次登录，请在平台页检查账号后重试", error: true)
                     return

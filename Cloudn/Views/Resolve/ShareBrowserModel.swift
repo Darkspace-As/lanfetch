@@ -24,6 +24,7 @@ final class ShareBrowserModel: Hashable, Identifiable {
     private(set) var errorMessage: String?
     private(set) var needsPassword = false
     private(set) var needs115Login = false
+    var attemptedAuto = false
     var selecting = false
     var selection = Set<String>()
     private(set) var busyFileIds = Set<String>()
@@ -129,6 +130,53 @@ final class ShareBrowserModel: Hashable, Identifiable {
         session = nil
         cache = [:]
         await open()
+    }
+
+    var automaticFile: ShareFile? {
+        guard session != nil, !loading, errorMessage == nil, crumbs.isEmpty,
+              files.count == 1, let file = files.first, !file.isDirectory,
+              UserDefaults.standard.object(forKey: "resolve.singleShare") as? Bool != false,
+              app.downloads.shareFiles[share.url]?[file.fid] == nil else { return nil }
+        return file
+    }
+
+    func requiresSignIn(_ error: CloudnError) -> Bool {
+        share.platform == .pan115 && (error.code == 990001 ||
+            ([50029, 50028].contains(error.code) && !app.accounts.isLoggedIn(.pan115)))
+    }
+
+    enum HomeResult {
+        case signIn(ShareFile?)
+        case browse
+        case queued
+    }
+
+    /// Keep single-file 115 login on the presenting home screen. A push to
+    /// the directory browser is needed only when there is something to select.
+    func startFromHome(afterLogin: Bool, expected: ShareFile?) async throws -> HomeResult {
+        if afterLogin { await retry(with: pwd) } else { await open() }
+        try Task.checkCancellation()
+        if needs115Login {
+            if afterLogin { throw CloudnError("115 仍要求登录，请检查账号和分享权限") }
+            return .signIn(nil)
+        }
+        guard let file = automaticFile else { return .browse }
+        if let expected, file.fid != expected.fid || file.name != expected.name || file.size != expected.size {
+            attemptedAuto = true
+            return .browse
+        }
+        if downloadNeedsLogin || loginExpired {
+            if afterLogin { throw CloudnError("115 登录状态未更新，请检查账号") }
+            return .signIn(file)
+        }
+        do {
+            try await download(file)
+            return .queued
+        } catch let error as CloudnError where requiresSignIn(error) {
+            try Task.checkCancellation()
+            if afterLogin { throw CloudnError("115 拒绝取址，请检查账号和文件访问权限") }
+            return .signIn(file)
+        }
     }
 
     /// A new account session starts at the root. Never reuse an unverified
@@ -239,6 +287,13 @@ final class ShareBrowserModel: Hashable, Identifiable {
     func download(_ file: ShareFile, folder: String = "", group: DownloadGroup? = nil, slot: Int = 0) async throws {
         let link = try await link(for: file, slot: slot)
         let mirrors = await extraSources(for: file, primarySlot: slot, primary: link)
+        if Task.isCancelled {
+            if let token = link.cleanupToken {
+                temporaryCopies[token] = slot
+                releaseTemporary(link)
+            }
+            throw CancellationError()
+        }
         app.downloads.enqueue(link: link, platform: share.platform, folder: folder,
                               origin: ShareOrigin(platform: share.platform, shareURL: share.url, pwd: pwd, file: file), group: group, slot: slot,
                               mirrors: mirrors)

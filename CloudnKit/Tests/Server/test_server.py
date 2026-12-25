@@ -81,11 +81,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         logged115 = "UID=lf-test" in cookie and "SEID=lf-test" in cookie
         loggedXHS = "web_session=lf-test" in cookie
         if path in ("/sign-in/115", "/sign-in/note"):
+            print("Loopback sign-in page", path, flush=True)
             names = ["UID", "CID", "SEID"] if path.endswith("115") else ["web_session"]
             js = "".join("document.cookie='%s=lf-test; path=/';" % n for n in names)
             page = "<html><body>LanFetch local sign-in<script>" + js + "</script></body></html>"
             return self.send_bytes(200, page.encode(), {"Content-Type": "text/html; charset=utf-8"})
         if path == "/user/info":
+            print("Loopback 115 account verified", logged115, flush=True)
             return self.send_json({"state": logged115, "data": "Test" if logged115 else ""})
         if path.startswith("/explore"):
             if not loggedXHS:
@@ -124,12 +126,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/share/downurl":
             if "file_id=42" not in self.path or "user_id=123" not in self.path or "receive_code=abc1" not in self.path:
                 return self.send_json({"state": False, "errno": 4100008})
+            print("Loopback 115 download address, signed in", logged115, flush=True)
             if "share_code=sw76543210" in self.path and not logged115:
                 return self.send_json({"state": False, "errno": 990001})
             return self.send_json({"state": True, "data": {"fs": "4096",
                 "file_url_302": "http://127.0.0.1:%s/115-file" % self.server.server_port}},
                 {"Set-Cookie": "fixture=only; Path=/115-file"})
         if path == "/115-file":
+            print("Loopback 115 file, object ticket only", cookie == "fixture=only", flush=True)
             if self.headers.get("Cookie") != "fixture=only":
                 return self.send_bytes(403, b"")
             return self.send_bytes(200, data_for(4096))
