@@ -148,9 +148,18 @@ struct XiaohongshuParser: VideoParser {
               let r = try? await HTTPClient.shared.send(.get(home + "/explore", headers: [("User-Agent", VideoHTTP.uaChrome), ("Cookie", cookie)])),
               r.isSuccess, URL(string: r.url)?.host == URL(string: home)?.host,
               (try? checkAccess(status: r.status, url: r.url, html: r.text)) != nil else { return nil }
-        if let state = try? initialState(r.text), state["user"].has("loggedIn"),
-           !state["user"]["loggedIn"].bool { return nil }
+        guard authenticatedPage(r.text) else { return nil }
         return "小红书用户"
+    }
+
+    // A visitor also receives a web_session. A generic HTTP 200, including
+    // an empty document or interstitial, is not evidence of authentication.
+    static func authenticatedPage(_ html: String) -> Bool {
+        guard let state = try? initialState(html) else { return false }
+        let user = state["user"]
+        if user.has("loggedIn") { return user["loggedIn"].bool }
+        let profile = user["userInfo"]
+        return profile["guest"].string == "false" && !profile["userId"].string.trimmed.isEmpty
     }
 
     // MARK: 解析

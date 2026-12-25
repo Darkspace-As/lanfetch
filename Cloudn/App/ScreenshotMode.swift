@@ -66,7 +66,7 @@ enum ScreenshotMode {
         case meEmpty = "me-empty"
         case accountList = "account-list"
         case drive
-        case settings, themes, plugins, platforms, faq, files, completed
+        case settings, verification, themes, plugins, platforms, faq, files, completed
         case imports, subscription, channel, installed, creator, tools, pluginLink = "plugin-link", sourceDetail = "source-detail", large
         case uiTest = "ui-test", taskList = "task-list"
         /// 真实网络：GitHub 仓库（和粘贴链接后的正常流程一样）
@@ -79,13 +79,13 @@ enum ScreenshotMode {
             case .files, .completed: return .downloads
             case .taskList: return .downloads
             case .platforms: return .platforms
-            case .me, .meEmpty, .accountList, .drive, .settings, .themes, .faq: return .settings
+            case .me, .meEmpty, .accountList, .drive, .settings, .themes, .faq, .verification: return .settings
             default: return .resolve
             }
         }
 
         /// 首次使用：不预置任何记录、下载与账号
-        var isFresh: Bool { [Screen.resolveEmpty, .imports, .subscription, .channel, .installed, .creator, .tools, .pluginLink, .sourceDetail, .large, .clipboard, .downloadsEmpty, .meEmpty, .themes, .plugins, .platforms, .settings, .faq, .uiTest, .taskList, .files, .completed].contains(self) }
+        var isFresh: Bool { [Screen.resolveEmpty, .imports, .subscription, .channel, .installed, .creator, .tools, .pluginLink, .sourceDetail, .large, .clipboard, .downloadsEmpty, .meEmpty, .themes, .plugins, .platforms, .settings, .faq, .verification, .uiTest, .taskList, .files, .completed].contains(self) }
 
         var isShare: Bool { [Screen.share, .shareSelect, .sharePassword, .shareExpired, .shareGuest, .save].contains(self) }
     }
@@ -838,6 +838,8 @@ struct ScreenshotRootView: View {
             PreviewSettingsDestination { ThemeView() }
         case .faq:
             PreviewSettingsDestination { AccountFAQView() }
+        case .verification:
+            PreviewSettingsDestination { TransferEvidenceView() }
         case .settings:
             SettingsView()
         case .drive:

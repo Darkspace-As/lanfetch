@@ -58,6 +58,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 data = bytes([42]) * len(data)
                 tag = f'"changed-{len(data)}"'
             rng = self.headers.get("Range")
+            if rng == "bytes=0-0" and "delayprobe=1" in self.path:
+                time.sleep(0.7)
             if m.group(1) == "file" and rng:
                 r = re.match(r"bytes=(\d+)-(\d*)", rng)
                 start = int(r.group(1))
@@ -126,6 +128,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "video": [{"id": 32, "codecid": 7, "baseUrl": origin + "/lf-video.m4s"}],
                 "audio": [{"id": 30280, "bandwidth": 128000, "baseUrl": origin + "/lf-audio.m4s"}]}}})
         if path in ("/lf-video.m4s", "/lf-audio.m4s"):
+            if cookie:
+                return self.send_bytes(403, b"unexpected session on media origin")
             from pathlib import Path
             return self.send_bytes(200, Path(__file__).with_name(path[1:]).read_bytes(), {"Content-Type": "video/mp4"})
         if path == "/share/snap":

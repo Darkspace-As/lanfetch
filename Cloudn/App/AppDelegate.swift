@@ -1,4 +1,5 @@
 // Cloudn · SPDX-License-Identifier: AGPL-3.0-or-later
+import CloudnKit
 import UIKit
 import UserNotifications
 
@@ -27,7 +28,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             completionHandler()
             return
         }
-        AppModel.shared.background.setSystemCompletion(completionHandler)
+        let app = AppModel.shared
+        TransferEvidence.shared.record(.wake)
+        if !application.isProtectedDataAvailable { TransferEvidence.shared.record(.noAccess) }
+        app.background.setSystemCompletion(completionHandler)
     }
 
     /// 应用在前台时不弹横幅（界面上已有提示）

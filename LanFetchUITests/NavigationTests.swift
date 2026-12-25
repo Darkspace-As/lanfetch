@@ -115,6 +115,21 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(visible("加入前台下载（1）").isEnabled)
     }
 
+    @MainActor func testLocalVerificationOptIn() {
+        launch()
+        tab("设置")
+        let maintenance = locate("settings.maintenance", "存储、缓存与诊断")
+        if !maintenance.isHittable { app.swipeUp() }
+        visible("settings.maintenance", "存储、缓存与诊断").tap()
+        visible("settings.verification", "下载验证").tap()
+        let toggle = visible("verification.record", "记录下载验证")
+        XCTAssertFalse(locate("分享脱敏结果").exists)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        visible("分享脱敏结果")
+        visible("停止并清除").tap()
+        XCTAssertTrue(locate("分享脱敏结果").waitForNonExistence(timeout: 10))
+    }
+
     @MainActor func testPlatformsFilesAndSettings() {
         launch()
         tab("平台")

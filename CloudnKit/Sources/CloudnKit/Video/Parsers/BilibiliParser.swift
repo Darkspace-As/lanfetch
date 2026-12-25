@@ -77,7 +77,7 @@ struct BilibiliParser: VideoParser {
             for (i, c) in choices.enumerated() {
                 let label = Self.qualityLabel(c.quality) + (c.hevc ? " · HEVC" : "")
                 let name = i == 0 ? "\(base).mp4" : "\(base)_\(FileNames.base(label, fallback: "\(c.quality)")).mp4"
-                medias.append(VideoMedia(url: c.video, kind: .video, fileName: name, headers: Self.headers(requestCookie),
+                medias.append(VideoMedia(url: c.video, kind: .video, fileName: name, headers: Self.headers(""),
                                          quality: label, audioURL: c.audio, variantGroup: "video"))
             }
         }
@@ -108,7 +108,7 @@ struct BilibiliParser: VideoParser {
             throw VideoParseError(.unsupported, "B站未返回可下载的视频流（可能是番剧/付费内容）")
         }
         return VideoMedia(url: url, kind: .video, fileName: "\(base).mp4", size: first["size"].int64 > 0 ? first["size"].int64 : -1,
-                           headers: Self.headers(cookie), quality: Self.qualityLabel(play["data"]["quality"].int))
+                           headers: Self.headers(""), quality: Self.qualityLabel(play["data"]["quality"].int))
     }
 
     static func pageIndex(_ part: String?, count: Int) throws -> Int {
@@ -140,7 +140,15 @@ struct BilibiliParser: VideoParser {
     /// 每档清晰度一条：同档优先 H.264（codecid 7，兼容最好），没有才用 HEVC（codecid 12，4K / HDR 常常只有它）。
     /// AV1（codecid 13）不选：iOS 的合轨与播放只在新机型上支持。音轨取码率最高的 AAC
     static func dashChoices(_ dash: JSON) -> [DashChoice] {
-        let audios = dash["audio"].array
+        // Prefer a usable MP4 audio track, not an empty or unsupported high
+        // bitrate entry. Some older responses only have the legacy quality ID.
+        let audios = dash["audio"].array.filter { audio in
+            let codec = audio["codecs"].string.lowercased()
+            let mime = audio.string("mimeType", "mime_type").lowercased()
+            return !audio.string("baseUrl", "base_url").trimmed.isEmpty &&
+                (mime.isEmpty || mime == "audio/mp4") &&
+                (codec.isEmpty ? [30216, 30232, 30280].contains(audio["id"].int) : codec.hasPrefix("mp4a.40."))
+        }
         guard let audio = audios.max(by: { $0["bandwidth"].int < $1["bandwidth"].int }) else { return [] }
         let audioURL = audio.string("baseUrl", "base_url")
         guard !audioURL.isEmpty else { return [] }

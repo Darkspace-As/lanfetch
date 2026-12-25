@@ -100,6 +100,9 @@ public actor DownloadEngine {
                 return copy
             }
             items = restored
+            for item in restored where item.status != .completed && (item.backgrounded || item.receivedBytes > 0 || item.phase > 0) {
+                TransferEvidence.shared.record(.restored, item: item, bytes: item.chunks.reduce(0) { $0 + $1.received })
+            }
             Self.removeOrphanWork(in: workDir, keeping: Set(restored.filter { $0.status != .completed }.map(\.id)))
         } else {
             items = []
@@ -237,6 +240,7 @@ public actor DownloadEngine {
             item.errorMessage = "任务存档暂不可用，请解锁设备后重启澜取。原存档已保留。"
         }
         items.insert(item, at: 0)
+        TransferEvidence.shared.record(stateLocked ? .failed : .queued, item: item)
         changed(force: true)
         schedule()
         return item.id
@@ -257,6 +261,7 @@ public actor DownloadEngine {
             syncProgress(i)
             leaveBackground(i)
             items[i].status = .paused
+            TransferEvidence.shared.record(.paused, item: items[i], bytes: items[i].receivedBytes)
             items[i].speed = 0
             touched = true
         }
@@ -277,6 +282,7 @@ public actor DownloadEngine {
         for id in ids {
             guard let i = index(id), items[i].status == .paused || items[i].status == .failed else { continue }
             handOffBlocked.remove(id)
+            TransferEvidence.shared.record(.resumed, item: items[i], bytes: items[i].receivedBytes)
             items[i].status = .queued
             items[i].errorMessage = nil
             touched = true
@@ -589,6 +595,7 @@ public actor DownloadEngine {
             transfer.initialSegments = policy.segments
             transfer.automatic = policy.automatic
             transfer.wifiOnly = request.wifiOnly == true
+            transfer.trace = (item.id, TransferEvidence.Source(request))
             try await transfer.run()
             // 分享列表给了大小、收到的却远小于它：多半是服务器回应异常（如只回了 1 字节），别当成下载完成
             if let message = Self.sizeMismatch(expected: request.expectedSize, actual: Self.size(of: target) ?? 0) {
@@ -647,14 +654,18 @@ public actor DownloadEngine {
             if phase != item.phase { try await advancePhase(item.id, run: run, to: phase, box: box) }
             if phase == 0 {
                 try await RangeTransfer(url: request.url, headers: request.headers, destination: video, progress: box,
-                                        connections: connections, retryCount: config.retryCount, streamer: streamer).run()
+                                        connections: connections, retryCount: config.retryCount, streamer: streamer,
+                                        trace: (item.id, TransferEvidence.Source(request))).run()
                 try await validateTrack(video, id: item.id, run: run, phase: 0, box: box)
+                TransferEvidence.shared.record(.video, item: item, bytes: Self.size(of: video))
                 try await advancePhase(item.id, run: run, to: 1, box: box)
             }
             if phase <= 1 {
                 try await RangeTransfer(url: audioURL, headers: request.headers, destination: audio, progress: box,
-                                        connections: connections, retryCount: config.retryCount, streamer: streamer).run()
+                                        connections: connections, retryCount: config.retryCount, streamer: streamer,
+                                        trace: (item.id, TransferEvidence.Source(request))).run()
                 try await validateTrack(audio, id: item.id, run: run, phase: 1, box: box)
+                TransferEvidence.shared.record(.audio, item: item, bytes: Self.size(of: audio))
                 try await advancePhase(item.id, run: run, to: 2, box: box)
             } else {
                 await markMerging(item.id, run: run)
@@ -666,7 +677,9 @@ public actor DownloadEngine {
             do {
                 try await merger(video, audio, output)
                 try Task.checkCancellation()
+                TransferEvidence.shared.record(.muxed, item: item, bytes: Self.size(of: output))
             } catch {
+                if !Task.isCancelled { TransferEvidence.shared.record(.mediaError, item: item) }
                 try? fm.removeItem(at: output)
                 throw error
             }
@@ -755,6 +768,7 @@ public actor DownloadEngine {
         let fm = FileManager.default
         do {
             if case .file = request.kind, try Self.isUnexpectedPage(output, name: name) {
+                TransferEvidence.shared.record(.badPage, item: items[i])
                 // Do not resume the completed HTML chunks on retry.
                 try? fm.removeItem(at: output)
                 items[i].chunks = []
@@ -762,6 +776,17 @@ public actor DownloadEngine {
                 items[i].totalBytes = request.expectedSize
                 progress[id] = nil
                 throw TransferError("收到 HTML 登录页或错误页，未保存。请重新登录或刷新链接", permanent: true)
+            }
+            // The share listing has an exact byte count, unlike estimated
+            // video sizes. A short 200 or login JSON is not a complete 115 file.
+            if case .file = request.kind, let origin = request.origin, origin.platform == .pan115,
+               origin.size > 0, Self.size(of: output) != origin.size {
+                TransferEvidence.shared.record(.sizeMismatch, item: items[i], bytes: Self.size(of: output))
+                try? fm.removeItem(at: output)
+                items[i].chunks = []
+                items[i].receivedBytes = 0
+                progress[id] = nil
+                throw TransferError("115 成品与分享列表大小不符，请重新取址", permanent: true)
             }
             let dir = try DownloadDestination.directory(in: downloadsDirectory, folder: folder)
             let target = try DownloadDestination.target(in: dir, name: name, stopOnConflict: request.stopOnConflict == true)
@@ -782,6 +807,7 @@ public actor DownloadEngine {
             let leaf = target.lastPathComponent + (isDir ? "/" : "")
             items[i].outputPath = folder.isEmpty ? leaf : folder + "/" + leaf
             items[i].outputIdentity = OutputIdentity(target)
+            TransferEvidence.shared.record(.saved, item: items[i], bytes: size)
             runners[id] = nil
             runIds[id] = nil
             lastRunner[id] = nil
@@ -809,6 +835,7 @@ public actor DownloadEngine {
         items[i].status = .failed
         items[i].speed = 0
         items[i].errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        TransferEvidence.shared.record(.failed, item: items[i], bytes: items[i].receivedBytes, status: (error as? TransferError)?.status)
         Log.error("下载失败：\(items[i].request.fileName)：\(items[i].errorMessage ?? "")")
         runners[id] = nil
         runIds[id] = nil
@@ -897,7 +924,9 @@ public actor DownloadEngine {
         items[i].backgrounded = true
         items[i].backgroundGeneration = UUID()
         items[i].speed = 0
-        return outstandingJobs(items[i])
+        let jobs = outstandingJobs(items[i])
+        TransferEvidence.shared.record(.systemTransfer, item: items[i], bytes: items[i].receivedBytes, count: jobs.count)
+        return jobs
     }
 
     private func outstandingJobs(_ item: DownloadItem) -> [BackgroundChunkJob] {
@@ -956,6 +985,7 @@ public actor DownloadEngine {
         var reclaimed: [UUID] = []
         for i in items.indices where items[i].backgrounded && items[i].status == .running {
             leaveBackground(i)
+            TransferEvidence.shared.record(.returned, item: items[i], bytes: items[i].receivedBytes)
             items[i].status = .queued
             reclaimed.append(items[i].id)
         }
@@ -1108,6 +1138,7 @@ public actor DownloadEngine {
         } catch {
             return false
         }
+        TransferEvidence.shared.record(status == 206 ? .range : .whole, item: items[i], bytes: size, offset: offset, status: status)
         items[i].chunks[chunkIndex] = chunk
         backgroundBytes[itemId]?[chunkIndex] = nil
         progress[itemId] = TransferProgress(chunks: items[i].chunks, total: items[i].totalBytes)
@@ -1193,7 +1224,10 @@ public actor DownloadEngine {
     private func returnFromBackground(_ i: Int, block: Bool) {
         leaveBackground(i)
         items[i].status = .queued
-        if block && backgroundMode { handOffBlocked.insert(items[i].id) }
+        if block && backgroundMode {
+            handOffBlocked.insert(items[i].id)
+            TransferEvidence.shared.record(.deferred, item: items[i], bytes: items[i].receivedBytes)
+        }
         changed(force: true)
         schedule()
     }
@@ -1212,10 +1246,17 @@ public actor DownloadEngine {
         changed(force: true)
     }
 
+    private func handOffReadyTransfers() {
+        guard backgroundMode, let submit = backgroundSubmitter else { return }
+        let jobs = handOffToBackground()
+        if !jobs.isEmpty { submit(jobs) }
+    }
+
     /// 应用即将被挂起：暂停仍在前台下载的任务（m3u8 / 分轨等无法交给后台会话的），返回它们的 id 供回到前台时继续
     public func pauseForegroundForSuspension() -> [UUID] {
         // 先挂起调度，暂停时排队的任务不会顶上来（挂起期间跑不完，下次启动还会变成「暂停」）
         suspended = true
+        handOffReadyTransfers()
         let ids = items.filter { ($0.status == .running || $0.status == .merging) && !$0.backgrounded }.map(\.id)
         pause(ids)
         return ids
@@ -1296,6 +1337,9 @@ public actor DownloadEngine {
             lastBytes[id] = (items[i].receivedBytes, now)
         }
         if active {
+            // A quick lock can happen while the Range probe has no plan.
+            // Recheck after the foreground worker produces its first plan.
+            handOffReadyTransfers()
             changed()
             // 「同时下载任务」调大后，排队中的任务不用等别的任务结束才开始
             let running = items.filter { $0.status == .running || $0.status == .merging }.count

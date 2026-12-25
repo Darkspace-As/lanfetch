@@ -148,6 +148,27 @@ else:
     restored = (tmp / "LFRange.restored").is_file() if name == "Range" else None
     raise SystemExit(f"{name} output present={path.is_file()}, in-app proof present={proof.is_file()}, range restored={restored}")
 print(name, "launch and verification seconds", round(time.monotonic() - start, 1))
+if name != "DAV":
+    import json
+    evidence = root / "Library/Caches/download-verification.json"
+    raw = evidence.read_bytes()
+    assert not any(s in raw for s in (b"lf-test", b"lf%2Bsample", b"127.0.0.1", b"://", b"fixture.bin", b"LFNote.mp4", b"LFRange.bin"))
+    events = json.loads(raw)["entries"]
+    stages = [event["stage"] for event in events]
+    login = ["要求登录", "账号校验通过", "登录后重试", "使用已存会话解析"]
+    required = {"115": login + ["取得文件地址"], "XHS": login + ["列出资源"],
+                "Bili": ["视频轨就绪", "音轨就绪", "合轨输出通过检查"], "Pause": ["暂停"],
+                "Range": ["读回任务", "继续", "交给后台会话", "系统分段写回"]}[name]
+    if name != "Pause":
+        required += ["成品已落盘"]
+        assert any(e["stage"] == "成品已落盘" and e.get("bytes") == path.stat().st_size for e in events)
+    pos = 0
+    for stage in required:
+        pos = stages.index(stage, pos) + 1
+    if name == "Range":
+        assert any(e["stage"] == "系统分段写回" and e["status"] == 206 and e["offset"] > 0 for e in events)
+    print("Verified redacted event sequence", name)
+
 if name == "Pause":
     assert 0 < int(proof.read_text()) < 9437231 and not path.exists()
     print("Paused after", proof.read_text(), "bytes")
@@ -186,6 +207,48 @@ PY
     done
   done
   if [[ "${LANFETCH_REGISTRY_TEST:-}" == 1 ]]; then
+    # Public project asset with a pinned digest. Do not pass a user URL to CI.
+    for stage in Pause Range; do
+      xcrun simctl launch "$device" io.github.darkspace-as.lanfetch "-LanFetchPublic${stage}Check"
+      if python3 - "$container" "$stage" <<'PY'
+import hashlib, json, pathlib, sys, time
+root, stage = pathlib.Path(sys.argv[1]), sys.argv[2]
+paused = root / "tmp/PublicRange.paused"
+restored = root / "tmp/PublicRange.restored"
+file = root / "Documents/PublicRange.bin"
+trace = root / "Library/Caches/download-verification.json"
+for _ in range(100):
+    if stage == "Pause" and paused.exists():
+        assert 0 < int(paused.read_text()) < 2789836 and not file.exists()
+        print("Public HTTPS partial file", paused.read_text())
+        break
+    if stage == "Range" and file.exists() and restored.exists() and trace.exists():
+        entries = json.loads(trace.read_text())["entries"]
+        if any(e["stage"] == "成品已落盘" for e in entries):
+            assert paused.read_bytes() == restored.read_bytes()
+            assert any(e["stage"] == "系统分段写回" and e["status"] == 206
+                       and e["offset"] == int(paused.read_text()) for e in entries)
+            assert hashlib.sha256(file.read_bytes()).hexdigest() == "c5b42267e1aca8c0e235b5e1305c284fcd4f386f04c590b311a30853b8a11dd9"
+            print("Verified public HTTPS system 206 from", restored.read_text(), "through", file.stat().st_size, "bytes and SHA-256")
+            break
+    time.sleep(1)
+else:
+    raise SystemExit(2)
+PY
+      then
+        xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
+      else
+        code=$?
+        xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch || true
+        if [[ "$code" == 2 ]]; then
+          echo "::warning::$family public $stage missing. No online resume proof."
+        else
+          echo "::error::$family invalid public $stage evidence"
+          missed=1
+        fi
+        break
+      fi
+    done
     xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -LanFetchSourceCheck
     file="$container/Documents/is-number-7.0.0.tgz"
     for attempt in {1..80}; do
@@ -215,7 +278,7 @@ PY
     if [[ -f "$installed/AppIcon60x60@2x.png" ]]; then
       xcrun pngcrush -revert-iphone-optimizations -q "$installed/AppIcon60x60@2x.png" "build/ui/$family-installed-icon.png" || cp "$installed/AppIcon60x60@2x.png" "build/ui/$family-installed-icon.png"
     fi
-    for screen in resolve-empty task-list completed files platforms plugins imports plugin-link subscription channel installed source-detail tools creator settings large themes faq; do
+    for screen in resolve-empty task-list completed files platforms plugins imports plugin-link subscription channel installed source-detail tools creator settings verification large themes faq; do
       if [[ "$screen" == themes ]]; then xcrun simctl ui "$device" appearance dark; fi
       minimum=35000
       if [[ "$family" == iPad ]]; then minimum=55000; fi

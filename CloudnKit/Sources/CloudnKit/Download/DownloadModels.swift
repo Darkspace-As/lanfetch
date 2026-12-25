@@ -145,7 +145,13 @@ public struct DownloadRequest: Codable, Sendable, Hashable {
               ["http", "https"].contains(scheme), address.host != nil,
               address.user == nil, address.password == nil else { return false }
         let safe = ["accept", "accept-encoding", "accept-language", "user-agent"]
-        return headers.keys.allSatisfy { safe.contains($0.lowercased()) }
+        return headers.allSatisfy { key, value in
+            if safe.contains(key.lowercased()) { return true }
+            // Only fixed public site roots, never a note URL, query or session.
+            guard key.lowercased() == "referer", scheme == "https" else { return false }
+            return (source == VideoPlatform.xiaohongshu.displayName && value == "https://www.xiaohongshu.com/") ||
+                (source == VideoPlatform.bilibili.displayName && value == "https://www.bilibili.com/")
+        }
     }
 
     public init(url: String, headers: [String: String] = [:], fileName: String, folder: String = "", kind: DownloadKind = .file,

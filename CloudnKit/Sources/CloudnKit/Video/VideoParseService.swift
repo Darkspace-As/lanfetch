@@ -86,11 +86,21 @@ public final class VideoParseService: Sendable {
         if let error = Self.unexpandedError(original: link, resolved: resolved) { throw error }
         var cookie = ""
         if let kind = resolved.platform.accountKind { cookie = await credentials.cookie(for: kind) ?? "" }
+        let source = resolved.platform.accountKind.flatMap { TransferEvidence.Source($0) }
+        if let source { TransferEvidence.shared.record(cookie.isEmpty ? .guest : .session, source: source) }
         let result: VideoParseResult
         do {
             result = try await steps.measure("解析") { try await parser.parse(resolved, cookie: cookie) }
+            if let source { TransferEvidence.shared.record(.listed, source: source, count: result.medias.count) }
         } catch let error as VideoParseError {
+            if let source {
+                TransferEvidence.shared.record(error.requiresLogin ? .challenge :
+                    (error.kind == .blocked ? .blocked : .unresolved), source: source)
+            }
             throw Self.attachExpandedSniffURL(error, original: link, resolved: resolved)
+        } catch {
+            if let source { TransferEvidence.shared.record(.unresolved, source: source) }
+            throw error
         }
         // 只给了一个多清晰度 m3u8 的，拆成可挑选的清晰度
         let medias = await steps.measure("拆分清晰度") { await HLSVariants.expand(result.medias.map { $0.withSecureURLs() }) }

@@ -28,7 +28,8 @@ struct SettingsView: View {
             }.paperRow()
             Section("应用") {
                 NavigationLink { RuleLibraryView(page: .sources) } label: { HubRow("arrow.triangle.2.circlepath", "插件更新与订阅") }
-                link(.maintenance, "externaldrive", "下载目录、缓存与诊断日志")
+                link(.maintenance, "externaldrive", "下载验证、目录与诊断日志")
+                    .accessibilityIdentifier("settings.maintenance")
                 link(.about, "info.circle", "澜取 \(AppModel.currentVersion)")
                 NavigationLink { LicenseView() } label: { HubRow("doc.text", "开源许可") }
                 Link(destination: URL(string: "https://github.com/Darkspace-As/lanfetch/blob/feat/lanfetch-ui-rebuild/PRIVACY.md")!) {
@@ -166,6 +167,12 @@ private struct PreferencesView: View {
                         .disabled(cacheCleared)
                     }
                     Section("诊断") {
+                        NavigationLink {
+                            TransferEvidenceView()
+                        } label: {
+                            Label("下载验证", systemImage: "checkmark.circle")
+                        }
+                        .accessibilityIdentifier("settings.verification")
                         if let logFile {
                             ShareLink(item: logFile) { Label("导出诊断日志", glyph: .share) }
                         }

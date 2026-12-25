@@ -120,6 +120,16 @@ final class AppModel {
         let documents = demo?.documents ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
         try? fm.createDirectory(at: support, withIntermediateDirectories: true)
 
+        let evidence = TransferEvidence.shared
+        if let caches = demo?.support ?? fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            evidence.configure(at: caches.appendingPathComponent("download-verification.json"))
+        }
+        evidence.record(.launch)
+        if !UIApplication.shared.isProtectedDataAvailable { evidence.record(.noAccess) }
+        NotificationCenter.default.addObserver(forName: UIApplication.protectedDataWillBecomeUnavailableNotification,
+                                               object: nil, queue: .main) { _ in evidence.record(.protected) }
+        NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+                                               object: nil, queue: .main) { _ in evidence.record(.available) }
         Log.configure(file: support.appendingPathComponent("logs/cloudn.log"))
         rules = RuleLibrary(directory: support, includingBundled: true)
         ruleCatalog = RuleCatalog(directory: support)
@@ -381,6 +391,7 @@ final class AppModel {
         let engine = downloads.engine
         switch phase {
         case .active:
+            TransferEvidence.shared.record(.foreground)
             autoCheckForUpdates()
             endBackgroundTask()
             Notifier.resetSummary()
@@ -396,6 +407,7 @@ final class AppModel {
             }
             return
         case .background:
+            TransferEvidence.shared.record(.background)
             QuickActions.refresh(self)
             downloads.enterBackground()
         default:
@@ -485,29 +497,37 @@ extension AppModel {
         }
     }
 
-    private func checkSystemTransfer(resuming: Bool) async {
+    private func checkSystemTransfer(resuming: Bool, online: Bool = false) async {
         guard settings.acceptedNotice else { return }
         let engine = downloads.engine
-        let address = "http://127.0.0.1:8765/file/9437231?slow=1"
+        let address = online
+            ? "https://raw.githubusercontent.com/Darkspace-As/lanfetch/998a24abc75d0fa3328354a865654563f0d927fe/docs/ui-v4/iPhone-springboard.png"
+            : "http://127.0.0.1:8765/file/9437231?slow=1"
+        let prefix = online ? "PublicRange" : "LFRange"
+        let size: Int64 = online ? 2_789_836 : 9_437_231
         // Wait for applicationDidBecomeActive before requesting a system handoff.
         try? await Task.sleep(for: .seconds(2))
         if resuming {
             guard let item = await engine.snapshot().first(where: { $0.request.url == address }),
                   item.status == .paused, item.receivedBytes > 0, item.chunks.first?.validator != nil else { return }
-            localProof("LFRange.restored", String(item.receivedBytes))
+            localProof(prefix + ".restored", String(item.receivedBytes))
             background.submit(await engine.enterBackground())
             await engine.resume(item.id)
         } else {
-            let id = await engine.enqueue(DownloadRequest(url: address, fileName: "LFRange.bin"))
+            let previous = settings.speedLimitKB
+            if online { settings.speedLimitKB = 256 }
+            defer { if online { settings.speedLimitKB = previous } }
+            let id = await engine.enqueue(DownloadRequest(url: address, fileName: prefix + ".bin"))
             for _ in 0..<300 {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard let item = await engine.snapshot().first(where: { $0.id == id }),
                       item.receivedBytes > 0, item.status == .running else { continue }
                 await engine.pause(id)
                 guard let paused = await engine.snapshot().first(where: { $0.id == id }),
-                      paused.receivedBytes > 0, paused.receivedBytes < 9_437_231, paused.status == .paused,
+                      paused.receivedBytes > 0, paused.receivedBytes < size, paused.status == .paused,
                       paused.chunks.first?.validator != nil else { return }
-                localProof("LFRange.paused", String(paused.receivedBytes))
+                if online { settings.speedLimitKB = previous }
+                localProof(prefix + ".paused", String(paused.receivedBytes))
                 return
             }
         }
@@ -536,6 +556,9 @@ extension AppModel {
             return
         }
         let args = ProcessInfo.processInfo.arguments
+        if ["-LanFetch115Check", "-LanFetchXHSCheck", "-LanFetchBiliCheck", "-LanFetchPauseCheck"].contains(where: { args.contains($0) }) {
+            TransferEvidence.shared.start()
+        }
         if args.contains("-LanFetch115Check") || args.contains("-LanFetchXHSCheck") {
             let kind: AccountKind = args.contains("-LanFetch115Check") ? .pan115 : .xiaohongshu
             guard settings.acceptedNotice, !accounts.isLoggedIn(kind) else { return }
@@ -575,6 +598,12 @@ extension AppModel {
                     return
                 }
             }
+            return
+        }
+        if args.contains("-LanFetchPublicPauseCheck") || args.contains("-LanFetchPublicRangeCheck") {
+            let resuming = args.contains("-LanFetchPublicRangeCheck")
+            if !resuming { TransferEvidence.shared.start() }
+            Task { await checkSystemTransfer(resuming: resuming, online: true) }
             return
         }
         if args.contains("-LanFetchPauseCheck") || args.contains("-LanFetchRangeCheck") {

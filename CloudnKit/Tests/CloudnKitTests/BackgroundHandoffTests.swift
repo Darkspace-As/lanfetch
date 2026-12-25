@@ -62,6 +62,60 @@ final class BackgroundHandoffTests: XCTestCase {
         return (r.status, file, r.header("etag"), r.header("content-range"))
     }
 
+    func testBackgroundDuringProbeHandsOffLaterAndResumesSingleRange() async throws {
+        let engine = makeEngine(connections: 1)
+        let collected = JobBox()
+        await engine.setBackgroundSubmitter { collected.add($0) }
+        let size = 3 * 1024 * 1024 + 19
+        let id = await engine.enqueue(DownloadRequest(url: "\(server!)/file/\(size)?delayprobe=1&slow=1", fileName: "early.bin"))
+        let initial = await engine.enterBackground()
+        XCTAssertTrue(initial.isEmpty)
+        for _ in 0..<120 {
+            if !collected.jobs.isEmpty { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(collected.jobs.count, 1)
+        let job = try XCTUnwrap(collected.jobs.first)
+        XCTAssertEqual(job.itemId, id)
+        XCTAssertEqual(job.end, Int64(size - 1))
+        XCTAssertNotNil(job.headers["If-Range"])
+        let (status, file, tag, range) = try await simulate(job)
+        let ok = await engine.applyBackgroundChunk(itemId: id, chunkIndex: job.chunkIndex, offset: job.offset,
+            end: job.end, status: status, file: file, etag: tag, contentRange: range, taskDescription: job.taskDescription)
+        XCTAssertTrue(ok)
+        let item = try await wait(engine, id, for: .completed)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(engine.fileURL(for: item))), expected(size))
+    }
+
+    func testSmallFileRetainsVerifiedPartialBytesAfterReopen() async throws {
+        let engine = makeEngine(connections: 2)
+        let size = 2 * 1024 * 1024 + 41
+        let id = await engine.enqueue(DownloadRequest(url: "\(server!)/file/\(size)?slow=1", fileName: "small.bin"))
+        try await waitStarted(engine, id)
+        await engine.pause(id)
+        let paused = try await wait(engine, id, for: .paused)
+        XCTAssertGreaterThan(paused.receivedBytes, 0)
+        XCTAssertLessThan(paused.receivedBytes, Int64(size))
+        let reopened = makeEngine(connections: 2)
+        let collected = JobBox()
+        await reopened.setBackgroundSubmitter { collected.add($0) }
+        _ = await reopened.enterBackground()
+        await reopened.resume(id)
+        for _ in 0..<60 {
+            if !collected.jobs.isEmpty { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        let job = try XCTUnwrap(collected.jobs.first)
+        XCTAssertEqual(job.offset, paused.receivedBytes)
+        let (status, file, tag, range) = try await simulate(job)
+        XCTAssertEqual(status, 206)
+        let ok = await reopened.applyBackgroundChunk(itemId: id, chunkIndex: 0, offset: job.offset, end: job.end,
+            status: status, file: file, etag: tag, contentRange: range, taskDescription: job.taskDescription)
+        XCTAssertTrue(ok)
+        let result = try await wait(reopened, id, for: .completed)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(reopened.fileURL(for: result))), expected(size))
+    }
+
     func testHandOffAndApply() async throws {
         let engine = makeEngine(connections: 4)
         let size = 8 * 1024 * 1024 + 77

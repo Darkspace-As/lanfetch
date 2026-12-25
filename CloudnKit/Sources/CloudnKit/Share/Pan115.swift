@@ -59,7 +59,9 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
     public func openSession(_ share: ParsedShare, pwd: String?) async throws -> ShareSession {
         let code = pwd?.nilIfBlank ?? share.pwd ?? ""
         // 先探根目录：校验访问码，并拿到分享者 UID（取直链的 user_id 只能是分享者）与标题
-        let data = try await snap(share.shareId, code: code, cid: "0", offset: 0, cookie: await loginCookie() ?? "")
+        let cookie = await loginCookie() ?? ""
+        TransferEvidence.shared.record(cookie.isEmpty ? .guest : .session, source: .pan115)
+        let data = try await snap(share.shareId, code: code, cid: "0", offset: 0, cookie: cookie)
         let uid = data["userinfo"]["user_id"].string
         let title = data["shareinfo"]["share_title"].string
         return ShareSession(platform: .pan115, shareId: share.shareId, stoken: "\(code)|\(uid)",
@@ -79,6 +81,7 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
             let total = data["count"].int
             if files.isEmpty || files.count < Self.pageLimit || (total > 0 && all.count >= total) { break }
         }
+        TransferEvidence.shared.record(.listed, source: .pan115, count: all.count)
         return all
     }
 
@@ -88,9 +91,12 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
         let cookie = await loginCookie()
         if apiBase == "https://webapi.115.com" { await refreshClientVersion() }
         do {
-            return try await shareDownURL(session.shareId, code: code, uid: uid, file: file, cookie: cookie ?? "")
+            let link = try await shareDownURL(session.shareId, code: code, uid: uid, file: file, cookie: cookie ?? "")
+            TransferEvidence.shared.record(.address, source: .pan115, bytes: link.size)
+            return link
         } catch {
             try Task.checkCancellation()
+            TransferEvidence.shared.record((error as? CloudnError)?.code == 990001 ? .challenge : .refused, source: .pan115)
             // 网页端对大文件拒发直链；已登录则走「转存 + 电脑端接口」
             guard let cookie else {
                 if let e = error as? CloudnError, e.code == 50029 || e.code == 50028 {
@@ -357,7 +363,7 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
 
     static func check(_ json: JSON, fallback: String) throws {
         guard !ok(json) else { return }
-        let errno = json.has("errno") ? json["errno"].int : (json.has("errNo") ? json["errNo"].int : json["errcode"].int)
+        let errno = ["errno", "errNo", "errcode", "code"].lazy.map { json[$0].int }.first { $0 != 0 } ?? 0
         let message: String
         switch errno {
         case 990001: message = "115 登录已过期，请到「平台」页重新登录"

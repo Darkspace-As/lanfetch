@@ -133,6 +133,7 @@ struct RangeTransfer {
     var automatic = false
     var allowRedirect = true
     var wifiOnly = false
+    var trace: (UUID, TransferEvidence.Source)? = nil
 
     static func workerCount(total: Int64, limit: Int, automatic: Bool) -> Int {
         let cap = min(16, max(1, limit))
@@ -271,6 +272,11 @@ struct RangeTransfer {
 
     /// 按探测结果分片：支持 Range 且够大时按连接数切，否则单流
     static func makeChunks(total: Int64, ranged: Bool, connections: Int) -> [DownloadChunk] {
+        // A small resumable file still benefits from one bounded range. Do
+        // not split it into concurrent requests, or trust a weak validator.
+        if ranged, total >= 256 * 1024, total <= minChunkSize * 2 {
+            return [DownloadChunk(start: 0, end: total - 1, received: 0)]
+        }
         guard ranged && total > minChunkSize * 2 else {
             // 不支持分段（或分段回应不规范）：单流、不带 Range 从头读到尾，总长只用来显示进度和校验
             return [DownloadChunk(start: 0, end: -1, received: 0)]
@@ -322,6 +328,9 @@ struct RangeTransfer {
         let bytes = (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
         if let tag = probed.tag, tag == progress.chunks.first?.validator, probed.ranged,
            progress.total == probed.total, bytes == probed.total { return }
+        if let trace, progress.received > 0 {
+            TransferEvidence.shared.record(.restart, source: trace.1, id: trace.0, bytes: progress.received)
+        }
         try startPlan(total: probed.total, ranged: probed.ranged, tag: probed.tag)
     }
 
@@ -428,6 +437,9 @@ struct RangeTransfer {
                           r.headers["content-length"].map({ Int64($0) == partEnd - offset + 1 }) ?? true else {
                         failure = TransferError("服务器分片范围或文件标识发生变化，请重试", permanent: true)
                         return false
+                    }
+                    if let trace = self.trace, chunk.received > 0 {
+                        TransferEvidence.shared.record(.resumedRange, source: trace.1, id: trace.0, offset: offset, status: 206)
                     }
                 } else if r.status != 200 {
                     failure = TransferError("整文件请求收到局部响应", permanent: true)

@@ -242,6 +242,7 @@ struct ResolveView: View {
                 }
                 // Stay on the native route selected before signing in. A subscription
                 // refreshed in the meantime must not receive the signed note URL.
+                if retry.kind == .xiaohongshu { TransferEvidence.shared.record(.retry, source: .note) }
                 input = retry.text
                 pwd = ""
                 route(ignoreRules: true, resumedNote: retry.note, afterLogin: true)
@@ -994,7 +995,7 @@ struct ResolveView: View {
         if let demo = try await ScreenshotMode.parse(link) { return demo }
         #endif
         let key = ParseCache.key(for: link, accounts: app.accounts)
-        if !refresh, let cached = ParseCache.shared.result(for: key) {
+        if !refresh, !TransferEvidence.shared.isRecording, let cached = ParseCache.shared.result(for: key) {
             Log.info("解析\(link.platform.displayName)：用 10 分钟内的上次结果")
             return cached
         }

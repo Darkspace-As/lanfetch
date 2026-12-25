@@ -109,6 +109,9 @@ final class ShareBrowserModel: Hashable, Identifiable {
             try await load(s.rootId)
         } catch {
             needs115Login = share.platform == .pan115 && (error as? CloudnError)?.code == 990001
+            if share.platform == .pan115 {
+                TransferEvidence.shared.record(needs115Login ? .challenge : .unresolved, source: .pan115)
+            }
             let message = error.localizedDescription
             needsPassword = message.contains("提取码") || message.contains("密码") || message.contains("访问码") || message.contains("passcode")
             errorMessage = message
@@ -154,7 +157,10 @@ final class ShareBrowserModel: Hashable, Identifiable {
     /// Keep single-file 115 login on the presenting home screen. A push to
     /// the directory browser is needed only when there is something to select.
     func startFromHome(afterLogin: Bool, expected: ShareFile?) async throws -> HomeResult {
-        if afterLogin { await retry(with: pwd) } else { await open() }
+        if afterLogin {
+            TransferEvidence.shared.record(.retry, source: .pan115)
+            await retry(with: pwd)
+        } else { await open() }
         try Task.checkCancellation()
         if needs115Login {
             if afterLogin { throw CloudnError("115 仍要求登录，请检查账号和分享权限") }

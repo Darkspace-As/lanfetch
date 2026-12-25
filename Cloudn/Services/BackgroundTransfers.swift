@@ -1,6 +1,7 @@
 // Cloudn · SPDX-License-Identifier: AGPL-3.0-or-later
 import CloudnKit
 import Foundation
+import UIKit
 
 /// 系统后台下载会话：应用退到后台时，单文件任务剩余的部分切成小段（≤32MB）交给它继续下载（锁屏、进程被系统回收也不中断）。
 /// 每段下完就按偏移写回引擎的数据文件；某段因网络问题失败时在后台从这一段的起点重试两次，
@@ -142,6 +143,13 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
         retries[downloadTask.taskDescription ?? ""] = nil
         lock.unlock()
         Task { [engine] in
+            if TransferEvidence.shared.isRecording {
+                await MainActor.run {
+                    if !UIApplication.shared.isProtectedDataAvailable {
+                        TransferEvidence.shared.record(.noAccess, id: job.itemId)
+                    }
+                }
+            }
             let ok = await engine.applyBackgroundChunk(itemId: job.itemId, chunkIndex: job.chunkIndex, offset: job.offset, end: job.end,
                                                        status: status, file: file, etag: tag, contentRange: range, taskDescription: key)
             #if DEBUG && targetEnvironment(simulator)
@@ -150,7 +158,10 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
                 try? Data(String(job.offset).utf8).write(to: marker, options: .atomic)
             }
             #endif
-            if !ok { self.fail(key) }
+            if !ok {
+                TransferEvidence.shared.record(.rejected, id: job.itemId, offset: job.offset, status: status)
+                self.fail(key)
+            }
             self.endApply()
         }
     }

@@ -183,7 +183,11 @@ final class AccountStore {
             // 刚在内嵌网页登录完成但校验接口遇到风控/checkpoint/跳页时，保留当前网页会话 Cookie 避免卡死
             nickname = OverseasAccount.fallbackName(kind, cookie: normalized)
         }
-        guard let nickname, !Task.isCancelled else { return nil }
+        guard !Task.isCancelled else { return nil }
+        if let source = TransferEvidence.Source(kind) {
+            TransferEvidence.shared.record(nickname == nil ? .denied : .authorized, source: source)
+        }
+        guard let nickname else { return nil }
         let account = Account(cookie: normalized, nickname: nickname, updatedAt: Date())
         let adding = adding || pendingAdd == kind
         pendingAdd = nil

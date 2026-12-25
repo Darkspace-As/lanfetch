@@ -113,6 +113,8 @@ struct WebLoginView: View {
             var tried = ""
             var triedPath: String?
             var rechecked = false
+            var lastAttempt: Date?
+            var delayedChecks = 0
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 guard !Task.isCancelled else { return }
@@ -121,11 +123,20 @@ struct WebLoginView: View {
                 guard kind.looksLoggedIn(credential), !verifying else { continue }
                 let path = store.webView?.url?.path
                 if credential == tried {
-                    guard kind == .xiaohongshu, !rechecked, let path, path != triedPath else { continue }
-                    rechecked = true
+                    if kind == .xiaohongshu, !rechecked, let path, path != triedPath {
+                        rechecked = true
+                    } else {
+                        // QR sign-in can complete on the same page without rotating
+                        // web_session. Retry twice, then leave manual verification available.
+                        guard (kind == .xiaohongshu || kind == .pan115), delayedChecks < 2,
+                              let lastAttempt, Date().timeIntervalSince(lastAttempt) >= 10 else { continue }
+                        delayedChecks += 1
+                    }
                 } else {
                     rechecked = false
+                    delayedChecks = 0
                 }
+                lastAttempt = Date()
                 triedPath = path
                 tried = credential
                 if await finish(manual: false, captured: credential) { return }

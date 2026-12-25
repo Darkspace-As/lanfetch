@@ -58,6 +58,16 @@ enum MediaTools {
                   try await track.load(.timeRange).duration.seconds > 0 else {
                 throw MergeError("合并结果缺少有效音视频轨道，已保留原始分轨")
             }
+            // Metadata alone can describe an empty or unreadable track.
+            let reader = try AVAssetReader(asset: result)
+            let samples = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+            guard reader.canAdd(samples) else { throw MergeError("合轨结果无法读取") }
+            reader.add(samples)
+            defer { reader.cancelReading() }
+            guard reader.startReading(), let first = samples.copyNextSampleBuffer(),
+                  CMSampleBufferGetNumSamples(first) > 0 else {
+                throw MergeError("合轨后未读到有效媒体样本，已保留原始分轨")
+            }
         }
         try Task.checkCancellation()
         ready = true

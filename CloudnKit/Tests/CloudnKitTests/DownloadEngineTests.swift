@@ -151,6 +151,18 @@ final class DownloadEngineTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: engine.downloadsDirectory.appendingPathComponent("bad.bin").path))
     }
 
+    func test115PartialResponseCannotBecomeCompletedFile() async throws {
+        let engine = makeEngine()
+        let file = ShareFile(fid: "42", name: "example.pptx", size: 4128, isDirectory: false)
+        let origin = ShareOrigin(platform: .pan115, shareURL: "https://115cdn.com/s/sw76543210", pwd: "", file: file)
+        let id = await engine.enqueue(DownloadRequest(url: server + "/file/4096", fileName: file.name,
+                                                       expectedSize: file.size, origin: origin))
+        let result = try await wait(engine, id, for: .failed)
+        XCTAssertNil(engine.fileURL(for: result))
+        XCTAssertTrue(result.chunks.isEmpty)
+        XCTAssertTrue(result.errorMessage?.contains("分享列表大小不符") == true)
+    }
+
     func testAuthenticated115ChallengeToFile() async throws {
         let credentials = MemoryCredentials()
         let resolver = Pan115Resolver(credentials: credentials, apiBase: server)

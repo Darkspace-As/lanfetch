@@ -76,7 +76,7 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 \
             -maximum-test-execution-time-allowance 1800 -only-testing:LanFetchUITests test \
             2>&1 | tee build/UI.log | grep -E 'Test Case|Test Suite|Executed |error:|warning:|failed|TEST (SUCCEEDED|FAILED)|UI-ORDER|UI-DEBUG|XCTAssert|Missing |orientation changed'
-      - name: Verify that all four UI tests actually executed
+      - name: Verify that all five UI tests actually executed
         if: "!cancelled()"
         run: |
           xcrun xcresulttool get test-results summary --path build/UI.xcresult > build/UI-summary.json
@@ -85,7 +85,7 @@ jobs:
           import json
           with open("build/UI-summary.json") as f:
               result = json.load(f)
-          assert result["totalTestCount"] == 4 and result["passedTests"] == 4 and result["failedTests"] == 0
+          assert result["totalTestCount"] == 5 and result["passedTests"] == 5 and result["failedTests"] == 0
           PY
 
   device-ipa:
