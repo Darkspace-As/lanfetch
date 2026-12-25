@@ -1,0 +1,27 @@
+{
+  "id": "npm-tarball",
+  "name": "npm 版本归档",
+  "type": "rule",
+  "author": "LanFetch",
+  "license": "AGPL-3.0-or-later",
+  "version": 1,
+  "format": 2,
+  "engine": 2,
+  "match": "^https://registry\\.npmjs\\.org/",
+  "prefix": "/",
+  "permissions": [
+    "request:registry.npmjs.org",
+    "download",
+    "target:registry.npmjs.org"
+  ],
+  "steps": [
+    {
+      "url": "$url",
+      "method": "GET",
+      "extract": {
+        "path": "dist.tarball",
+        "from": "json"
+      }
+    }
+  ]
+}

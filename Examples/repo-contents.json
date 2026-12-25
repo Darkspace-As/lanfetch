@@ -1,0 +1,28 @@
+{
+  "id": "repo-contents",
+  "name": "GitHub 公开单文件 API",
+  "type": "rule",
+  "author": "LanFetch",
+  "license": "AGPL-3.0-or-later",
+  "version": 1,
+  "format": 2,
+  "engine": 2,
+  "match": "^https://api\\.github\\.com/",
+  "prefix": "/repos/",
+  "permissions": [
+    "request:api.github.com",
+    "download",
+    "target:raw.githubusercontent.com"
+  ],
+  "steps": [
+    {
+      "url": "$url",
+      "method": "GET",
+      "extract": {
+        "path": "download_url",
+        "size": "size",
+        "from": "json"
+      }
+    }
+  ]
+}

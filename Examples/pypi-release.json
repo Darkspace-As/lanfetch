@@ -1,0 +1,30 @@
+{
+  "id": "pypi-release",
+  "name": "PyPI 发行文件",
+  "type": "rule",
+  "author": "LanFetch",
+  "license": "AGPL-3.0-or-later",
+  "version": 1,
+  "format": 2,
+  "engine": 2,
+  "match": "^https://pypi\\.org/",
+  "prefix": "/pypi/",
+  "permissions": [
+    "request:pypi.org",
+    "download",
+    "target:files.pythonhosted.org"
+  ],
+  "steps": [
+    {
+      "url": "$url",
+      "method": "GET",
+      "extract": {
+        "path": "url",
+        "items": "urls",
+        "size": "size",
+        "sha256": "digests.sha256",
+        "from": "json"
+      }
+    }
+  ]
+}
