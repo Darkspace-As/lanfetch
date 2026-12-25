@@ -34,12 +34,14 @@ struct RuleSourcesView: View {
                         }.accessibilityIdentifier(source.isOfficial ? "sources.official" : "sources.custom")
                     }
                 }.paperRow()
-                Section("添加订阅") {
+                Section {
                     TextField("自定义 HTTPS 清单地址", text: $address, axis: .vertical)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("添加自定义订阅") {
                         apply { try app.ruleCatalog.add(address); address = "" }
                     }.disabled(address.isEmpty || operation != nil)
+                } header: {
+                    Text("添加订阅")
                 } footer: {
                     Text("只在手动刷新时请求清单。选择版本后获取安装包，更新前会再次审阅权限。移除订阅会保留已安装的插件。")
                 }.paperRow()
