@@ -70,7 +70,7 @@ enum NativeSource: Identifiable, Hashable {
 
     var summary: String {
         switch self {
-        case .drive(.webdav): "配置服务器与账号后浏览个人文件"
+        case .drive(.webdav): "配置账号后，粘贴服务目录内的文件或文件夹地址"
         case .drive(.uc): "分享与个人盘，部分路径受限"
         case .drive: "分享链接与提取码"
         case .video: "作品链接，按实际响应提供资源"
@@ -176,20 +176,22 @@ struct SourceDetail: View {
                 }
                 Toggle("首页展示与自动识别", isOn: enabled)
             }
-            if source != .drive(.webdav) {
-                Section("试用来源") {
-                    TextField("输入链接或分享文字", text: $text, axis: .vertical)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("解析下载") {
-                        guard let detected = DetectedInput.detect(text), NativeSource.forInput(detected) == source else {
-                            error = "输入与当前来源不匹配，请核对地址"; return
-                        }
-                        app.homeRouteID = UUID()
-                        app.pendingInput = text
-                        app.selectedTab = .resolve
-                    }.disabled(!enabled.wrappedValue || text.isEmpty)
-                    if let error { Text(error).foregroundStyle(.red) }
-                }
+            Section("试用来源") {
+                TextField("输入链接或分享文字", text: $text, axis: .vertical)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("解析下载") {
+                    let dav = WebDAVCredential.explicitAddress(text) != nil ||
+                        (app.accounts.accounts[.webdav].flatMap { WebDAVCredential.parse($0.cookie) }?
+                            .pastedPath(ShareLinkParser.firstURL(in: text) ?? "") != nil)
+                    let matched: NativeSource? = dav ? .drive(.webdav) : DetectedInput.detect(text).map(NativeSource.forInput)
+                    guard matched == source else {
+                        error = "输入与当前来源不匹配，请核对地址"; return
+                    }
+                    app.homeRouteID = UUID()
+                    app.pendingInput = text
+                    app.selectedTab = .resolve
+                }.disabled(!enabled.wrappedValue || text.isEmpty)
+                if let error { Text(error).foregroundStyle(.red) }
             }
             if let kind = source.account {
                 Section("账号与授权") {

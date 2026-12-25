@@ -29,6 +29,14 @@ public struct RulePlugin: Identifiable, Sendable {
         let data = try RuleArchive.unpack(package)
         typealias Object = [String: Any]
         let invalid = CloudnError("未支持该包的字段、格式或权限。仅接受声明主机的 JSON GET 规则 v1 或 v2。")
+        // A bounded field path, not an expression evaluator. Keep existing dotted
+        // object keys and add an optional JSON root and numeric array indices.
+        func fieldPath(_ value: String) -> String? {
+            guard value.utf8.count <= 255,
+                  value.range(of: #"^(?:\$\.)?[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+|\[[0-9]{1,3}\]){0,7}$"#,
+                              options: .regularExpression) != nil else { return nil }
+            return value.hasPrefix("$.") ? String(value.dropFirst(2)) : value
+        }
         guard let root = try JSONSerialization.jsonObject(with: data) as? Object,
               Set(root.keys).isSubset(of: ["id","name","type","author","description","version","permissions","match","steps","login","config","format","engine","license","prefix"]),
               root["type"] == nil || root["type"] as? String == "rule",
@@ -67,16 +75,16 @@ public struct RulePlugin: Identifiable, Sendable {
               step["method"] == nil || step["method"] as? String == "GET",
               let extraction = step["extract"] as? Object, (v2 ? Set(extraction.keys).isSubset(of: ["from","path","items","size","sha256"]) : Set(extraction.keys) == ["from","path"]),
               extraction["from"] as? String == "json", let field = extraction["path"] as? String,
-              field.range(of: #"^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+){0,7}$"#, options: .regularExpression) != nil else { throw invalid }
+              let normalized = fieldPath(field) else { throw invalid }
         var grants = Set([domain, "download"])
         if v2 { grants.insert("target:" + targetHost) }
         for key in ["items","size","sha256"] where extraction[key] != nil {
             guard let value = extraction[key] as? String, value.count < 256,
-                  value.range(of: #"^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+){0,7}$"#, options: .regularExpression) != nil else { throw invalid }
+                  fieldPath(value) != nil else { throw invalid }
         }
-        items = extraction["items"] as? String
-        sizeField = extraction["size"] as? String
-        hashField = extraction["sha256"] as? String
+        items = (extraction["items"] as? String).flatMap(fieldPath)
+        sizeField = (extraction["size"] as? String).flatMap(fieldPath)
+        hashField = (extraction["sha256"] as? String).flatMap(fieldPath)
         guard hashField == nil || sizeField != nil else { throw invalid }
         if let login = root["login"] as? Object {
             guard Set(login.keys) == ["type","method","url","fields","body","done"],
@@ -113,7 +121,7 @@ public struct RulePlugin: Identifiable, Sendable {
         self.version = version
         self.host = host
         self.permissions = permissions
-        path = field
+        path = normalized
     }
 
     static func checked(_ address: String, host: String) throws -> URL {
@@ -147,8 +155,14 @@ public struct RulePlugin: Identifiable, Sendable {
         func read(_ node: Any, _ key: String) throws -> Any {
             var value = node
             for part in key.split(separator: ".") {
-                guard let next = (value as? [String: Any])?[String(part)] else { throw invalid }
+                let steps = part.split(separator: "[")
+                guard let name = steps.first, let next = (value as? [String: Any])?[String(name)] else { throw invalid }
                 value = next
+                for step in steps.dropFirst() {
+                    guard let array = value as? [Any], let index = Int(step.dropLast()), array.indices.contains(index)
+                    else { throw invalid }
+                    value = array[index]
+                }
             }
             return value
         }

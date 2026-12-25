@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "lanfetch-public",
+      "name": "澜取公开文件示例",
+      "author": "LanFetch",
+      "version": 1,
+      "license": "AGPL-3.0-or-later",
+      "url": "https://raw.githubusercontent.com/Darkspace-As/lanfetch/34006e73de2b21ef6f126f7a9990a63b7841cfbc/docs/examples/lanfetch-public.wdplugin",
+      "sha256": "3b5d13120e9b386070dcf00fbb8c5ea5440afccb7466d8617579b319de8ac769"
+    },
+    {
+      "id": "pypi-release",
+      "name": "PyPI 发行文件",
+      "author": "LanFetch",
+      "version": 1,
+      "license": "AGPL-3.0-or-later",
+      "url": "https://raw.githubusercontent.com/Darkspace-As/lanfetch/1b62648ad9e02ae987cee2ce2d6551abe62de98b/Examples/pypi-release.wdplugin",
+      "sha256": "e587c6ebd77145119ca267825d20252bc65dfc9f90882a63122a9ea152ba21f4"
+    },
+    {
+      "id": "repo-contents",
+      "name": "GitHub 公开单文件 API",
+      "author": "LanFetch",
+      "version": 1,
+      "license": "AGPL-3.0-or-later",
+      "url": "https://raw.githubusercontent.com/Darkspace-As/lanfetch/1b62648ad9e02ae987cee2ce2d6551abe62de98b/Examples/repo-contents.wdplugin",
+      "sha256": "280bed435d6c87cad382b7c0248a01f2844a738895306bf7150831ee32a96b1e"
+    },
+    {
+      "id": "npm-tarball",
+      "name": "npm 版本归档",
+      "author": "LanFetch",
+      "version": 1,
+      "license": "AGPL-3.0-or-later",
+      "url": "https://raw.githubusercontent.com/Darkspace-As/lanfetch/1b62648ad9e02ae987cee2ce2d6551abe62de98b/Examples/npm-tarball.wdplugin",
+      "sha256": "b2994b0ebbadfe4c7bf318e6a3c7eed64a262b98590574d7574a22e6fdc74061"
+    }
+  ]
+}

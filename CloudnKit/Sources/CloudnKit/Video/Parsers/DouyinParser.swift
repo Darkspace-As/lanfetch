@@ -68,7 +68,7 @@ struct DouyinParser: VideoParser {
         ["User-Agent": VideoHTTP.uaIPhone, "Referer": "https://www.douyin.com/"]
     }
 
-    private func build(_ link: DetectedVideoLink, _ p: JSON) async -> VideoParseResult? {
+    func build(_ link: DetectedVideoLink, _ p: JSON) async -> VideoParseResult? {
         var images = p["images"].array.map { $0.string }.filter { !$0.isEmpty }
         // 与 images 一一对应：实况照片的那段视频，没有为空串
         var lives = p["lives"].array.map { $0.string }

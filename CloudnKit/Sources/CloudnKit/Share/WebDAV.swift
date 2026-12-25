@@ -81,6 +81,44 @@ public struct WebDAVCredential: Equatable, Sendable {
         return host
     }
 
+    /// Only map a pasted URL to this account if its origin and decoded path
+    /// components agree. Never infer a server or credentials from userinfo.
+    public func pastedPath(_ address: String) -> String? {
+        guard var target = URLComponents(string: address), let root = URLComponents(string: url),
+              target.user == nil, target.password == nil, root.user == nil, root.password == nil,
+              target.query == nil, target.fragment == nil, let scheme = root.scheme?.lowercased(),
+              let host = root.host?.lowercased(), !host.isEmpty, target.host?.lowercased() == host else { return nil }
+        if target.scheme?.lowercased() == "davs" { target.scheme = "https" }
+        if target.scheme?.lowercased() == "dav" { target.scheme = "http" }
+        let port = scheme == "https" ? 443 : 80
+        guard target.scheme?.lowercased() == scheme, (target.port ?? port) == (root.port ?? port) else { return nil }
+        func parts(_ value: String) -> [String]? {
+            guard !value.contains("//") else { return nil }
+            var result: [String] = []
+            for part in value.split(separator: "/") {
+                guard let decoded = String(part).removingPercentEncoding,
+                      ![".", ".."].contains(decoded), !decoded.contains("/"), !decoded.contains("\\"),
+                      !decoded.contains("%"), decoded.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+                result.append(decoded)
+            }
+            return result
+        }
+        guard let base = parts(root.percentEncodedPath), let path = parts(target.percentEncodedPath),
+              path.starts(with: base) else { return nil }
+        return "/" + path.dropFirst(base.count).joined(separator: "/")
+    }
+
+    public static func explicitAddress(_ input: String) -> String? {
+        let value = input.trimmed
+        guard value.lowercased().hasPrefix("davs://") || value.lowercased().hasPrefix("dav://"),
+              !value.contains(where: \.isNewline) else { return nil }
+        return value
+    }
+
+    var accountScope: String {
+        "dav-v1:" + SHA256Hasher.hex(Data((url + "\n" + username).utf8))
+    }
+
     /// Basic 认证头；没填账号密码时不带
     var authorization: String? {
         guard !username.isEmpty || !password.isEmpty else { return nil }
@@ -216,7 +254,7 @@ public final class WebDAVResolver: ShareResolver, @unchecked Sendable {
 
     static func statusError(_ status: Int, action: String) -> CloudnError {
         switch status {
-        case 401: return CloudnError("WebDAV 账号或密码错误，请重新登录")
+        case 401: return CloudnError("WebDAV 账号或密码错误，请重新登录", code: 401)
         case 403: return CloudnError("没有权限\(action)")
         case 404: return CloudnError("文件不存在或已被删除")
         case 405: return CloudnError("服务器不允许\(action)（可能已存在同名文件）")
@@ -269,6 +307,7 @@ extension WebDAVResolver: DriveManager {
         let current = relativePath(href: resourceURL(cred, path: dir, directory: true), cred: cred)
         var seen = Set<String>()
         var result: [ShareFile] = []
+        let scope = cred.accountScope
         for e in entries {
             let path = relativePath(href: e.href, cred: cred)
             guard path != current, path != "/", !seen.contains(path) else { continue }
@@ -277,7 +316,7 @@ extension WebDAVResolver: DriveManager {
             let name = last.isEmpty ? e.displayName : last
             guard !name.isEmpty else { continue }
             result.append(ShareFile(fid: path, name: name, size: e.isCollection ? 0 : e.size, isDirectory: e.isCollection,
-                                    parentId: parentPath(path), modified: listText(e.lastModified)))
+                                    parentId: parentPath(path), token: scope, modified: listText(e.lastModified)))
         }
         return result
     }
@@ -300,11 +339,43 @@ extension WebDAVResolver: DriveManager {
         return ISO8601DateFormatter.listText(text)
     }
 
+    public enum PasteTarget: Sendable {
+        case folder(path: String, name: String)
+        case file(ShareFile, DownloadLink)
+    }
+
+    /// Use a single credential snapshot for listing and probing, even if the
+    /// user switches accounts in another window while the request is running.
+    public func resolvePastedURL(_ address: String) async throws -> PasteTarget {
+        let cred = try await credential()
+        guard let path = cred.pastedPath(address) else {
+            throw CloudnError("WebDAV 地址与当前账号不匹配，请检查服务地址和目录")
+        }
+        if path == "/" { return .folder(path: "/", name: "WebDAV") }
+        let parent = Self.parentPath(path)
+        let result = try await propfind(cred, path: parent, depth: "1", body: Self.propfindBody)
+        try Task.checkCancellation()
+        guard let file = Self.files(result, in: parent, cred: cred).first(where: { $0.fid == path }) else {
+            throw CloudnError("在 WebDAV 目录中找不到该文件，请检查路径或访问权限")
+        }
+        if file.isDirectory { return .folder(path: path, name: file.name) }
+        guard !address.hasSuffix("/") else { throw CloudnError("此 WebDAV 地址不是文件夹") }
+        let link = try await driveDownloadLink(file, using: cred)
+        try Task.checkCancellation()
+        return .file(file, link)
+    }
+
     /// 文件地址 + Basic 认证头。Alist / OpenList 的 /dav 会 302 到真实存储：先不跟随跳转 HEAD 一次取 Location，
     /// 跨来源时不再带认证头（直链自带签名）
     public func driveDownloadLink(_ file: ShareFile) async throws -> DownloadLink {
         guard !file.isDirectory else { throw CloudnError("文件夹不能直接下载") }
-        let cred = try await credential()
+        return try await driveDownloadLink(file, using: credential())
+    }
+
+    private func driveDownloadLink(_ file: ShareFile, using cred: WebDAVCredential) async throws -> DownloadLink {
+        guard file.token.isEmpty || file.token == cred.accountScope else {
+            throw CloudnError("WebDAV 账号或服务目录已更改，请切回原账号后重试")
+        }
         let url = Self.resourceURL(cred, path: file.fid)
         var headers = ["User-Agent": Self.userAgent]
         if let auth = cred.authorization { headers["Authorization"] = auth }

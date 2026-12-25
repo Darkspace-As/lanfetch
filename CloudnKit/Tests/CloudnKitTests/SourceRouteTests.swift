@@ -29,6 +29,50 @@ final class SourceRouteTests: XCTestCase {
         XCTAssertEqual(RuleLibrary(directory: dir).entries.count, 3)
     }
 
+    @MainActor func testBundledSourcesAreOfflineAndPreserveChoices() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let library = RuleLibrary(directory: dir, includingBundled: true)
+        XCTAssertNil(library.bundledError)
+        XCTAssertEqual(library.entries.map(\.id), RuleCatalog.bundledIDs)
+        let catalog = RuleCatalog(directory: dir)
+        let offer = try XCTUnwrap(catalog.feeds.first?.offers.first { $0.id == "npm-tarball" })
+        let local = try await catalog.obtain(offer, from: RuleCatalog.official)
+        XCTAssertEqual(local.archive, try archive(offer.id))
+        XCTAssertTrue(library.matches("https://api.github.com/repos/a/b/releases").isEmpty)
+        XCTAssertEqual(library.matches("https://api.github.com/repos/a/b/contents/src/app.zip").count, 1)
+        var disabled = library.entries[0]
+        disabled.enabled = false
+        try library.update(disabled)
+        try library.update(library.entries[1], remove: true)
+        let restored = RuleLibrary(directory: dir, includingBundled: true)
+        XCTAssertEqual(restored.entries.count, 2)
+        XCTAssertTrue(restored.matches("https://registry.npmjs.org/is-number/7.0.0").isEmpty)
+        XCTAssertTrue(restored.matches("https://pypi.org/pypi/six/1.17/json").isEmpty)
+    }
+
+    func testRawJSONImportsIndexAndAuthorizationBoundaries() throws {
+        let template = String(decoding: try RuleArchive.unpack(archive("npm-tarball")), as: UTF8.self)
+        func raw(_ path: String) -> Data {
+            Data([0xef, 0xbb, 0xbf]) + Data(template.replacingOccurrences(of: "dist.tarball", with: path).utf8)
+        }
+        let data = raw("$.dist[1].tarball")
+        let url = "https://files.example.org/source.json"
+        let local = try RuleLibrary.Package(data: data, filename: "plugin.json")
+        let remote = try RuleCatalog.directPackage(data, source: url, checksum: SHA256Hasher.hex(data))
+        XCTAssertEqual(remote.jsonChecksum, SHA256Hasher.hex(data))
+        XCTAssertEqual(remote.archive, local.archive)
+        XCTAssertThrowsError(try RuleCatalog.directPackage(data, source: url, checksum: local.checksum))
+        let rule = try RulePlugin(package: local.archive)
+        let reply = Data(#"{"dist":[{},{"tarball":"https://registry.npmjs.org/x/test.tgz"}]}"#.utf8)
+        XCTAssertEqual(try rule.resources(reply).first?.fileName, "test.tgz")
+        XCTAssertThrowsError(try rule.resources(Data(#"{"dist":[]}"#.utf8)))
+        XCTAssertThrowsError(try rule.resources(Data(#"{"dist":[{},{"tarball":"https://untrusted.test/test.tgz"}]}"#.utf8)))
+        for invalid in ["a[*].url", "a[-1].url", "x[9999]", "$..x", "x[0].script()"] {
+            XCTAssertThrowsError(try RuleLibrary.Package(data: raw(invalid), filename: "plugin.json"))
+        }
+    }
+
     @MainActor func testReopenDisableAndHostScope() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -88,13 +132,12 @@ final class SourceRouteTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["LANFETCH_GITHUB_TEST"] == "1" else { throw XCTSkip("显式联网测试") }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let library = RuleLibrary(directory: dir)
+        let library = RuleLibrary(directory: dir, includingBundled: true)
         let engine = DownloadEngine(baseDirectory: dir, downloadsDirectory: dir.appendingPathComponent("files")) { DownloadSettings(retryCount: 1) }
         let api = "https://api.github.com/repos/Darkspace-As/lanfetch/contents/docs/examples/LanFetch.meta4?ref=feat%2Flanfetch-ui-rebuild"
         let asset = "https://github.com/jqlang/jq/releases/download/jq-1.7.1/sha256sum.txt"
         let raw = "https://raw.githubusercontent.com/Darkspace-As/lanfetch/feat/lanfetch-ui-rebuild/docs/examples/LanFetch.meta4"
         let expected = "34377f990726ee286a738f422a198bed699fc1aa7d2a9dc5ecab16fbb5e94113"
-        try library.install(RuleLibrary.Package(data: archive("repo-contents"), filename: "public"))
         for (input, digest) in [(asset,"f1f692fe9f923a4f5c6741729fb5931212ebccfff976225feb7a2ccec8635da4"), (raw,expected), (api,expected)] {
             let request: DownloadRequest
             if input == api {
@@ -130,7 +173,7 @@ final class SourceRouteTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["LANFETCH_REGISTRY_TEST"] == "1" else { throw XCTSkip("显式联网测试") }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let library = RuleLibrary(directory: dir)
+        let library = RuleLibrary(directory: dir, includingBundled: true)
         let engine = DownloadEngine(baseDirectory: dir, downloadsDirectory: dir.appendingPathComponent("files")) { DownloadSettings(retryCount: 1) }
         let hashes = ["is-number-7.0.0.tgz":"7b75c1057198cf97696909a9bee176c9c5e9bcb5b03bf3ecef2f484defadd51e",
                       "six-1.17.0-py2.py3-none-any.whl":"4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
@@ -138,8 +181,8 @@ final class SourceRouteTests: XCTestCase {
         var saved = Set<String>()
         for (name,url) in [("pypi-release","https://pypi.org/pypi/six/1.17.0/json"),
                            ("npm-tarball","https://registry.npmjs.org/is-number/7.0.0")] {
-            try library.install(RuleLibrary.Package(data: archive(name), filename: name))
             let entry = try XCTUnwrap(library.matches(url).first)
+            XCTAssertEqual(entry.id, name)
             for plan in try await library.plans(entry, input: url) {
                 let renewed = try await library.renewed(plan.request)
                 let id = await engine.enqueue(renewed)

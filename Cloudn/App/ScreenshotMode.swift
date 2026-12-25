@@ -144,14 +144,6 @@ enum ScreenshotMode {
         if ProcessInfo.processInfo.arguments.contains("-LanFetchCaptureCheck") {
             try? fm.copyItem(at: fm.temporaryDirectory.appendingPathComponent("lf-catalog.json"),
                              to: support.appendingPathComponent("catalog-v1.json"))
-            if screen == .installed || screen == .plugins {
-                let fixture = fm.temporaryDirectory.appendingPathComponent("lf-npm.wdplugin")
-                if let data = try? Data(contentsOf: fixture),
-                   let package = try? RuleLibrary.Package(data: data, filename: "npm-tarball.wdplugin"),
-                   package.checksum == "b2994b0ebbadfe4c7bf318e6a3c7eed64a262b98590574d7574a22e6fdc74061" {
-                    try? RuleLibrary(directory: support).install(package)
-                }
-            }
         }
         if screen == .uiTest {
             for key in ["tasks.order", "tasks.history.order", "tasks.ascending", "tasks.filter", "tasks.compact"] {

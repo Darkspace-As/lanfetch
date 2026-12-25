@@ -11,18 +11,26 @@ import Observation
         public let archive: Data
         public let checksum: String
         public let catalogAddress: String?
+        public let jsonChecksum: String?
+        public var bundled: Bool {
+            catalogAddress == RuleCatalog.official && RuleCatalog.bundledIDs.contains(id) && version == 1
+        }
         public init(data: Data, filename: String) throws {
             try self.init(data: data, filename: filename, catalogAddress: nil)
         }
         init(data: Data, filename: String, catalogAddress: String?) throws {
             self.catalogAddress = catalogAddress
-            let rule = try RulePlugin(package: data)
+            let isJSON = filename.lowercased().hasSuffix(".json")
+            jsonChecksum = isJSON ? SHA256Hasher.hex(data) : nil
+            let bytes = data.starts(with: [0xef, 0xbb, 0xbf]) ? Data(data.dropFirst(3)) : data
+            let archive = isJSON ? try RuleArchive.package(json: bytes) : data
+            let rule = try RulePlugin(package: archive)
             id = rule.id
             name = rule.name
             version = rule.version
             source = filename
-            archive = data
-            checksum = SHA256Hasher.hex(data)
+            self.archive = archive
+            checksum = SHA256Hasher.hex(archive)
         }
     }
     public struct Entry: Codable, Identifiable {
@@ -36,6 +44,32 @@ import Observation
     private let location: URL
     public private(set) var entries: [Entry] = []
     public private(set) var loadError: String?
+
+    public private(set) var bundledError: String?
+
+    /// First launch after upgrade. The marker is independent of the user's library:
+    /// a disabled, replaced or explicitly removed source must stay that way.
+    public convenience init(directory: URL, includingBundled: Bool) {
+        self.init(directory: directory)
+        guard includingBundled, loadError == nil else { return }
+        let marker = directory.appendingPathComponent("bundled-sources-v1")
+        guard !FileManager.default.fileExists(atPath: marker.path) else { return }
+        do {
+            let offers = try RuleCatalog.parse(RuleCatalog.bundledManifest(), source: RuleCatalog.official)
+            var updated = entries
+            for id in RuleCatalog.bundledIDs where !updated.contains(where: { $0.id == id }) {
+                guard let offer = offers.first(where: { $0.id == id }) else { throw CloudnError("内置清单不完整") }
+                let package = try RuleCatalog.bundledPackage(offer)
+                let rule = try RulePlugin(package: package.archive)
+                guard rule.format == 2, rule.loginURL == nil, rule.qualityOptions.isEmpty else {
+                    throw CloudnError("内置源需要额外授权")
+                }
+                updated.append(Entry(current: package, previous: nil, quality: ""))
+            }
+            if updated.count != entries.count { try persist(updated) }
+            try Data("1".utf8).write(to: marker, options: .atomic)
+        } catch { bundledError = "内置下载源载入失败。 " + error.localizedDescription }
+    }
 
     public init(directory: URL) {
         location = directory.appendingPathComponent("rules-v1.json")

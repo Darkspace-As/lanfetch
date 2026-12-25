@@ -2,10 +2,6 @@
 import SwiftUI
 import CloudnKit
 
-struct PasteLinkLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View { Text("粘贴链接") }
-}
-
 struct RuleConflict {
     let address: String
     let entries: [RuleLibrary.Entry]

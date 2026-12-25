@@ -86,10 +86,11 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
         let (code, uid) = Self.decodeToken(session.stoken)
         guard !uid.isEmpty else { throw CloudnError("缺少分享者标识，请重新解析分享链接") }
         let cookie = await loginCookie()
-        await refreshClientVersion()
+        if apiBase == "https://webapi.115.com" { await refreshClientVersion() }
         do {
             return try await shareDownURL(session.shareId, code: code, uid: uid, file: file, cookie: cookie ?? "")
         } catch {
+            try Task.checkCancellation()
             // 网页端对大文件拒发直链；已登录则走「转存 + 电脑端接口」
             guard let cookie else {
                 if let e = error as? CloudnError, e.code == 50029 || e.code == 50028 {
@@ -97,6 +98,8 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
                 }
                 throw error
             }
+            // A transport failure must never cause a write to the user's drive.
+            guard let e = error as? CloudnError, [50029, 50028].contains(e.code) else { throw error }
             return try await viaTempTransfer(session.shareId, code: code, file: file, cookie: cookie)
         }
     }

@@ -39,6 +39,19 @@ extension RuleLibrary {
         guard let host = URL(string: input)?.host else { return [] }
         return entries.filter { entry in
             guard entry.enabled, let rule = try? RulePlugin(package: entry.current.archive), rule.host == host else { return false }
+            if entry.current.bundled, let url = URL(string: input) {
+                let parts = url.path.split(separator: "/")
+                switch entry.id {
+                case "repo-contents":
+                    guard parts.count >= 5, parts[0] == "repos", parts[3] == "contents" else { return false }
+                case "pypi-release":
+                    guard (3...4).contains(parts.count), parts.last == "json" else { return false }
+                case "npm-tarball":
+                    guard parts.count == 2 || (parts.count == 3 && parts.first?.hasPrefix("@") == true) else { return false }
+                default: return false
+                }
+                return (try? rule.resolveURL(input, quality: entry.quality)) != nil
+            }
             // A JSON endpoint can share a host with the archives it describes.
             // Never send a final archive or media transfer through the JSON parser.
             if rule.format == 2, let suffix = URL(string: input)?.pathExtension.lowercased(),

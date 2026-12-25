@@ -220,6 +220,26 @@ public struct VideoParseResult: Sendable, Identifiable {
         }
     }
 
+    /// Alternatives in a quality group and optional subtitles are not separate
+    /// works. Never auto-pick from an album, a collection or a partial result.
+    public func automaticMedia(preferRecommended: Bool) -> VideoMedia? {
+        guard entries.isEmpty, notice.isEmpty, preferRecommended || (medias.count == 1 && subtitles.isEmpty) else { return nil }
+        let candidates = defaultDownloads
+        return candidates.count == 1 ? candidates.first : nil
+    }
+
+    public func downloadRequest(for media: VideoMedia, folder: String = "", group: DownloadGroup? = nil,
+                                authorStyled: Bool = false) -> DownloadRequest {
+        let kind: DownloadKind = !media.audioURL.isEmpty ? .dash(audioURL: media.audioURL) : (media.isHLS ? .hls : .file)
+        // 记下作品页与这是第几个媒体：直链过期后重新解析作品页换链
+        let index = self.medias.firstIndex { $0.id == media.id } ?? 0
+        let refresh: RefreshSource? = self.url.isEmpty ? nil : .video(pageURL: self.url, fileName: media.fileName, index: index)
+        // 抖音可选按「昵称_抖音号_发布时间」命名（存进相册也带这个文件名）；换链仍按原文件名找回媒体
+        let fileName = self.platform == .douyin && authorStyled ? self.authorStyledName(media.fileName) : media.fileName
+        return DownloadRequest(url: media.url, headers: media.headers, fileName: fileName, folder: folder, kind: kind,
+                                expectedSize: media.size, source: self.platform.displayName, group: group, refresh: refresh)
+    }
+
     public var videoCount: Int { medias.filter { $0.kind == .video }.count }
     public var imageCount: Int { medias.filter { $0.kind == .image }.count }
 

@@ -30,6 +30,15 @@ import FoundationNetworking
         public let date: Date?
         public let offers: [Offer]
         public var isOfficial: Bool { id == RuleCatalog.official }
+
+        /// One actionable update per installed rule, never across channels.
+        public func updates(for entries: [RuleLibrary.Entry]) -> [Offer] {
+            var seen = Set<String>()
+            return offers.sorted { $0.version > $1.version }.filter { offer in
+                entries.contains { $0.id == offer.id && $0.current.catalogAddress == id && $0.current.version < offer.version }
+                    && seen.insert(offer.id).inserted
+            }
+        }
     }
 
     private struct Manifest: Decodable {
@@ -46,6 +55,26 @@ import FoundationNetworking
 
     private let file: URL
     private var records: [Record] = []
+    private var refreshing: [String: UUID] = [:]
+
+    nonisolated static let bundledIDs = ["npm-tarball", "pypi-release", "repo-contents"]
+
+    nonisolated static func bundledManifest() throws -> Data {
+        guard let url = Bundle.module.url(forResource: "official", withExtension: "json", subdirectory: "Sources") else {
+            throw CloudnError("缺少内置源清单")
+        }
+        let data = try Data(contentsOf: url)
+        guard SHA256Hasher.hex(data) == expected else { throw CloudnError("内置清单校验失败") }
+        return data
+    }
+
+    nonisolated static func bundledPackage(_ offer: Offer) throws -> RuleLibrary.Package {
+        guard bundledIDs.contains(offer.id),
+              let url = Bundle.module.url(forResource: offer.id, withExtension: "wdplugin", subdirectory: "Sources") else {
+            throw CloudnError("缺少内置下载源")
+        }
+        return try checkedPackage(Data(contentsOf: url), offer: offer, source: official)
+    }
     public private(set) var feeds: [Feed] = []
     public private(set) var loadError: String?
 
@@ -69,6 +98,7 @@ import FoundationNetworking
 
     public func reset() throws {
         try apply([Record(address: Self.official, official: true)])
+        refreshing.removeAll()
         loadError = nil
     }
 
@@ -85,11 +115,16 @@ import FoundationNetworking
             throw CloudnError("无法移除该来源")
         }
         try apply(records.filter { $0.address != source })
+        refreshing[source] = nil
     }
 
     public func refresh(_ source: String) async throws {
         guard records.contains(where: { $0.address == source }) else { throw CloudnError("来源已移除") }
+        let ticket = UUID()
+        refreshing[source] = ticket
+        defer { if refreshing[source] == ticket { refreshing[source] = nil } }
         let bytes = try await Self.get(source == Self.official ? Self.snapshot : source)
+        guard refreshing[source] == ticket else { throw CancellationError() }
         guard source != Self.official || SHA256Hasher.hex(bytes) == Self.expected else { throw CloudnError("固定清单校验失败") }
         try Task.checkCancellation()
         try cache(bytes, source: source)
@@ -107,7 +142,7 @@ import FoundationNetworking
     /// a local file or a version pinned to a subscription, even with the same plugin ID.
     public nonisolated static func packageAddress(_ input: String) throws -> URL {
         let url = try address(input.trimmed)
-        guard url.pathExtension.lowercased() == "wdplugin" else { throw CloudnError("请输入 .wdplugin 文件的 HTTPS 直链") }
+        guard ["wdplugin", "json"].contains(url.pathExtension.lowercased()) else { throw CloudnError("请输入 .wdplugin 或 .json 文件的 HTTPS 直链") }
         return url
     }
 
@@ -130,13 +165,20 @@ import FoundationNetworking
 
     public func obtain(_ offer: Offer, from source: String) async throws -> RuleLibrary.Package {
         guard offers(offer, from: source) else { throw CloudnError("来源或版本已变更") }
+        if source == Self.official, Self.bundledIDs.contains(offer.id),
+           let local = try? Self.bundledPackage(offer) { return local }
         let data = try await Self.get(offer.url)
         try Task.checkCancellation()
         return try verify(data, offer: offer, from: source)
     }
 
     func verify(_ data: Data, offer: Offer, from source: String) throws -> RuleLibrary.Package {
-        guard offers(offer, from: source), data.count <= RuleArchive.limit + 4096,
+        guard offers(offer, from: source) else { throw CloudnError("来源或版本已变更") }
+        return try Self.checkedPackage(data, offer: offer, source: source)
+    }
+
+    nonisolated private static func checkedPackage(_ data: Data, offer: Offer, source: String) throws -> RuleLibrary.Package {
+        guard data.count <= RuleArchive.limit + 4096,
               SHA256Hasher.hex(data) == offer.sha256 else { throw CloudnError("来源已变更或安装包摘要不匹配") }
         let package = try RuleLibrary.Package(data: data, filename: offer.url, catalogAddress: source)
         let rule = try RulePlugin(package: data)
@@ -156,7 +198,10 @@ import FoundationNetworking
               list.first?.address == Self.official else { throw CloudnError("来源列表无效") }
         let checked = try list.map { record -> Feed in
             _ = try Self.address(record.address)
-            let entries = try record.data.map { try Self.parse($0, source: record.address) } ?? []
+            var entries = try record.data.map { try Self.parse($0, source: record.address) } ?? []
+            if record.official && (record.data == nil || record.data.map({ SHA256Hasher.hex($0) }) == Self.legacy) {
+                entries = try Self.parse(Self.bundledManifest(), source: Self.official)
+            }
             return Feed(id: record.address, date: record.date, offers: entries)
         }
         if persist {

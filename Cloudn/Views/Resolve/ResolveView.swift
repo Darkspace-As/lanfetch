@@ -10,11 +10,16 @@ struct ResolveView: View {
     @State private var input = ""
     @AppStorage("sources.order") private var sourceOrder = ""
     @AppStorage("sources.disabled") private var disabledSources = ""
-    @AppStorage("resolve.videoPreference") private var videoPreference = "单个结果自动下载"
+    @AppStorage("resolve.videoPreference") private var videoPreference = "优先推荐画质"
     @State private var conflict: RuleConflict?
     @State private var ruleRun: RuleRun?
     @State private var choices: RuleSelection?
     @State private var added: UUID?
+    private enum HomeDestination: Hashable {
+        case native(NativeSource), installed(String), folder(String, String)
+    }
+    @State private var destination: HomeDestination?
+    @Environment(\.horizontalSizeClass) private var widthClass
     @State private var showDirectory = false
     @State private var pwd = ""
     @State private var editingPwd = false
@@ -74,7 +79,9 @@ struct ResolveView: View {
     private var isKouling: Bool { isXunleiKouling || isQuarkKouling }
     /// 夸克 / UC 口令要发给第三方服务解析：没开总是允许时先问
     @State private var askingKoulingConsent = false
-    private var canSubmit: Bool { detected != nil || isKouling }
+    private var canSubmit: Bool {
+        detected != nil || isKouling || (trimmed.lowercased().hasPrefix("dav") && Self.batchURLs(input).count > 1)
+    }
     /// 一次粘贴了多个视频链接：批量解析下载（只有识别成视频时才找）
     private var batchLinks: [String] { detection.batchLinks }
 
@@ -119,6 +126,16 @@ struct ResolveView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("收藏", systemImage: "star") { showBookmarks = true }
                     Button("历史记录", systemImage: "clock") { showHistory = true }
+                }
+            }
+            .navigationDestination(item: $destination) { item in
+                switch item {
+                case .native(let source): SourceDetail(source: source)
+                case .installed(let id): RuleLibraryView(page: .installed(id))
+                case .folder(let path, let name):
+                    if let manager = app.resolvers.manager(for: .webdav) {
+                        DriveFolderView(platform: .webdav, manager: manager, folderId: path, title: name)
+                    } else { ContentUnavailableView("WebDAV 不可用", systemImage: "icloud.slash") }
                 }
             }
             .navigationDestination(isPresented: $showDirectory) { SourceDirectory() }
@@ -209,6 +226,13 @@ struct ResolveView: View {
                 defer { loginRetry = nil }
                 guard let retry = loginRetry, !retry.text.isEmpty,
                       let account = app.accounts.list(retry.kind).first, account.updatedAt != retry.stamp else { return }
+                if retry.kind == .webdav {
+                    guard let address = WebDAVCredential.explicitAddress(retry.text) ?? ShareLinkParser.firstURL(in: retry.text),
+                          WebDAVCredential.parse(account.cookie)?.pastedPath(address) != nil else {
+                        app.show("链接不在当前 WebDAV 目录，请检查账号或地址", error: true)
+                        return
+                    }
+                }
                 open(text: retry.text)
             }) { LoginSheet(kind: $0) }
             .sheet(isPresented: $showBookmarks, onDismiss: {
@@ -290,7 +314,7 @@ struct ResolveView: View {
             }
             AdaptiveStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    composerPasteButton.labelStyle(PasteLinkLabel()).disabled(working)
+                    composerPasteButton.disabled(working)
                     trailingControl.disabled(working)
                 }
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 2) }
@@ -298,6 +322,7 @@ struct ResolveView: View {
                     Button("取消解析", role: .cancel) { cancelWork() }.buttonStyle(.bordered)
                 } else {
                     Button(trimmed.isEmpty ? "解析下载" : submitLabel, action: submit)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                         .buttonStyle(.borderedProminent).disabled(!canSubmit)
                         .accessibilityIdentifier("home.submit")
                 }
@@ -321,17 +346,23 @@ struct ResolveView: View {
     }
 
     private var composerPasteButton: some View {
-        PasteButton(payloadType: String.self) { strings in
-            guard !strings.isEmpty else { return }
-            let text = strings.joined(separator: "\n")
-            Task { @MainActor in
-                markClipboardHandled()
-                open(text: text)
+        Button {
+            // Only read in response to a user gesture. iOS may ask for paste permission.
+            let board = UIPasteboard.general
+            let values = board.strings ?? board.urls?.map(\.absoluteString) ?? []
+            let value = values.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty else {
+                app.show("未读到链接，请允许粘贴或使用加号手动输入", error: true)
+                return
             }
+            markClipboardHandled()
+            open(text: value)
+        } label: {
+            Label("粘贴链接", systemImage: "doc.on.clipboard")
+                .labelStyle(.titleAndIcon).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .accessibilityLabel("粘贴链接").accessibilityIdentifier("home.paste")
-        .buttonBorderShape(.capsule)
-        .tint(Self.pasteTint)
+        .accessibilityIdentifier("home.paste")
+        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
         .controlSize(.regular)
     }
 
@@ -446,7 +477,15 @@ struct ResolveView: View {
         .expandedHitArea(9)
     }
 
+    private var davAddress: String? {
+        if let explicit = WebDAVCredential.explicitAddress(input) { return explicit }
+        guard let url = ShareLinkParser.firstURL(in: trimmed), let raw = app.accounts.accounts[.webdav]?.cookie,
+              WebDAVCredential.parse(raw)?.pastedPath(url) != nil else { return nil }
+        return url
+    }
+
     private var detectedMark: PlatformMark? {
+        if davAddress != nil { return .share(.webdav) }
         switch detected {
         case .share(let s): return .share(s.platform)
         case .video(let v): return .video(v.platform)
@@ -457,6 +496,7 @@ struct ResolveView: View {
     }
 
     private var detectionText: String {
+        if davAddress != nil { return "WebDAV · 个人文件或目录" }
         switch detected {
         case .share(let s): return s.platform.displayName
         case .video(let v):
@@ -483,28 +523,31 @@ struct ResolveView: View {
     private var sourceGrid: some View {
         let hidden = Set(disabledSources.split(separator: ",").map(String.init))
         let sources = NativeSource.ordered(sourceOrder).filter { !hidden.contains($0.id) }
-        let minimum: CGFloat = typeSize.isAccessibilitySize ? 132 : (typeSize >= .xxLarge ? 94 : 72)
+        let minimum: CGFloat = typeSize.isAccessibilitySize ? 148 : (widthClass == .regular ? 116 : (typeSize >= .xxLarge ? 96 : 74))
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .top)], spacing: 16) {
             ForEach(Array(sources.prefix(12))) { source in
-                NavigationLink { SourceDetail(source: source) } label: {
-                    VStack(spacing: 8) {
-                        source.icon(48)
-                        Text(source.name).font(.footnote).lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
-                            .multilineTextAlignment(.center).foregroundStyle(Color.ink)
-                    }.frame(maxWidth: .infinity, alignment: .top).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityIdentifier("source." + source.id)
+                sourceButton(source.name, target: .native(source)) { source.icon(48) }
+                    .accessibilityIdentifier("source." + source.id)
             }
             ForEach(Array(app.rules.entries.filter(\.enabled).prefix(4))) { entry in
-                NavigationLink {
-                    RuleLibraryView(page: .installed(entry.id))
-                } label: {
-                    VStack(spacing: 8) {
-                        Image(systemName: "puzzlepiece.extension").font(.title2).foregroundStyle(.tint).frame(width: 48, height: 48)
-                        Text(entry.current.name).font(.footnote).lineLimit(2).multilineTextAlignment(.center)
-                    }.frame(maxWidth: .infinity, alignment: .top)
-                }.buttonStyle(.plain)
+                sourceButton(entry.current.name, target: .installed(entry.id)) {
+                    Image(systemName: "puzzlepiece.extension").font(.title2).foregroundStyle(.tint)
+                }.accessibilityIdentifier("source." + entry.id)
             }
         }.padding(.vertical, 8)
+    }
+
+    // NavigationLink inside List decorates the entire grid row with a chevron.
+    private func sourceButton(_ name: String, target: HomeDestination, @ViewBuilder icon: () -> some View) -> some View {
+        Button { destination = target } label: {
+            VStack(spacing: 8) {
+                icon().frame(width: 48, height: 48).accessibilityHidden(true)
+                Text(name).font(.footnote).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.75)
+                    .multilineTextAlignment(.center).foregroundStyle(Color.ink)
+            }
+            .frame(maxWidth: .infinity, alignment: .top).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(name)
     }
 
     private var allHistory: some View {
@@ -542,8 +585,6 @@ struct ResolveView: View {
             }
         }
     }
-
-    private static let pasteTint = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0x57524A) : UIColor(hex: 0x1F1E1B) })
 
     private func markClipboardHandled() {
         handledChange = UIPasteboard.general.changeCount
@@ -713,6 +754,7 @@ struct ResolveView: View {
         }
         focused = false
         editingPwd = false
+        if detected == nil, Self.batchURLs(input).count > 1 { showBatchImport = true; return }
         guard let detected else {
             if isKouling { resolveKouling() } else { app.show("未识别到链接，请检查输入或在插件中添加来源", error: true) }
             return
@@ -727,6 +769,14 @@ struct ResolveView: View {
             }
             batchJob = app.startBatch(title: "批量下载 \(links.count) 个", entries: links.map { (title: "", url: $0) })
             input = ""
+            return
+        }
+        if let address = davAddress {
+            guard !disabledSources.split(separator: ",").contains(Substring(NativeSource.drive(.webdav).id)) else {
+                app.show("请在「全部来源」启用 WebDAV", error: true)
+                return
+            }
+            resolveDAV(address)
             return
         }
         let source = NativeSource.forInput(detected)
@@ -784,10 +834,8 @@ struct ResolveView: View {
                     guard !result.medias.isEmpty || !result.entries.isEmpty else { throw CloudnError("没有解析到可下载的媒体") }
                     app.bookmarks.record(title: result.title.isEmpty ? result.platform.displayName : result.title,
                                          text: text, source: result.platform.displayName)
-                    let preferred = result.defaultDownloads
-                    if result.entries.isEmpty, result.subtitles.isEmpty, result.notice.isEmpty,
-                       preferred.count == 1, let media = preferred.first,
-                       videoPreference != "每次选择", (result.medias.count == 1 || videoPreference == "优先推荐画质") {
+                    if videoPreference != "每次选择",
+                       let media = result.automaticMedia(preferRecommended: videoPreference == "优先推荐画质") {
                         app.downloads.enqueue(media: media, result: result)
                         input = ""
                         added = UUID()
@@ -836,6 +884,38 @@ struct ResolveView: View {
         }
     }
 
+    private func resolveDAV(_ address: String) {
+        let original = app.accounts.accounts[.webdav]
+        let submitted = input
+        func signIn() {
+            loginRetry = LoginRetry(text: submitted, kind: .webdav, stamp: original?.updatedAt)
+            loginKind = .webdav
+        }
+        guard let account = original, !app.accounts.isExpired(.webdav) else { signIn(); return }
+        guard let dav = app.resolvers.manager(for: .webdav) as? WebDAVResolver else {
+            app.show("WebDAV 服务不可用", error: true)
+            return
+        }
+        run {
+            do {
+                let target = try await dav.resolvePastedURL(address)
+                try Task.checkCancellation()
+                guard app.accounts.accounts[.webdav] == account else { throw CloudnError("账号已切换，请重新粘贴") }
+                switch target {
+                case .folder(let path, let name): destination = .folder(path, name)
+                case .file(let file, let link):
+                    app.downloads.enqueue(link: link, platform: .webdav, folder: "", origin: nil,
+                                          refresh: .drive(platform: .webdav, file: DriveFileRef(file)))
+                    input = ""
+                    added = UUID()
+                }
+            } catch let error as CloudnError where error.code == 401 {
+                try Task.checkCancellation()
+                signIn()
+            }
+        }
+    }
+
     private func parseVideo(_ link: DetectedVideoLink) async throws -> VideoParseResult {
         #if DEBUG
         // 截图模式：解析中 / 解析失败等状态用演示结果（见 ScreenshotMode.swift）
@@ -879,8 +959,16 @@ struct ResolveView: View {
         guard text.count < 200_000,
               let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
         var seen = Set<String>()
-        return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+        let lines = text.split(whereSeparator: \.isNewline).map(String.init)
+        let plain = lines.contains { WebDAVCredential.explicitAddress($0) != nil }
+        let urls = plain ? lines.flatMap { line -> [String] in
+            if let dav = WebDAVCredential.explicitAddress(line) { return [dav] }
+            return batchURLs(line)
+        } : detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match -> String? in
             guard let url = match.url?.absoluteString, url.hasPrefix("http") else { return nil }
+            return url
+        }
+        return urls.compactMap { url in
             let key = VideoLinkParser.parse(url).map { VideoLinkParser.dedupeKey($0) } ?? url
             return seen.insert(key).inserted ? url : nil
         }
@@ -1056,7 +1144,7 @@ private struct InputDetection {
     let batchLinks: [String]
 
     @MainActor init(_ text: String) {
-        let detected = DetectedInput.detect(text)
+        let detected = WebDAVCredential.explicitAddress(text).map(DetectedInput.direct) ?? DetectedInput.detect(text)
         self.detected = detected
         xunlei = detected == nil && XunleiKouling.looksLikeKouling(text)
         quark = detected == nil && QuarkKouling.extract(text) != nil

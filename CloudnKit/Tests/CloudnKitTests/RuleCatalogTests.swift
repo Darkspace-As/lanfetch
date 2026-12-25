@@ -51,14 +51,14 @@ final class RuleCatalogTests: XCTestCase {
         XCTAssertNotNil(damaged.loadError)
         try damaged.reset()
         XCTAssertTrue(damaged.feeds.first?.isOfficial == true)
-        XCTAssertTrue(damaged.feeds.first?.offers.isEmpty == true)
+        XCTAssertEqual(damaged.feeds.first?.offers.count, 4)
         XCTAssertEqual(RuleLibrary(directory: dir).entries.count, 1)
     }
 
     @MainActor func testDirectPackageRejectsOtherOriginsAndBadDigest() throws {
         let url = "https://files.example.org/sample.wdplugin"
         let file = try sample("lanfetch-public.wdplugin")
-        for invalid in [source, url + "?token=secret", "http://example.org/pkg.wdplugin", "https://127.0.0.1/x.wdplugin"] {
+        for invalid in ["https://files.example.org/rule.txt", url + "?token=secret", "http://example.org/pkg.wdplugin", "https://127.0.0.1/x.wdplugin"] {
             XCTAssertThrowsError(try RuleCatalog.packageAddress(invalid))
         }
         XCTAssertThrowsError(try RuleCatalog.directPackage(file, source: url, checksum: String(repeating: "0", count: 64)))
@@ -98,7 +98,10 @@ final class RuleCatalogTests: XCTestCase {
         XCTAssertThrowsError(try catalogs.verify(bytes[0], offer: latest, from: source))
         let oldPackage = try catalogs.verify(bytes[0], offer: first, from: source)
         try library.install(oldPackage)
+        XCTAssertEqual(catalogs.feeds.last?.updates(for: library.entries), [latest])
+        XCTAssertEqual(catalogs.feeds.first?.updates(for: library.entries), [])
         try library.install(catalogs.verify(bytes[1], offer: latest, from: source))
+        XCTAssertEqual(catalogs.feeds.last?.updates(for: library.entries), [])
         XCTAssertThrowsError(try library.install(oldPackage))
         try library.install(oldPackage, rollback: true)
         XCTAssertEqual(RuleLibrary(directory: dir).entries.first?.current.version, 1)

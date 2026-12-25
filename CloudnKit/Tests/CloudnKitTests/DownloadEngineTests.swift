@@ -151,6 +151,104 @@ final class DownloadEngineTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: engine.downloadsDirectory.appendingPathComponent("bad.bin").path))
     }
 
+    func test115SharePasswordListAndDownload() async throws {
+        guard case .share(let input) = DetectedInput.detect("https://115cdn.com/s/sw12345678 接收码 abc1") else {
+            return XCTFail("115 link")
+        }
+        XCTAssertEqual(input.pwd, "abc1")
+        let resolver = Pan115Resolver(credentials: NoCredentials(), apiBase: server)
+        do {
+            _ = try await resolver.openSession(input, pwd: "bad1")
+            XCTFail("accepted bad code")
+        } catch let e as CloudnError { XCTAssertEqual(e.code, 4100008) }
+        let session = try await resolver.openSession(input, pwd: nil)
+        let list = try await resolver.list(session, dirId: session.rootId)
+        XCTAssertEqual(list.count, 1)
+        let link = try await resolver.downloadLink(session, file: XCTUnwrap(list.first))
+        let engine = makeEngine()
+        let id = await engine.enqueue(DownloadRequest(url: link.url, headers: link.headers,
+                                                    fileName: link.fileName, expectedSize: link.size))
+        let item = try await wait(engine, id, for: .completed)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(engine.fileURL(for: item))), expected(4096))
+    }
+
+    // Local provider payloads, followed by real HTTP and a freshly generated silent H.264 clip.
+    func testThreeVideoSourcesToLocalMP4() async throws {
+        let address = server + "/silent.mp4"
+        let douyin = try XCTUnwrap(VideoLinkParser.parse("复制打开抖音 https://www.douyin.com/video/1234567890123456789"))
+        let payload = try XCTUnwrap(JSON(text: """
+        {"title":"Douyin","video":"\(address)","bitRates":[
+        {"bit_rate":200000,"play_addr":{"width":720,"height":1280,"url_list":["\(address)"]}},
+        {"bit_rate":100000,"play_addr":{"width":360,"height":640,"url_list":["\(address)?low"]}}]}
+        """))
+        let video = await DouyinParser(extractor: nil).build(douyin, payload)
+        let clip = try XCTUnwrap(video)
+        XCTAssertEqual(clip.medias.count, 2)
+        XCTAssertNil(clip.automaticMedia(preferRecommended: false))
+        let xhs = try XCTUnwrap(VideoLinkParser.parse("https://www.xiaohongshu.com/user/profile/abc123/0123456789abcdef?xsec_token=fixture"))
+        XCTAssertEqual(XiaohongshuParser.query(of: xhs.url), "?xsec_token=fixture")
+        let note = try XiaohongshuParser.initialState("""
+        <script>window.__INITIAL_STATE__={"title":"Note","video":{"media":{"stream":{"h264":[{"masterUrl":"\(address)"}]}}}}</script>
+        """)
+        let red = try await XiaohongshuParser().build(xhs, note: note, author: "", coverCandidates: [], cookie: "")
+        let bili = try XCTUnwrap(VideoLinkParser.parse("https://m.bilibili.com/video/BV1234567890?p=2"))
+        let play = try XCTUnwrap(JSON(text: """
+        {"data":{"quality":64,"durl":[{"url":"\(address)","size":1684}]}}
+        """))
+        let media = try BilibiliParser.progressiveMedia(play, base: "Bili", cookie: "")
+        let part = BilibiliParser.pageURL(bili.id, explicitPage: VideoLinkParser.biliPart(bili.url))
+        let blue = VideoParseResult(platform: .bilibili, title: "Bili", url: part, medias: [media])
+        let engine = makeEngine()
+        for result in [clip, red, blue] {
+            let best = try XCTUnwrap(result.automaticMedia(preferRecommended: true))
+            let request = result.downloadRequest(for: best)
+            XCTAssertEqual(request.url, address)
+            guard case .video(let page, _, _) = request.refresh else { return XCTFail("refresh source missing") }
+            XCTAssertEqual(page, result.url)
+            let id = await engine.enqueue(request)
+            let item = try await wait(engine, id, for: .completed)
+            let bytes = try Data(contentsOf: XCTUnwrap(engine.fileURL(for: item)))
+            XCTAssertEqual(SHA256Hasher.hex(bytes), "c2835fcfbe25fe7bbacf3a45b0cee20459aaf6377729c5940b8432dfafbe02f1")
+        }
+    }
+
+    /// Run with python3 Tests/Server/verify_webdav.py. This never accepts a remote server.
+    func testIndependentWebDAV() async throws {
+        guard let pass = ProcessInfo.processInfo.environment["LANFETCH_LOCAL_DAV_PASSWORD"],
+              let port = URL(string: server)?.port, server == "http://127.0.0.1:\(port)" else {
+            throw XCTSkip("仅由独立 WebDAV 验收脚本运行")
+        }
+        struct Fixture: CredentialStore {
+            let record: String
+            func cookie(for kind: AccountKind) async -> String? { record }
+            func updateCookie(_ new: String, replacing old: String, for kind: AccountKind) async {}
+        }
+        let root = server + "/dav/"
+        let credential = WebDAVResolver.makeCredential(url: root, username: "fixture", password: pass)
+        let dav = WebDAVResolver(credentials: Fixture(record: credential))
+        let name = "澜取 sample.mp4"
+        let folder = "media"
+        let original = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Server/silent.mp4")
+        try await dav.createFolder(folder, in: "/")
+        try await dav.upload(original, name: name, to: "/media", progress: .ignore)
+        guard case .folder(let path, _) = try await dav.resolvePastedURL(root + "media/") else { return XCTFail("folder") }
+        XCTAssertEqual(path, "/media")
+        let paste = root + "media/%E6%BE%9C%E5%8F%96%20sample.mp4"
+        guard case .file(let remote, let link) = try await dav.resolvePastedURL(paste) else { return XCTFail("file") }
+        XCTAssertEqual(link.fileName, name)
+        let engine = makeEngine()
+        let ref = DriveFileRef(remote)
+        let refresh = try await dav.driveDownloadLink(ref.file)
+        XCTAssertEqual(refresh, link)
+        let id = await engine.enqueue(DownloadRequest(url: link.url, headers: link.headers, fileName: link.fileName,
+            expectedSize: link.size, refresh: .drive(platform: .webdav, file: ref)))
+        let saved = try await wait(engine, id, for: .completed)
+        let result = try Data(contentsOf: XCTUnwrap(engine.fileURL(for: saved)))
+        XCTAssertEqual(result, try Data(contentsOf: original))
+        XCTAssertEqual(result.count, 1684)
+    }
+
     func testWebDAVListToFinishedFileAndCrossPortIsolation() async throws {
         struct Fixture: CredentialStore {
             let url: String
@@ -162,7 +260,20 @@ final class DownloadEngineTests: XCTestCase {
         let dav = WebDAVResolver(credentials: Fixture(url: server + "/dav/"))
         let files = try await dav.listDrive(dav.driveRootId)
         XCTAssertEqual(files.map(\.name), ["test file.bin"])
-        let link = try await dav.driveDownloadLink(XCTUnwrap(files.first))
+        let pasted = server + "/dav/test%20file.bin"
+        guard case let .file(target, link) = try await dav.resolvePastedURL(pasted) else { return XCTFail("not a file") }
+        XCTAssertEqual(target.fid, files.first?.fid)
+        let ref = DriveFileRef(target)
+        let changed = WebDAVResolver(credentials: Fixture(url: server + "/other/"))
+        do {
+            _ = try await changed.driveDownloadLink(ref.file)
+            XCTFail("switched account")
+        } catch let error as CloudnError { XCTAssertTrue(error.message.contains("切回原账号")) }
+        guard case .folder = try await dav.resolvePastedURL(server + "/dav/") else { return XCTFail("not a directory") }
+        do {
+            _ = try await dav.resolvePastedURL(server + "/dav/absent.bin")
+            XCTFail("unlisted file accepted")
+        } catch let error as CloudnError { XCTAssertTrue(error.message.contains("找不到")) }
         let request = DownloadRequest(url: link.url, headers: link.headers, fileName: link.fileName, expectedSize: link.size)
         XCTAssertFalse(request.permitsSystemBackground)
         let engine = makeEngine()

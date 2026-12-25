@@ -26,12 +26,14 @@ struct PluginHubView: View {
                 }.accessibilityIdentifier("plugins.builtin")
             }.paperRow()
             if let error = app.rules.loadError { Text(error).foregroundStyle(.red) }
+            if let warning = app.rules.bundledError { Text(warning).foregroundStyle(.red) }
             if !app.rules.entries.isEmpty {
-                Section("下载源 · 外部安装") {
+                Section("规则下载源") {
                     ForEach(app.rules.entries) { entry in
                         NavigationLink { RuleLibraryView(page: .installed(entry.id)) } label: {
-                            HubRow("puzzlepiece.extension", entry.current.name,
-                                   "v\(entry.current.version) · \(state(entry))")
+                            let kind = entry.current.bundled ? "内置" : "外部安装"
+                            HubRow(entry.current.bundled ? "shippingbox" : "puzzlepiece.extension", entry.current.name,
+                                   "\(kind) · v\(entry.current.version) · \(state(entry))")
                         }
                     }
                 }.paperRow()
@@ -88,7 +90,8 @@ struct PluginHubView: View {
         guard entry.enabled else { return "已停用" }
         guard let rule = try? RulePlugin(package: entry.current.archive) else { return "暂不可用" }
         if rule.loginURL != nil { return "需要登录" }
-        return "\(rule.host) · 已启用"
+        if app.ruleCatalog.feeds.contains(where: { !$0.updates(for: [entry]).isEmpty }) { return "有可用更新" }
+        return "已启用"
     }
 }
 

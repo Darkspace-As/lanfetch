@@ -48,10 +48,10 @@ struct BilibiliParser: VideoParser {
         let data = view["data"]
         let bvid = data["bvid"].string
         // 多 P 视频：按链接里的 ?p= 取对应分 P
-        let explicitPage = Rx(#"[?&]p=(\d+)"#).first(in: link.url)
-        let pageIndex = max(0, (Int(explicitPage ?? "1") ?? 1) - 1)
+        let explicitPage = VideoLinkParser.biliPart(link.url)
         let pages = data["pages"].array
-        let page = pageIndex < pages.count ? pages[pageIndex] : pages.first ?? JSON(nil)
+        let pageIndex = try Self.pageIndex(explicitPage, count: pages.count)
+        let page = pages.isEmpty ? JSON(nil) : pages[pageIndex]
         let cid = page["cid"].int64 > 0 ? page["cid"].int64 : data["cid"].int64
         guard !bvid.isEmpty, cid > 0 else { throw VideoParseError(.unknown, "B站视频信息缺少 bvid/cid") }
 
@@ -77,22 +77,41 @@ struct BilibiliParser: VideoParser {
             let play = try await VideoHTTP.getJSON(
                 "\(Self.playURL)?bvid=\(bvid)&cid=\(cid)&qn=80&fnval=1&fnver=0&fourk=1&platform=html5&high_quality=1",
                 headers: Self.headers(requestCookie), what: "B站取直链")
-            let first = play["data"]["durl"][0]
-            let url = first["url"].string
-            guard !url.isEmpty else {
-                throw VideoParseError(.unsupported, "B站未返回可下载的视频流（可能是番剧/付费内容）")
-            }
-            media = VideoMedia(url: url, kind: .video, fileName: "\(base).mp4", size: first["size"].int64 > 0 ? first["size"].int64 : -1,
-                               headers: Self.headers(requestCookie), quality: Self.qualityLabel(play["data"]["quality"].int))
+            media = try Self.progressiveMedia(play, base: base, cookie: requestCookie)
         }
         let owner = data["owner"]
-        let collection = Self.collection(data, explicitPage: explicitPage != nil)
+        let collection = explicitPage == nil ? Self.collection(data, explicitPage: false) : .empty
         let subtitles = await subtitleList
         return VideoParseResult(platform: platform, title: collection.title ?? title, author: owner["name"].string,
                                 avatar: owner["face"].string, cover: data["pic"].string, text: data["desc"].string,
-                                timestamp: data["pubdate"].int64, url: "https://www.bilibili.com/video/\(bvid)",
+                                timestamp: data["pubdate"].int64, url: Self.pageURL(bvid, explicitPage: explicitPage),
                                 medias: medias.isEmpty ? (media.map { [$0] } ?? []) : medias, notice: collection.notice,
                                 entries: collection.entries, subtitles: subtitles)
+    }
+
+    static func progressiveMedia(_ play: JSON, base: String, cookie: String) throws -> VideoMedia {
+        guard play["data"]["durl"].array.count <= 1 else {
+            throw VideoParseError(.unsupported, "B站返回多个独立片段，无法作为一个完整文件下载")
+        }
+        let first = play["data"]["durl"][0]
+        let url = first["url"].string
+        guard !url.isEmpty else {
+            throw VideoParseError(.unsupported, "B站未返回可下载的视频流（可能是番剧/付费内容）")
+        }
+        return VideoMedia(url: url, kind: .video, fileName: "\(base).mp4", size: first["size"].int64 > 0 ? first["size"].int64 : -1,
+                           headers: Self.headers(cookie), quality: Self.qualityLabel(play["data"]["quality"].int))
+    }
+
+    static func pageIndex(_ part: String?, count: Int) throws -> Int {
+        guard let part else { return 0 }
+        guard let number = Int(part), number > 0, number <= max(1, count) else {
+            throw VideoParseError(.notFound, "B站分 P 不存在，请检查链接中的 p 参数")
+        }
+        return number - 1
+    }
+
+    static func pageURL(_ bvid: String, explicitPage: String?) -> String {
+        "https://www.bilibili.com/video/\(bvid)" + (explicitPage.map { "?p=\($0)" } ?? "")
     }
 
     struct DashChoice: Equatable {

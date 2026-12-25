@@ -17,14 +17,14 @@ public enum VideoLinkParser {
         Rule(platform: .douyin, kind: "video", rx: Rx(#"iesdouyin\.com/share/(?:slides|video|note)/(\d{10,})"#, ignoreCase: true)),
         Rule(platform: .douyin, kind: "video", rx: Rx(#"m\.douyin\.com/share/(?:slides|video|note)/(\d{10,})"#, ignoreCase: true)),
         Rule(platform: .douyin, kind: "video", rx: Rx(#"jingxuan\.douyin\.com/m/(?:slides|video|note)/(\d{10,})"#, ignoreCase: true)),
-        Rule(platform: .douyin, kind: "video", rx: Rx(#"douyin\.com/.*[?&]modal_id=(\d{10,})"#, ignoreCase: true)),
+        Rule(platform: .douyin, kind: "video", rx: Rx(#"douyin\.com/.*[?&](?:modal_id|aweme_id)=(\d{10,})"#, ignoreCase: true)),
         // 作者主页（打开时带 vid 的是主页上点开的某个作品）
         Rule(platform: .douyin, kind: "video", rx: Rx(#"douyin\.com/user/[^\s?#]+\?(?:[^\s#]*?&)?vid=(\d{10,})"#, ignoreCase: true)),
         Rule(platform: .douyin, kind: "user", rx: Rx(#"(?:www\.)?douyin\.com/user/([A-Za-z0-9_\-]{20,})"#, ignoreCase: true)),
         Rule(platform: .douyin, kind: "user", rx: Rx(#"(?:iesdouyin|m\.douyin)\.com/share/user/([A-Za-z0-9_\-]{20,})"#, ignoreCase: true)),
 
         Rule(platform: .xiaohongshu, kind: "short", rx: Rx(#"xhslink\.(?:com|cn)/[A-Za-z0-9._?%&+=/#@\-]+"#, ignoreCase: true)),
-        Rule(platform: .xiaohongshu, kind: "note", rx: Rx(#"xiaohongshu\.com/(?:explore|discovery/item)/([0-9a-zA-Z]{10,})"#, ignoreCase: true)),
+        Rule(platform: .xiaohongshu, kind: "note", rx: Rx(#"xiaohongshu\.com/(?:explore|discovery/item|user/profile/[A-Za-z0-9_-]+)/([0-9a-zA-Z]{10,})"#, ignoreCase: true)),
 
         Rule(platform: .kuaishou, kind: "short", rx: Rx(#"v\.kuaishou\.com/[A-Za-z\d._?%&+\-=/#]+"#, ignoreCase: true)),
         Rule(platform: .kuaishou, kind: "photo", rx: Rx(#"(?:www\.)?kuaishou\.com/(?:short-video|fw/photo|fw/long-video)/([A-Za-z\d]+)"#, ignoreCase: true)),
@@ -66,7 +66,7 @@ public enum VideoLinkParser {
 
         Rule(platform: .bilibili, kind: "short", rx: Rx(#"b23\.tv/[A-Za-z\d]+"#, ignoreCase: true)),
         Rule(platform: .bilibili, kind: "short", rx: Rx(#"bili2233\.cn/[A-Za-z\d]+"#, ignoreCase: true)),
-        Rule(platform: .bilibili, kind: "video", rx: Rx(#"bilibili\.com/video/(BV[0-9a-zA-Z]{10}|av\d+)"#, ignoreCase: true)),
+        Rule(platform: .bilibili, kind: "video", rx: Rx(#"bilibili\.com/(?:video/|festival/[^/?#]+\?[^#]*?bvid=)(BV[0-9a-zA-Z]{10}|av\d+)"#, ignoreCase: true)),
         Rule(platform: .bilibili, kind: "dynamic", rx: Rx(#"t\.bilibili\.com/(?:h5/dynamic/detail/)?(\d{10,20})"#, ignoreCase: true)),
         Rule(platform: .bilibili, kind: "dynamic", rx: Rx(#"bilibili\.com/opus/(\d{10,20})"#, ignoreCase: true)),
         Rule(platform: .bilibili, kind: "dynamic", rx: Rx(#"m\.bilibili\.com/dynamic/(\d{10,20})"#, ignoreCase: true)),
@@ -198,6 +198,19 @@ public enum VideoLinkParser {
         guard let url = ShareLinkParser.firstURL(in: text) else { return nil }
         for rule in rules {
             guard let m = rule.rx.firstMatch(in: url) else { continue }
+            // A share URL embedded in another site's query is not a platform link.
+            let allowed: [String]
+            switch rule.platform {
+            case .douyin: allowed = ["douyin.com", "iesdouyin.com"]
+            case .xiaohongshu: allowed = ["xiaohongshu.com", "xhslink.com", "xhslink.cn"]
+            case .bilibili: allowed = ["bilibili.com", "b23.tv", "bili2233.cn"]
+            default: allowed = []
+            }
+            if !allowed.isEmpty {
+                guard let parsed = URLComponents(string: url), parsed.user == nil, parsed.password == nil,
+                      let host = parsed.host?.lowercased(), allowed.contains(where: { host == $0 || host.hasSuffix("." + $0) })
+                else { continue }
+            }
             let short = rule.kind == "short"
             let id = m.dropFirst().last(where: { !$0.isEmpty }) ?? ""
             // 短链直接用规则匹配到的部分：分享文案里链接后常紧跟中文（「…/AbCd，复制本条信息」），整段当 URL 会展开失败
@@ -206,9 +219,16 @@ public enum VideoLinkParser {
         return nil
     }
 
+    static func biliPart(_ url: String) -> String? {
+        URLComponents(string: url)?.queryItems?.first(where: { $0.name == "p" }).map { $0.value ?? "" }
+    }
+
     /// 去重用的键：同一作品的不同写法（带不带追踪参数、www / m 站）归成一个；短链还没展开、没有 id，按地址
     public static func dedupeKey(_ link: DetectedVideoLink) -> String {
-        link.id.isEmpty ? link.url : "\(link.platform.rawValue)|\(link.kind)|\(link.id)"
+        if link.platform == .bilibili, link.kind == "video", let part = biliPart(link.url) {
+            return "bilibili|video|\(link.id)|p=\(Int(part).map(String.init) ?? part)"
+        }
+        return link.id.isEmpty ? link.url : "\(link.platform.rawValue)|\(link.kind)|\(link.id)"
     }
 
     /// 一组链接按作品去重（保持顺序），识别不出的丢掉

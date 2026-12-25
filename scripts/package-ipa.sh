@@ -27,6 +27,11 @@ for bundle in "$app" "$app/PlugIns/CloudnShare.appex" "$app/PlugIns/CloudnWidget
   xcrun vtool -show-build "$bundle/$executable"
   plutil -extract CFBundleIdentifier raw -o - "$plist"
 done
+for rule in CloudnKit/Sources/CloudnKit/Plugins/Sources/*; do
+  cmp "$rule" "$app/CloudnKit_CloudnKit.bundle/Sources/$(basename "$rule")"
+  if [[ "$rule" == *.wdplugin ]]; then cmp "$rule" "Examples/$(basename "$rule")"; fi
+done
+cmp CloudnKit/Sources/CloudnKit/Plugins/Sources/official.json docs/examples/official.json
 for rule in CloudnKit/Sources/CloudnKit/Plugins/Builtins/*.json; do
   cmp "$rule" "$app/CloudnKit_CloudnKit.bundle/Builtins/$(basename "$rule")"
 done

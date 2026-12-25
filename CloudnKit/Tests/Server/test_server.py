@@ -74,6 +74,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "Content-Range": f"bytes {start}-{end}/{len(data)}", "Accept-Ranges": "bytes",
                     "Content-Type": "application/octet-stream"})
             return self.send_bytes(200, data, {"Content-Type": "application/octet-stream"})
+        if path == "/share/snap":
+            from urllib.parse import parse_qs, urlsplit
+            fields = parse_qs(urlsplit(self.path).query)
+            if fields.get("receive_code") != ["abc1"]:
+                return self.send_json({"state": False, "errno": 4100008})
+            return self.send_json({"state": True, "data": {"userinfo": {"user_id": "123"},
+                "shareinfo": {"share_title": "fixture"}, "count": 1,
+                "list": [{"fid": "42", "fc": "1", "n": "fixture.bin", "s": 4096}]}})
+        if path == "/share/downurl":
+            if "file_id=42" not in self.path or "user_id=123" not in self.path or "receive_code=abc1" not in self.path:
+                return self.send_json({"state": False, "errno": 4100008})
+            return self.send_json({"state": True, "data": {"fs": "4096",
+                "file_url_302": "http://127.0.0.1:%s/115-file" % self.server.server_port}},
+                {"Set-Cookie": "fixture=only; Path=/115-file"})
+        if path == "/115-file":
+            if self.headers.get("Cookie") != "fixture=only":
+                return self.send_bytes(403, b"")
+            return self.send_bytes(200, data_for(4096))
+        if path == "/silent.mp4":
+            from pathlib import Path
+            return self.send_bytes(200, Path(__file__).with_name("silent.mp4").read_bytes(), {"Content-Type": "video/mp4"})
         if path == "/dav/test%20file.bin":
             if not self.headers.get("Authorization", "").startswith("Basic "):
                 return self.send_bytes(401, b"")

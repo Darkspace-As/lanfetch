@@ -87,10 +87,24 @@ final class BatchJob: Identifiable {
     }
 
     private func parse(_ url: String, app: AppModel, folder: String) async -> State {
-        guard let detected = DetectedInput.detect(url) else { return .failed("输入未识别，请单独打开") }
+        guard let detected = WebDAVCredential.explicitAddress(url).map(DetectedInput.direct) ?? DetectedInput.detect(url) else { return .failed("输入未识别，请单独打开") }
         let disabled = (UserDefaults.standard.string(forKey: "sources.disabled") ?? "").split(separator: ",")
         let source = NativeSource.forInput(detected)
         do {
+            if let account = app.accounts.accounts[.webdav], let credential = WebDAVCredential.parse(account.cookie),
+               credential.pastedPath(url) != nil {
+                guard !disabled.contains(Substring(NativeSource.drive(.webdav).id)),
+                      let dav = app.resolvers.manager(for: .webdav) as? WebDAVResolver else { return .failed("WebDAV 已停用") }
+                guard case let .file(file, link) = try await dav.resolvePastedURL(url) else {
+                    return .failed("WebDAV 文件夹请单独打开")
+                }
+                try Task.checkCancellation()
+                guard app.accounts.accounts[.webdav] == account else { return .failed("WebDAV 账号已切换") }
+                app.downloads.enqueue(link: link, platform: .webdav, folder: folder, origin: nil, group: group,
+                                      refresh: .drive(platform: .webdav, file: DriveFileRef(file)))
+                return .added(1)
+            }
+            if WebDAVCredential.explicitAddress(url) != nil { return .failed("请配置对应 WebDAV 账号并核对路径") }
             if case .direct(let address) = detected {
                 let matches = app.rules.matches(address)
                 if let entry = matches.first {
@@ -116,12 +130,25 @@ final class BatchJob: Identifiable {
                 guard app.rules.matches(address).isEmpty else { return .failed("有多个匹配来源，请单独打开选择") }
                 app.downloadGitHubFile(url: address, name: name, folder: folder, group: group)
                 return .added(1)
+            case .share(let share) where share.platform == .pan115:
+                let model = ShareBrowserModel(app: app, share: share, pwd: share.pwd, sourceText: url)
+                await model.open()
+                try Task.checkCancellation()
+                if let message = model.errorMessage { return .failed(message) }
+                guard !model.loginExpired, !model.downloadNeedsLogin else { return .failed("需登录 115，请单独打开") }
+                guard model.files.count == 1, let file = model.files.first, !file.isDirectory else {
+                    return .failed("多项资源或文件夹，请单独打开选择")
+                }
+                guard app.downloads.shareFiles[share.url]?[file.fid] == nil else { return .added(0) }
+                try await model.download(file, folder: folder, group: group)
+                return .added(1)
             case .video: break
             default: return .failed("需单独打开选择资源")
             }
             guard case .video(let link) = detected else { return .failed("未匹配视频来源") }
             let result = try await app.videoService.parse(link)
             if Task.isCancelled { return .waiting }
+            guard result.entries.isEmpty else { return .failed("合集或多 P 请单独打开选择") }
             let medias = result.defaultDownloads
             guard !medias.isEmpty else {
                 return .failed(result.entries.isEmpty ? "没有可下载的媒体" : "这也是一个合集，请单独打开")

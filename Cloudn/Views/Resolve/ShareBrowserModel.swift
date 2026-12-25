@@ -46,6 +46,11 @@ final class ShareBrowserModel: Hashable, Identifiable {
 
     private var resolver: ShareResolver? {
         #if DEBUG
+        #if targetEnvironment(simulator)
+        if share.platform == .pan115, ProcessInfo.processInfo.arguments.contains("-LanFetch115Check") {
+            return Pan115Resolver(credentials: NoCredentials(), apiBase: "http://127.0.0.1:8765")
+        }
+        #endif
         // 截图模式：换成本地演示数据（见 ScreenshotMode.swift）
         if let demo = ScreenshotMode.shareService(for: share.platform) { return demo }
         #endif
@@ -107,13 +112,17 @@ final class ShareBrowserModel: Hashable, Identifiable {
     }
 
     /// 分享本身已失效（过期、被取消、不存在、被删除）：打开时就失败，重试没有意义。网络之类的错误不算
+    var needs115Login: Bool { share.platform == .pan115 && errorMessage?.contains("登录已过期") == true }
+
     var linkInvalid: Bool {
+        if needs115Login { return false }
         guard session == nil, !needsPassword, let message = errorMessage else { return false }
         return ["过期", "失效", "取消", "不存在", "删除", "违规", "封禁"].contains { message.contains($0) }
     }
 
     func retry(with newPwd: String) async {
         pwd = newPwd
+        files = []
         session = nil
         cache = [:]
         await open()

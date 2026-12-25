@@ -48,6 +48,11 @@ final class NavigationTests: XCTestCase {
 
     @MainActor func testImportAndClipboard() {
         launch()
+        let paste = visible("home.paste", "粘贴链接")
+        XCTAssertTrue(paste.label.contains("粘贴链接"))
+        visible("source.drive.webdav", "WebDAV").tap()
+        visible("首页展示与自动识别")
+        app.navigationBars.buttons.firstMatch.tap()
         visible("home.more", "更多下载方式").tap()
         visible("导入清单").tap()
         visible("导入 Metalink 清单").tap()

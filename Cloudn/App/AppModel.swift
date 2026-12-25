@@ -118,7 +118,7 @@ final class AppModel {
         try? fm.createDirectory(at: support, withIntermediateDirectories: true)
 
         Log.configure(file: support.appendingPathComponent("logs/cloudn.log"))
-        rules = RuleLibrary(directory: support)
+        rules = RuleLibrary(directory: support, includingBundled: true)
         ruleCatalog = RuleCatalog(directory: support)
         settings = AppSettings()
         accounts = AccountStore()
@@ -438,14 +438,36 @@ final class AppModel {
 extension AppModel {
     /// 默认只使用回环。独立的显式源测试仅使用审核过的固定包与公开样例，不接收外部 URL 参数。
     func runLocalDownloadCheckIfRequested() {
+        if ProcessInfo.processInfo.arguments.contains("-LanFetchDAVCheck") {
+            guard settings.acceptedNotice, !accounts.isLoggedIn(.webdav) else { return }
+            Task {
+                let base = "http://127.0.0.1:8765/dav/"
+                let value = WebDAVResolver.makeCredential(url: base, username: "fixture", password: UUID().uuidString)
+                guard await accounts.login(.webdav, cookie: value) != nil else { return }
+                selectedTab = .resolve
+                pendingInput = base + "test%20file.bin"
+                for _ in 0..<90 {
+                    if downloads.items.contains(where: { $0.status == .completed && $0.request.source == "WebDAV" }) {
+                        break
+                    }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                await accounts.logout(.webdav)
+                let proof = FileManager.default.temporaryDirectory.appendingPathComponent("dav-logged-out")
+                if !accounts.isLoggedIn(.webdav) { try? Data("ok".utf8).write(to: proof, options: .atomic) }
+            }
+            return
+        }
+        if ProcessInfo.processInfo.arguments.contains("-LanFetch115Check") {
+            guard settings.acceptedNotice, !accounts.isLoggedIn(.pan115) else { return }
+            selectedTab = .resolve
+            pendingInput = "https://115cdn.com/s/sw12345678 接收码 abc1"
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-LanFetchSourceCheck") {
-            // Only the reviewed package from this checkout is allowed in a clean CI simulator.
-            guard rules.entries.isEmpty, settings.acceptedNotice else { return }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("lf-npm.wdplugin")
-            guard let data = try? Data(contentsOf: url),
-                  let package = try? RuleLibrary.Package(data: data, filename: "npm-tarball.wdplugin"),
-                  package.checksum == "b2994b0ebbadfe4c7bf318e6a3c7eed64a262b98590574d7574a22e6fdc74061" else { return }
-            do { try rules.install(package) } catch { return }
+            guard settings.acceptedNotice, rules.entries.filter({ $0.current.bundled }).count == 3,
+                  rules.matches("https://registry.npmjs.org/is-number/7.0.0").first?.current.checksum ==
+                    "b2994b0ebbadfe4c7bf318e6a3c7eed64a262b98590574d7574a22e6fdc74061" else { return }
             selectedTab = .resolve
             pendingInput = "https://registry.npmjs.org/is-number/7.0.0"
             return

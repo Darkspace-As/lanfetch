@@ -80,12 +80,7 @@ struct ShareBrowserView: View {
             .refreshable { await model.reloadCurrent(force: true) }
             .task {
                 await model.open()
-                guard !Task.isCancelled, !attemptedAuto, model.crumbs.isEmpty,
-                      model.files.count == 1, let file = model.files.first, !file.isDirectory,
-                      model.errorMessage == nil, UserDefaults.standard.object(forKey: "resolve.singleShare") as? Bool != false,
-                      app.downloads.shareFiles[model.share.url]?[file.fid] == nil else { return }
-                attemptedAuto = true
-                download(file)
+                trySingleFile()
             }
             // 离开分享页（返回、切到别的标签页）：预览 / 复制直链留下的临时转存一并清理；全屏预览盖住时不算离开
             .onDisappear { if preview == nil && textPreview == nil && filePreview == nil { model.releaseAllTemporary() } }
@@ -116,6 +111,7 @@ struct ShareBrowserView: View {
                 }), !model.downloadNeedsLogin, !model.loginExpired {
                     download(file)
                 } else if previous != nil { app.show("已重新登录，请确认文件后继续", error: true) }
+                else if model.share.platform == .pan115 && !model.needs115Login { trySingleFile() }
             }
         }) { LoginSheet(kind: $0) }
     }
@@ -391,6 +387,8 @@ struct ShareBrowserView: View {
                         .buttonStyle(PillButtonStyle(kind: .primary, height: 40))
                         .disabled(retryPwd.trimmingCharacters(in: .whitespaces).isEmpty || model.loading)
                 }
+            } else if model.needs115Login {
+                Button("重新登录 115") { presentLogin() }.buttonStyle(.borderedProminent)
             } else if model.linkInvalid {
                 // 已失效的分享重试也没用：给能做的下一步（大字号下上下排）
                 AdaptiveStack(spacing: 10) {
@@ -418,10 +416,20 @@ struct ShareBrowserView: View {
         .card()
     }
 
+    private func trySingleFile() {
+        if model.needs115Login, !attemptedAuto, !Task.isCancelled { presentLogin(); return }
+        guard !Task.isCancelled, !attemptedAuto, model.crumbs.isEmpty,
+              model.files.count == 1, let file = model.files.first, !file.isDirectory,
+              model.errorMessage == nil, UserDefaults.standard.object(forKey: "resolve.singleShare") as? Bool != false,
+              app.downloads.shareFiles[model.share.url]?[file.fid] == nil else { return }
+        attemptedAuto = true
+        download(file)
+    }
+
     private func retry() {
         let pwd = retryPwd.trimmingCharacters(in: .whitespaces)
         guard !pwd.isEmpty, !model.loading else { return }
-        Task { await model.retry(with: pwd) }
+        Task { await model.retry(with: pwd); trySingleFile() }
     }
 
     // MARK: 工具栏与底部操作
@@ -691,8 +699,14 @@ struct ShareBrowserView: View {
         run {
             // 两次点按都排进来时，第二个在这里看到第一个已占住（取链开始前同步记下）
             guard !model.busyFileIds.contains(file.fid) else { return }
-            try await model.download(file)
-            app.show("已加入下载")
+            do {
+                try await model.download(file)
+                app.show("已加入下载")
+            } catch let error as CloudnError where model.share.platform == .pan115 &&
+                (error.code == 990001 || ([50029, 50028].contains(error.code) && !app.accounts.isLoggedIn(.pan115))) {
+                pendingFile = file
+                presentLogin()
+            }
         }
     }
 

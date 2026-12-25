@@ -51,7 +51,7 @@ struct XiaohongshuParser: VideoParser {
         return try await build(link, note: note, author: note["user"]["nickName"].string, coverCandidates: preload, cookie: cookie)
     }
 
-    private func build(_ link: DetectedVideoLink, note: JSON, author: String, coverCandidates: [String], cookie: String) async throws -> VideoParseResult {
+    func build(_ link: DetectedVideoLink, note: JSON, author: String, coverCandidates: [String], cookie: String) async throws -> VideoParseResult {
         let headers = mediaHeaders(cookie)
         let title = note["title"].string
         let base = FileNames.base(title, fallback: "xiaohongshu_\(link.id)")

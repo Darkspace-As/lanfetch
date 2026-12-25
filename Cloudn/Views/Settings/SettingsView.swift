@@ -54,7 +54,7 @@ private struct PreferencesView: View {
     let page: PreferencePage
     @Environment(AppModel.self) private var app
     @AppStorage("resolve.singleShare") private var singleShare = true
-    @AppStorage("resolve.videoPreference") private var videoPreference = "单个结果自动下载"
+    @AppStorage("resolve.videoPreference") private var videoPreference = "优先推荐画质"
     @State private var cacheCleared = false
     @State private var pickingFolder = false
     @State private var logCleared = false

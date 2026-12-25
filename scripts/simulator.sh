@@ -100,8 +100,26 @@ PY
   if grep -aq 'lanfetch-check.bin' "$state"; then exit 1; fi
   echo "Verified protected task archive"
   xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
+  for check in DAV 115; do
+    file="fixture.bin"
+    if [[ "$check" == DAV ]]; then file="test file.bin"; fi
+    xcrun simctl launch "$device" io.github.darkspace-as.lanfetch "-LanFetch${check}Check"
+    python3 - "$container/Documents/$file" "$check" "$container/tmp/dav-logged-out" <<'PY'
+import pathlib, sys, time
+path, name, proof = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3])
+for _ in range(110):
+    if path.is_file() and (name != "DAV" or proof.is_file()):
+        break
+    time.sleep(1)
+else:
+    raise SystemExit(name + " home route did not complete")
+if path.read_bytes() != bytes((i * 7 + 3) % 251 for i in range(4096)):
+    raise SystemExit(name + " unexpected file content")
+PY
+    echo "Verified $family $check home route to 4096 bytes on loopback"
+    xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
+  done
   if [[ "${LANFETCH_REGISTRY_TEST:-}" == 1 ]]; then
-    cp Examples/npm-tarball.wdplugin "$container/tmp/lf-npm.wdplugin"
     xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -LanFetchSourceCheck
     file="$container/Documents/is-number-7.0.0.tgz"
     for attempt in {1..80}; do
@@ -110,7 +128,7 @@ PY
     done
     if [[ -f "$file" ]]; then
       test "$(shasum -a 256 "$file" | cut -d' ' -f1)" = 7b75c1057198cf97696909a9bee176c9c5e9bcb5b03bf3ecef2f484defadd51e
-      echo "Verified $family installed rule via home input to is-number-7.0.0.tgz"
+      echo "Verified $family bundled rule via home input to is-number-7.0.0.tgz"
     else
       echo "::warning::$family registry file absent. No online simulator verification."
     fi
@@ -118,7 +136,6 @@ PY
   fi
   if [[ "${LANFETCH_UI_CHECK:-}" == 1 ]]; then
     mkdir -p build/ui
-    cp Examples/npm-tarball.wdplugin "$container/tmp/lf-npm.wdplugin"
     python3 - "$container/tmp/lf-catalog.json" <<'PY'
 import base64, json, pathlib, time, sys
 payload = base64.b64encode(pathlib.Path("docs/examples/official.json").read_bytes()).decode()

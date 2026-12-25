@@ -78,6 +78,27 @@ final class ResolveFlowTests: XCTestCase {
         }
     }
 
+    func testTargetedShareFormsAndSelection() throws {
+        XCTAssertNil(ShareLinkParser.parse("https://not115.com/s/sw12345678"))
+        XCTAssertEqual(ShareLinkParser.parse("https://115.com/s/swabcd123?receive_code=A7b8")?.pwd, "A7b8")
+        XCTAssertNil(VideoLinkParser.parse("https://example.org/?next=https://www.douyin.com/video/123456789012"))
+        XCTAssertEqual(VideoLinkParser.parse("https://www.douyin.com/?aweme_id=123456789012")?.id, "123456789012")
+        let url = "https://www.bilibili.com/video/BV1234567890"
+        let urls = VideoLinkParser.uniqueLinks([url, url + "?p=2", url + "?p=3", url + "?p=2&share=abc"])
+        XCTAssertEqual(urls.count, 3)
+        XCTAssertEqual(BilibiliParser.pageURL("BV1234567890", explicitPage: "2"), url + "?p=2")
+        XCTAssertThrowsError(try BilibiliParser.pageIndex("4", count: 3))
+        XCTAssertThrowsError(try BilibiliParser.pageIndex("0", count: 3))
+        XCTAssertEqual(try BilibiliParser.pageIndex("2", count: 3), 1)
+        let multi = try XCTUnwrap(JSON(text: #"{"data":{"durl":[{"url":"abc"},{"url":"def"}]}}"#))
+        XCTAssertThrowsError(try BilibiliParser.progressiveMedia(multi, base: "Bili", cookie: ""))
+        let photo = VideoMedia(url: "https://test.invalid/a", kind: .image, fileName: "x.jpg")
+        let album = VideoParseResult(platform: .xiaohongshu, title: "", medias: [photo, photo])
+        XCTAssertNil(album.automaticMedia(preferRecommended: true))
+        let playlist = VideoParseResult(platform: .bilibili, title: "", medias: [photo], entries: [VideoEntry(title: "1", url: url)])
+        XCTAssertNil(playlist.automaticMedia(preferRecommended: true))
+    }
+
     func testDedupeLinks() {
         let urls = [
             "https://twitter.com/jack/status/20",

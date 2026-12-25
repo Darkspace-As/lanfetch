@@ -42,7 +42,7 @@ struct RuleLibraryView: View {
             case .imports:
                 Section {
                     Button { choosing = true } label: {
-                        HubRow("doc", "文件导入", "选择 .wdplugin 文件")
+                        HubRow("doc", "文件导入", "选择 .wdplugin 或 .json 文件")
                     }.accessibilityIdentifier("plugins.file")
                     NavigationLink { RuleLibraryView(page: .link) } label: {
                         HubRow("link", "链接导入", "校验 HTTPS 地址和安装包")
@@ -121,7 +121,7 @@ struct RuleLibraryView: View {
                     .disabled(address.isEmpty || app.rules.loadError != nil)
             }
         } footer: {
-            Text("只访问填写的 HTTPS 文件地址，无凭据、不跟随跳转。若有可信的发布摘要，建议同时填写。未提供摘要时需自行比对。")
+            Text("支持 .wdplugin 和规则 JSON。只访问填写的 HTTPS 文件地址，无凭据、不跟随跳转。若有可信的发布摘要，建议同时填写。未提供摘要时需自行比对。")
         }.paperRow()
     }
 
@@ -180,7 +180,7 @@ struct RuleLibraryView: View {
                         Button(operation == nil ? "从原链接检查更新" : "正在检查…") { fetch(entry.current.source, digest: "") }
                             .disabled(operation != nil)
                     } else {
-                        NavigationLink("检查更新与选择版本") { RuleLibraryView(page: .sources) }
+                        NavigationLink("检查更新与选择版本") { RuleLibraryView(page: .feed(address)) }
                     }
                 } else {
                     Button("选择新版本文件") { choosing = true }
@@ -218,7 +218,10 @@ struct RuleLibraryView: View {
         }
         Text(rule.permissions.joined(separator: " · ")).font(.subheadline)
         if let url = rule.loginURL { Text(verbatim: url.absoluteString).font(.caption) }
-        Text("SHA-256  \(package.checksum)").font(.caption.monospaced()).textSelection(.enabled)
+        if let checksum = package.jsonChecksum {
+            Text("原始 JSON SHA-256  \(checksum)").font(.caption.monospaced()).textSelection(.enabled)
+        }
+        Text("安装包 SHA-256  \(package.checksum)").font(.caption.monospaced()).textSelection(.enabled)
     }
 
     private func prepare(_ package: RuleLibrary.Package, rollback: Bool) {

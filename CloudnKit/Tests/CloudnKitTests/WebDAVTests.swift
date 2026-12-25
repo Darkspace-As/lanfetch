@@ -2,6 +2,18 @@ import XCTest
 @testable import CloudnKit
 
 final class WebDAVTests: XCTestCase {
+    func testPastedAddressRequiresAccountScope() {
+        let cred = WebDAVCredential(url: "https://Host.test/dav/", username: "user", password: "")
+        XCTAssertEqual(cred.pastedPath("davs://host.test:443/dav/a%20b/%E4%B9%A6.pdf"), "/a b/书.pdf")
+        XCTAssertEqual(cred.pastedPath("https://host.test/dav"), "/")
+        for bad in ["http://host.test/dav/a", "https://host.test.evil/dav/a", "https://host.test:123/dav/a",
+                    "https://u@host.test/dav/a", "https://host.test/dav-other/a", "https://host.test/dav/a?key=1",
+                    "https://host.test/dav/a#anchor", "https://host.test/dav/%2e%2e/a", "https://host.test/dav/%252E%252e/a",
+                    "https://host.test/dav/a%2Fb", "https://host.test/dav/a%5cb", "https://host.test/dav/../a"] {
+            XCTAssertNil(cred.pastedPath(bad), bad)
+        }
+    }
+
     private let jianguo = WebDAVCredential(url: "https://dav.jianguoyun.com/dav/", username: "me@example.com", password: "app-pass")
 
     // MARK: 凭据
@@ -110,7 +122,9 @@ final class WebDAVTests: XCTestCase {
         XCTAssertEqual(entries.count, 2)
         XCTAssertEqual(entries[1].displayName, "")
         let files = WebDAVResolver.files(entries, in: "/", cred: cred)
-        XCTAssertEqual(files, [ShareFile(fid: "/a&b.txt", name: "a&b.txt", size: 42, isDirectory: false, parentId: "/")])
+        XCTAssertEqual(files, [ShareFile(fid: "/a&b.txt", name: "a&b.txt", size: 42, isDirectory: false, parentId: "/", token: cred.accountScope)])
+        XCTAssertEqual(cred.accountScope, WebDAVCredential(url: cred.url, username: "u", password: "rotated").accountScope)
+        XCTAssertNotEqual(cred.accountScope, WebDAVCredential(url: cred.url, username: "v", password: "p").accountScope)
         XCTAssertEqual(WebDAVResolver.quota(entries), DriveQuota(used: 1000, total: 10000))
         XCTAssertNil(WebDAVResolver.quota([WebDAVEntry(href: "/")]))
     }

@@ -11,6 +11,7 @@ struct RuleSourcesView: View {
     @State private var progress: String?
     @State private var operation: Task<Void, Never>?
     @State private var reset = false
+    @State private var summary: String?
 
     var body: some View {
         Group {
@@ -23,14 +24,19 @@ struct RuleSourcesView: View {
                 } else { Text("订阅已移除，已安装的版本仍保留。") }
             } else {
                 Section("订阅") {
+                    Button("检查全部订阅更新", systemImage: "arrow.triangle.2.circlepath") { refreshAll() }
+                        .disabled(operation != nil)
+                    if let summary { Text(summary).font(.footnote).foregroundStyle(.secondary) }
                     ForEach(app.ruleCatalog.feeds) { source in
                         NavigationLink {
                             RuleLibraryView(page: .feed(source.id))
                         } label: {
                             let count = Set(source.offers.map(\.id)).count
-                            let status = source.date.map { "\(count) 个候选源 · \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "尚未刷新"
+                            let updates = source.updates(for: app.rules.entries).count
+                            let status = source.date.map { "\(count) 个候选源 · \($0.formatted(date: .abbreviated, time: .shortened))" } ?? (source.isOfficial ? "随应用提供 · \(count) 个候选源" : "尚未刷新")
                             HubRow(source.isOfficial ? "checkmark.seal" : "globe",
-                                   source.isOfficial ? "澜取固定源" : (URL(string: source.id)?.host ?? "用户订阅"), status)
+                                   source.isOfficial ? "澜取固定源" : (URL(string: source.id)?.host ?? "用户订阅"),
+                                   updates > 0 ? "\(updates) 个可更新 · " + status : status)
                         }.accessibilityIdentifier(source.isOfficial ? "sources.official" : "sources.custom")
                     }
                 }.paperRow()
@@ -81,11 +87,15 @@ struct RuleSourcesView: View {
                     Button("移除订阅", role: .destructive) { apply { try app.ruleCatalog.remove(source.id) } }
                 }
             }
+            let updates = source.updates(for: app.rules.entries)
+            if !updates.isEmpty {
+                Text("\(updates.count) 个更新待审阅").font(.subheadline).foregroundStyle(.tint)
+            }
             ForEach(source.offers, id: \.versionID) { item in
                 DisclosureGroup {
                     offer(item, source: source)
                 } label: {
-                    LabeledContent(item.name, value: "v\(item.version)")
+                    LabeledContent(item.name, value: updates.contains(item) ? "更新至 v\(item.version)" : "v\(item.version)")
                 }
             }
         }
@@ -115,6 +125,27 @@ struct RuleSourcesView: View {
                     }
                 }.disabled(app.rules.loadError != nil)
             }
+        }
+    }
+
+    @MainActor private func refreshAll() {
+        summary = nil
+        let feeds = app.ruleCatalog.feeds
+        start("读取清单") {
+            var failures: [String] = []
+            for (i, feed) in feeds.enumerated() {
+                try Task.checkCancellation()
+                progress = "检查订阅 \(i + 1)/\(feeds.count)"
+                do { try await app.ruleCatalog.refresh(feed.id) }
+                catch {
+                    try Task.checkCancellation()
+                    let name = feed.isOfficial ? "澜取固定源" : (URL(string: feed.id)?.host ?? "订阅")
+                    failures.append(name + " · " + error.localizedDescription)
+                }
+            }
+            let count = app.ruleCatalog.feeds.reduce(0) { $0 + $1.updates(for: app.rules.entries).count }
+            summary = "成功刷新 \(feeds.count - failures.count)/\(feeds.count) · 当前清单有 \(count) 个更新"
+            if !failures.isEmpty { message = failures.joined(separator: "\n") + "\n失败的订阅已保留原缓存。" }
         }
     }
 
