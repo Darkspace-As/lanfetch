@@ -476,10 +476,15 @@ extension AppModel {
             reader.add(samples)
             guard reader.startReading() else { throw CloudnError("无法启动轨道读取") }
             var count = 0
+            var empty = 0
             while let sample = samples.copyNextSampleBuffer() {
-                count += CMSampleBufferGetNumSamples(sample)
+                if CMSampleBufferGetNumSamples(sample) == 0 { empty += 1 }
+                else if CMSampleBufferGetTotalSampleSize(sample) > 0 { count += CMSampleBufferGetNumSamples(sample) }
             }
             guard reader.status == .completed, count > 1 else { throw CloudnError("轨道无有效样本") }
+            let leaf = type == .video ? "LFDash.video" : "LFDash.audio"
+            let report = FileManager.default.temporaryDirectory.appendingPathComponent(leaf)
+            try Data("\(count) \(empty)".utf8).write(to: report, options: .atomic)
         }
         // A video-only source must not pass the two-track merger.
         let test = FileManager.default.temporaryDirectory.appendingPathComponent("invalid-dash.mp4")
@@ -620,6 +625,7 @@ extension AppModel {
         if args.contains("-LanFetchPublicPauseCheck") || args.contains("-LanFetchPublicRangeCheck") {
             let resuming = args.contains("-LanFetchPublicRangeCheck")
             if !resuming { TransferEvidence.shared.start() }
+            localProof(resuming ? "PublicRange.launch" : "PublicPause.launch", "ready")
             Task { await checkSystemTransfer(resuming: resuming, online: true) }
             return
         }

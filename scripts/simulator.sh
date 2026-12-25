@@ -150,7 +150,7 @@ if not proof.is_file() or (name != "Pause" and not path.is_file()):
         events = json.loads((root / "Library/Caches/download-verification.json").read_bytes())["entries"]
         print("Bili steps", [(e["stage"], e.get("bytes"), e.get("status")) for e in events])
         codes = ["视频轨读取失败", "未读取到音轨", "音视频时间范围不重叠", "音视频合并失败",
-                 "合并结果缺少有效音视频轨道", "合轨结果无法读取", "合轨后未读到有效媒体样本",
+                 "合并结果缺少有效音视频轨道", "合轨结果无法读取", "合轨后未读到有效媒体样本", "无法启动合轨校验",
                  "当前平台不支持音视频合并", "连接提前断开", "音频分轨", "视频分轨"]
         if log.exists():
             delta = log.read_bytes()[offset:].decode(errors="replace")
@@ -192,6 +192,10 @@ else:
     assert proof.read_text() == "ok"
     if name == "Bili":
         assert b"ftyp" in path.read_bytes()[:24]
+        for track in ("video", "audio"):
+            samples, empty = map(int, (tmp / ("LFDash." + track)).read_text().split())
+            assert samples > 1 and empty >= 0
+            print("Verified AVFoundation", track, samples, "samples, timing-only buffers", empty)
         print("Verified AVFoundation MP4 duration, audio and video samples and rejected absent audio", path.stat().st_size)
     elif name == "XHS":
         assert path.read_bytes() == pathlib.Path("CloudnKit/Tests/Server/silent.mp4").read_bytes()
@@ -221,7 +225,23 @@ PY
     # Public source archive with a pinned digest. Never run or unpack it.
     # The first task and the restored task must have the same single range.
     for stage in Pause Range; do
-      xcrun simctl launch "$device" io.github.darkspace-as.lanfetch "-LanFetchPublic${stage}Check"
+      # A background completion may have relaunched the app without test
+      # arguments. Only repeat a launch when the requested test never started.
+      marker="$container/tmp/Public${stage}.launch"
+      for attempt in 1 2; do
+        xcrun simctl launch --terminate-running-process "$device" io.github.darkspace-as.lanfetch "-LanFetchPublic${stage}Check"
+        for second in {1..50}; do
+          [[ -s "$marker" ]] && break
+          sleep 1
+        done
+        [[ -s "$marker" ]] && break
+        echo "::warning::$family public $stage launch $attempt did not enter the requested check"
+      done
+      if [[ ! -s "$marker" ]]; then
+        echo "::error::$family public $stage failed to start"
+        missed=1
+        break
+      fi
       if python3 - "$container" "$stage" <<'PY'
 import hashlib, json, pathlib, sys, time
 root, stage = pathlib.Path(sys.argv[1]), sys.argv[2]

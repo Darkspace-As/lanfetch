@@ -64,8 +64,18 @@ enum MediaTools {
             guard reader.canAdd(samples) else { throw MergeError("合轨结果无法读取") }
             reader.add(samples)
             defer { reader.cancelReading() }
-            guard reader.startReading(), let first = samples.copyNextSampleBuffer(),
-                  CMSampleBufferGetNumSamples(first) > 0 else {
+            guard reader.startReading() else { throw MergeError("无法启动合轨校验，已保留原始分轨") }
+            // An edit list can start with a timing-only buffer (zero samples).
+            // Read up to the first payload on each track, not just the first buffer.
+            var foundPayload = false
+            while let buffer = samples.copyNextSampleBuffer() {
+                try Task.checkCancellation()
+                if CMSampleBufferGetNumSamples(buffer) > 0, CMSampleBufferGetTotalSampleSize(buffer) > 0 {
+                    foundPayload = true
+                    break
+                }
+            }
+            guard foundPayload, reader.status != .failed else {
                 throw MergeError("合轨后未读到有效媒体样本，已保留原始分轨")
             }
         }
