@@ -113,6 +113,40 @@ final class BackgroundHandoffTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: engine.fileURL(for: item)!), expected(size))
     }
 
+    func testPartialSystemQueueRecoveryAndStaleCallback() async throws {
+        let engine = makeEngine(connections: 4)
+        await engine.setHandOffPieceSize(524288)
+        let size = 4 * 1024 * 1024 + 101
+        let id = await engine.enqueue(DownloadRequest(url: "\(server!)/file/\(size)?slow=1", fileName: "partial.bin"))
+        try await waitStarted(engine, id)
+        let jobs = await engine.handOffToBackground()
+        let first = try XCTUnwrap(jobs.first)
+        XCTAssertGreaterThan(jobs.count, 1)
+        XCTAssertNotNil(first.generation)
+        let reopened = makeEngine(connections: 4)
+        let missing = await reopened.reconcileSystemTransfers([first.taskDescription])
+        XCTAssertEqual(Set(missing), Set(jobs.dropFirst()))
+        let oldID = UUID().uuidString
+        let stale = first.taskDescription.replacingOccurrences(of: try XCTUnwrap(first.generation).uuidString, with: oldID)
+        let failed = await reopened.systemTaskFailed(stale)
+        XCTAssertFalse(failed)
+        let pending = await reopened.snapshot().first { $0.id == id }
+        let (status, path, tag, range) = try await simulate(first)
+        _ = await reopened.applyBackgroundChunk(itemId: id, chunkIndex: first.chunkIndex, offset: first.offset, end: first.end,
+                                               status: status, file: path, etag: tag, contentRange: range, taskDescription: stale)
+        let after = await reopened.snapshot().first { $0.id == id }
+        XCTAssertEqual(after?.receivedBytes, pending?.receivedBytes)
+        XCTAssertTrue(after?.backgrounded == true)
+        for job in [first] + missing {
+            let (status, path, tag, range) = try await simulate(job)
+            let ok = await reopened.applyBackgroundChunk(itemId: id, chunkIndex: job.chunkIndex, offset: job.offset,
+                end: job.end, status: status, file: path, etag: tag, contentRange: range, taskDescription: job.taskDescription)
+            XCTAssertTrue(ok)
+        }
+        let item = try await wait(reopened, id, for: .completed)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(reopened.fileURL(for: item))), expected(size))
+    }
+
     func testRelaunchKeepsBackgroundedAndReconciles() async throws {
         var engine: DownloadEngine? = makeEngine(connections: 4)
         let size = 6 * 1024 * 1024

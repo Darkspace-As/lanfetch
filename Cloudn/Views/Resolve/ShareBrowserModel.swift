@@ -23,6 +23,7 @@ final class ShareBrowserModel: Hashable, Identifiable {
     private(set) var loading = false
     private(set) var errorMessage: String?
     private(set) var needsPassword = false
+    private(set) var needs115Login = false
     var selecting = false
     var selection = Set<String>()
     private(set) var busyFileIds = Set<String>()
@@ -48,7 +49,7 @@ final class ShareBrowserModel: Hashable, Identifiable {
         #if DEBUG
         #if targetEnvironment(simulator)
         if share.platform == .pan115, ProcessInfo.processInfo.arguments.contains("-LanFetch115Check") {
-            return Pan115Resolver(credentials: NoCredentials(), apiBase: "http://127.0.0.1:8765")
+            return Pan115Resolver(credentials: app.accounts.vault, apiBase: "http://127.0.0.1:8765")
         }
         #endif
         // 截图模式：换成本地演示数据（见 ScreenshotMode.swift）
@@ -94,6 +95,7 @@ final class ShareBrowserModel: Hashable, Identifiable {
         loading = true
         errorMessage = nil
         needsPassword = false
+        needs115Login = false
         defer {
             opening = false
             loading = false
@@ -105,6 +107,7 @@ final class ShareBrowserModel: Hashable, Identifiable {
             app.bookmarks.record(title: s.title, text: sourceText, source: share.platform.displayName)
             try await load(s.rootId)
         } catch {
+            needs115Login = share.platform == .pan115 && (error as? CloudnError)?.code == 990001
             let message = error.localizedDescription
             needsPassword = message.contains("提取码") || message.contains("密码") || message.contains("访问码") || message.contains("passcode")
             errorMessage = message
@@ -112,8 +115,6 @@ final class ShareBrowserModel: Hashable, Identifiable {
     }
 
     /// 分享本身已失效（过期、被取消、不存在、被删除）：打开时就失败，重试没有意义。网络之类的错误不算
-    var needs115Login: Bool { share.platform == .pan115 && errorMessage?.contains("登录已过期") == true }
-
     var linkInvalid: Bool {
         if needs115Login { return false }
         guard session == nil, !needsPassword, let message = errorMessage else { return false }
@@ -122,10 +123,26 @@ final class ShareBrowserModel: Hashable, Identifiable {
 
     func retry(with newPwd: String) async {
         pwd = newPwd
+        selection = []
+        crumbs = []
         files = []
         session = nil
         cache = [:]
         await open()
+    }
+
+    /// A new account session starts at the root. Never reuse an unverified
+    /// folder or select a different file with the same display name.
+    func reopenAfterLogin(path: [Crumb]) async -> Bool {
+        await retry(with: pwd)
+        guard errorMessage == nil, session != nil else { return false }
+        for crumb in path {
+            guard !Task.isCancelled,
+                  let folder = files.first(where: { $0.isDirectory && $0.fid == crumb.id && $0.name == crumb.name }) else { return false }
+            await enter(folder)
+            guard errorMessage == nil else { return false }
+        }
+        return !Task.isCancelled
     }
 
     private func load(_ dir: String, force: Bool = false) async throws {
@@ -166,11 +183,15 @@ final class ShareBrowserModel: Hashable, Identifiable {
         let dir = currentDir
         loading = true
         errorMessage = nil
+        needs115Login = false
         do {
             try await load(dir, force: force)
         } catch {
             // 已切到别的目录：旧目录的错误不显示
-            if dir == currentDir { errorMessage = error.localizedDescription }
+            if dir == currentDir {
+                errorMessage = error.localizedDescription
+                needs115Login = share.platform == .pan115 && (error as? CloudnError)?.code == 990001
+            }
         }
         // 已切到别的目录：加载状态交给新目录那次去收
         if dir == currentDir { loading = false }

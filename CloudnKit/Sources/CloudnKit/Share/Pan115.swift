@@ -132,13 +132,18 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
         if !code.isEmpty { url += "&receive_code=\(code.formEncoded)" }
         let ua = await clientUA()
         let r = try await client.send(.get(url, headers: headers(cookie: cookie, referer: Self.shareReferer(shareCode, code), ua: ua)))
+        if r.status == 401 { throw CloudnError("115 登录已过期，请重新登录", code: 990001) }
         guard let json = r.json, json.isObject else { throw CloudnError("响应解析失败（HTTP \(r.status)）") }
         try Self.check(json, fallback: "获取下载链接失败")
         let data = json["data"]
         let link = data["file_url_302"].string.nilIfBlank ?? data["file_url"].string.nilIfBlank ?? data["url"]["url"].string
         guard !link.isEmpty else { throw CloudnError("115 未返回下载链接") }
-        return DownloadLink(fileName: file.name, url: link, size: Int64(data["fs"].string) ?? file.size,
-                            headers: downloadHeaders(login: cookie, cdn: Self.cdnCookie(r.header("Set-Cookie")), ua: ua))
+        let reported = Int64(data["fs"].string) ?? 0
+        if reported > 0, file.size > 0, reported != file.size {
+            throw CloudnError("分享文件大小已变化，请刷新列表后重新选择")
+        }
+        return DownloadLink(fileName: file.name, url: link, size: reported > 0 ? reported : file.size,
+                            headers: Self.downloadHeaders(for: link, login: cookie, cdn: Self.cdnCookie(r.header("Set-Cookie")), ua: ua))
     }
 
     /// 转存到「澜取临时转存/tr_<唯一>」→ 按文件名认领 pickcode → 电脑端接口取链；cleanupToken 交给下载完成后清理
@@ -231,6 +236,7 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
         let url = "https://proapi.115.com/app/chrome/downurl?t=\(Int64(Date().timeIntervalSince1970))"
         let r = try await client.send(.postForm(url, [("data", Pan115Crypto.encode(payload, key: key))],
                                                 headers: headers(cookie: cookie, referer: Self.referer, ua: ua)))
+        if r.status == 401 { throw CloudnError("115 登录已过期，请重新登录", code: 990001) }
         guard let json = r.json, json.isObject else { throw CloudnError("响应解析失败（HTTP \(r.status)）") }
         try Self.check(json, fallback: "获取下载链接失败")
         guard let plain = Pan115Crypto.decode(json["data"].string, key: key), let decoded = JSON(text: plain),
@@ -240,7 +246,7 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
         let link = info["url"]["url"].string
         guard !link.isEmpty else { throw CloudnError("115 电脑端接口未返回下载链接") }
         return DownloadLink(fileName: info["file_name"].string, url: link, size: info["file_size"].int64,
-                            headers: downloadHeaders(login: cookie, cdn: Self.cdnCookie(r.header("Set-Cookie")), ua: ua))
+                            headers: Self.downloadHeaders(for: link, login: cookie, cdn: Self.cdnCookie(r.header("Set-Cookie")), ua: ua))
     }
 
     // MARK: 请求
@@ -266,8 +272,14 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
         return h
     }
 
-    private func downloadHeaders(login: String, cdn: String?, ua: String) -> [String: String] {
-        let cookie = [login, cdn ?? ""].filter { !$0.isEmpty }.joined(separator: "; ")
+    /// The account cookie belongs to 115.com. A separate storage origin
+    /// gets only the object ticket returned by the authorized API.
+    static func downloadHeaders(for link: String, login: String, cdn: String?, ua: String) -> [String: String] {
+        let target = URL(string: link)
+        let domain = target?.host?.lowercased() ?? ""
+        let sendAccount = target?.scheme?.lowercased() == "https" &&
+            (domain == "115.com" || domain.hasSuffix(".115.com"))
+        let cookie = [sendAccount ? login : "", cdn ?? ""].filter { !$0.isEmpty }.joined(separator: "; ")
         var h = ["User-Agent": ua, "Referer": Self.referer]
         if !cookie.isEmpty { h["Cookie"] = cookie }
         return h
@@ -275,12 +287,14 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
 
     private func get(_ url: String, cookie: String, referer: String = Pan115Resolver.referer) async throws -> JSON {
         let r = try await client.send(.get(url, headers: headers(cookie: cookie, referer: referer)))
+        if r.status == 401 { throw CloudnError("115 登录已过期，请重新登录", code: 990001) }
         guard let json = r.json, json.isObject else { throw CloudnError("响应解析失败（HTTP \(r.status)）") }
         return json
     }
 
     private func post(_ url: String, _ fields: [(String, String)], cookie: String) async throws -> JSON {
         let r = try await client.send(.postForm(url, fields, headers: headers(cookie: cookie, referer: Self.referer)))
+        if r.status == 401 { throw CloudnError("115 登录已过期，请重新登录", code: 990001) }
         guard let json = r.json, json.isObject else { throw CloudnError("响应解析失败（HTTP \(r.status)）") }
         return json
     }
@@ -330,7 +344,7 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
             let pair = entry.substringBefore(";").trimmed
             guard let eq = pair.firstIndex(of: "="), eq != pair.startIndex else { continue }
             let name = pair[..<eq].lowercased()
-            if ["expires", "path", "domain", "max-age", "samesite"].contains(name) { continue }
+            if ["expires", "path", "domain", "max-age", "samesite", "uid", "cid", "seid", "k_id"].contains(name) { continue }
             if fallback == nil { fallback = pair }
             if let path = Rx(#"(?:^|[;\s])path=([^;]+)"#, ignoreCase: true).first(in: entry)?.trimmed, !path.isEmpty, path != "/" {
                 return pair
@@ -343,7 +357,7 @@ public final class Pan115Resolver: ShareResolver, @unchecked Sendable {
 
     static func check(_ json: JSON, fallback: String) throws {
         guard !ok(json) else { return }
-        let errno = json.has("errno") ? json["errno"].int : json["errNo"].int
+        let errno = json.has("errno") ? json["errno"].int : (json.has("errNo") ? json["errNo"].int : json["errcode"].int)
         let message: String
         switch errno {
         case 990001: message = "115 登录已过期，请到「平台」页重新登录"
@@ -587,6 +601,7 @@ extension Pan115Resolver: DriveManager {
         let ua = await clientUA()
         let url = apiBase + "/files/download?pickcode=\(file.token.formEncoded)"
         let r = try await client.send(.get(url, headers: headers(cookie: cookie, referer: Self.referer, ua: ua)))
+        if r.status == 401 { throw CloudnError("115 登录已过期，请重新登录", code: 990001) }
         guard let json = r.json, json.isObject else { throw CloudnError("响应解析失败（HTTP \(r.status)）") }
         try Self.check(json, fallback: "获取下载链接失败")
         let data = json["data"]
@@ -594,7 +609,7 @@ extension Pan115Resolver: DriveManager {
         guard !link.isEmpty else { throw CloudnError("115 未返回下载链接") }
         let size = data["file_size"].int64
         return DownloadLink(fileName: file.name, url: link, size: size > 0 ? size : file.size,
-                            headers: downloadHeaders(login: cookie, cdn: Self.cdnCookie(r.header("Set-Cookie")), ua: ua))
+                            headers: Self.downloadHeaders(for: link, login: cookie, cdn: Self.cdnCookie(r.header("Set-Cookie")), ua: ua))
     }
 
     // MARK: 请求体 / 解析
@@ -802,6 +817,7 @@ extension Pan115Resolver: DriveUploader {
         var h = headers(cookie: cookie, referer: Self.referer, ua: ua)
         h.append(("Content-Type", "application/x-www-form-urlencoded"))
         let r = try await client.send(HTTPRequest(url: Self.uploadInfoURL, method: "POST", headers: h, body: Data()))
+        if r.status == 401 { throw CloudnError("115 登录已过期，请重新登录", code: 990001) }
         guard let json = r.json, json.isObject else { throw CloudnError("响应解析失败（HTTP \(r.status)）") }
         return try Self.parseUploadInfo(json)
     }

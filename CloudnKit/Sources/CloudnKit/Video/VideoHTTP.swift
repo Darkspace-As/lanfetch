@@ -60,6 +60,11 @@ public enum VideoHTTP {
 
     /// 直链统一 https（小红书/微博会给明文或协议相对地址，iOS ATS 会直接拒绝 http）
     public static func secureURL(_ url: String) -> String {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-LanFetchXHSCheck") && url == "http://127.0.0.1:8765/lf-note.mp4" { return url }
+        if ProcessInfo.processInfo.arguments.contains("-LanFetchBiliCheck") &&
+            ["http://127.0.0.1:8765/lf-video.m4s", "http://127.0.0.1:8765/lf-audio.m4s"].contains(url) { return url }
+        #endif
         if url.hasPrefix("//") { return "https:" + url }
         if url.hasPrefix("http://") { return "https://" + url.dropFirst("http://".count) }
         return url

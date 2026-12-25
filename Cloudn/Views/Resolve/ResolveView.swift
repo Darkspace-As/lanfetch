@@ -236,7 +236,11 @@ struct ResolveView: View {
                         return
                     }
                 }
-                open(text: retry.text)
+                // Stay on the native route selected before signing in. A subscription
+                // refreshed in the meantime must not receive the signed note URL.
+                input = retry.text
+                pwd = ""
+                route(ignoreRules: true, resumedNote: retry.note, afterLogin: true)
             }) { LoginSheet(kind: $0) }
             .sheet(isPresented: $showBookmarks, onDismiss: {
                 guard let text = bookmarkToOpen else { return }
@@ -775,7 +779,7 @@ struct ResolveView: View {
     private func submit() { route(ignoreRules: false) }
     private func continueNative() { route(ignoreRules: true) }
 
-    private func route(ignoreRules: Bool) {
+    private func route(ignoreRules: Bool, resumedNote: DetectedVideoLink? = nil, afterLogin: Bool = false) {
         guard !app.downloads.engine.stateLocked else {
             app.show("任务存档暂不可用，请解锁设备后重启澜取。原存档已保留。", error: true)
             return
@@ -834,7 +838,8 @@ struct ResolveView: View {
             var source = trimmed
             if let p = effectivePwd, !p.isEmpty, ShareLinkParser.parse(source)?.pwd != p { source += " 提取码：\(p)" }
             shareModel = ShareBrowserModel(app: app, share: share, pwd: effectivePwd, sourceText: source)
-        case .video(let link):
+        case .video(let original):
+            let link = resumedNote ?? original
             let text = input
             let progress = CollectionProgress()
             collectProgress = progress
@@ -857,7 +862,7 @@ struct ResolveView: View {
                     }
                 }
                 do {
-                    let result = try await CollectionProgress.$current.withValue(progress) { try await parseVideo(link) }
+                    let result = try await CollectionProgress.$current.withValue(progress) { try await parseVideo(link, refresh: afterLogin) }
                     try Task.checkCancellation()
                     guard !result.medias.isEmpty || !result.entries.isEmpty else { throw CloudnError("没有解析到可下载的媒体") }
                     app.bookmarks.record(title: result.title.isEmpty ? result.platform.displayName : result.title,
@@ -874,6 +879,18 @@ struct ResolveView: View {
                     // 专门的解析失败时，退一步用网页嗅探试试（短链展开到不支持的页面时，嗅探展开后的地址）；
                     // 需要登录 / 登录已失效的平台，同时给出「去登录」
                     guard !Task.isCancelled else { throw error }
+                    if link.platform == .xiaohongshu, let issue = error as? VideoParseError, issue.requiresLogin {
+                        guard !afterLogin else {
+                            app.show("小红书仍要求登录，请检查账号及笔记访问权限后重试", error: true)
+                            return
+                        }
+                        let expanded = issue.sniffURL.flatMap { VideoLinkParser.parse($0) }
+                        let note = expanded?.platform == .xiaohongshu && expanded?.kind == "note" ? expanded : nil
+                        loginRetry = LoginRetry(text: text, kind: .xiaohongshu,
+                                                stamp: app.accounts.list(.xiaohongshu).first?.updatedAt, note: note)
+                        loginKind = .xiaohongshu
+                        return
+                    }
                     let message = error.localizedDescription
                     let sniffURL = (error as? VideoParseError)?.sniffURL ?? link.url
                     sniffOffer = SniffOffer(url: sniffURL, message: message, text: text,
@@ -944,13 +961,13 @@ struct ResolveView: View {
         }
     }
 
-    private func parseVideo(_ link: DetectedVideoLink) async throws -> VideoParseResult {
+    private func parseVideo(_ link: DetectedVideoLink, refresh: Bool) async throws -> VideoParseResult {
         #if DEBUG
         // 截图模式：解析中 / 解析失败等状态用演示结果（见 ScreenshotMode.swift）
         if let demo = try await ScreenshotMode.parse(link) { return demo }
         #endif
         let key = ParseCache.key(for: link, accounts: app.accounts)
-        if let cached = ParseCache.shared.result(for: key) {
+        if !refresh, let cached = ParseCache.shared.result(for: key) {
             Log.info("解析\(link.platform.displayName)：用 10 分钟内的上次结果")
             return cached
         }
@@ -1191,6 +1208,7 @@ private struct LoginRetry {
     let text: String
     let kind: AccountKind
     let stamp: Date?
+    var note: DetectedVideoLink? = nil
 }
 
 /// 解析失败后的嗅探提议

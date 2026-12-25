@@ -4,6 +4,9 @@ import Foundation
 import Observation
 import SwiftUI
 import UIKit
+#if DEBUG && targetEnvironment(simulator)
+import AVFoundation
+#endif
 
 enum AppTab: String, CaseIterable, Hashable {
     case resolve = "首页", downloads = "任务", platforms = "平台", plugins = "插件", settings = "设置"
@@ -421,7 +424,14 @@ final class AppModel {
 
     /// 后台执行时间用完：暂停仍在前台下载的任务，干净落盘后再交还系统
     private func suspendForegroundTransfers() async {
-        suspendedIds += await downloads.engine.pauseForegroundForSuspension()
+        let paused = await downloads.engine.pauseForegroundForSuspension()
+        if Task.isCancelled {
+            // Returning to the foreground may have raced with the actor hop.
+            await downloads.engine.endSuspension()
+            await downloads.engine.resume(paused)
+            return
+        }
+        suspendedIds += paused
         endBackgroundTask()
     }
 
@@ -436,6 +446,73 @@ final class AppModel {
 
 #if DEBUG && targetEnvironment(simulator)
 extension AppModel {
+    private func localProof(_ leaf: String, _ value: String) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(leaf)
+        try? Data(value.utf8).write(to: url, options: .atomic)
+    }
+
+    private static func checkMergedFile(_ url: URL) async throws {
+        let asset = AVURLAsset(url: url)
+        let duration = try await asset.load(.duration)
+        guard abs(duration.seconds - 2) < 0.15 else { throw CloudnError("时长不符") }
+        for type in [AVMediaType.video, .audio] {
+            let tracks = try await asset.loadTracks(withMediaType: type)
+            guard tracks.count == 1, let track = tracks.first else { throw CloudnError("轨道数量不符") }
+            let reader = try AVAssetReader(asset: asset)
+            let samples = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+            guard reader.canAdd(samples) else { throw CloudnError("无法读取轨道") }
+            reader.add(samples)
+            guard reader.startReading() else { throw CloudnError("无法启动轨道读取") }
+            var count = 0
+            while let sample = samples.copyNextSampleBuffer() {
+                count += CMSampleBufferGetNumSamples(sample)
+            }
+            guard reader.status == .completed, count > 1 else { throw CloudnError("轨道无有效样本") }
+        }
+        // A video-only source must not pass the two-track merger.
+        let test = FileManager.default.temporaryDirectory.appendingPathComponent("invalid-dash.mp4")
+        let video = FileManager.default.temporaryDirectory.appendingPathComponent("only-video.m4s")
+        let (data, _) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:8765/lf-video.m4s")!)
+        try data.write(to: video)
+        defer { try? FileManager.default.removeItem(at: video) }
+        do {
+            try await MediaTools.merger(video, video, test)
+            throw CloudnError("不应发布静音成品")
+        } catch is MediaTools.MergeError {
+            guard !FileManager.default.fileExists(atPath: test.path), try Data(contentsOf: video) == data else {
+                throw CloudnError("失败后未保留分轨")
+            }
+        }
+    }
+
+    private func checkSystemTransfer(resuming: Bool) async {
+        guard settings.acceptedNotice else { return }
+        let engine = downloads.engine
+        let address = "http://127.0.0.1:8765/file/9437231?slow=1"
+        // Wait for applicationDidBecomeActive before requesting a system handoff.
+        try? await Task.sleep(for: .seconds(2))
+        if resuming {
+            guard let item = await engine.snapshot().first(where: { $0.request.url == address }),
+                  item.status == .paused, item.receivedBytes > 0, item.chunks.first?.validator != nil else { return }
+            localProof("LFRange.restored", String(item.receivedBytes))
+            background.submit(await engine.enterBackground())
+            await engine.resume(item.id)
+        } else {
+            let id = await engine.enqueue(DownloadRequest(url: address, fileName: "LFRange.bin"))
+            for _ in 0..<300 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let item = await engine.snapshot().first(where: { $0.id == id }),
+                      item.receivedBytes > 0, item.status == .running else { continue }
+                await engine.pause(id)
+                guard let paused = await engine.snapshot().first(where: { $0.id == id }),
+                      paused.receivedBytes > 0, paused.receivedBytes < 9_437_231, paused.status == .paused,
+                      paused.chunks.first?.validator != nil else { return }
+                localProof("LFRange.paused", String(paused.receivedBytes))
+                return
+            }
+        }
+    }
+
     /// 默认只使用回环。独立的显式源测试仅使用审核过的固定包与公开样例，不接收外部 URL 参数。
     func runLocalDownloadCheckIfRequested() {
         if ProcessInfo.processInfo.arguments.contains("-LanFetchDAVCheck") {
@@ -458,10 +535,50 @@ extension AppModel {
             }
             return
         }
-        if ProcessInfo.processInfo.arguments.contains("-LanFetch115Check") {
-            guard settings.acceptedNotice, !accounts.isLoggedIn(.pan115) else { return }
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-LanFetch115Check") || args.contains("-LanFetchXHSCheck") {
+            let kind: AccountKind = args.contains("-LanFetch115Check") ? .pan115 : .xiaohongshu
+            guard settings.acceptedNotice, !accounts.isLoggedIn(kind) else { return }
             selectedTab = .resolve
-            pendingInput = "https://115cdn.com/s/sw12345678 接收码 abc1"
+            let file = kind == .pan115 ? "fixture.bin" : "LFNote.mp4"
+            pendingInput = kind == .pan115
+                ? "https://115cdn.com/s/sw76543210 接收码 abc1"
+                : "https://www.xiaohongshu.com/explore/1234567890abcdef12345678?xsec_token=lf%2Bsample"
+            Task {
+                for _ in 0..<120 {
+                    try? await Task.sleep(for: .seconds(1))
+                    let items = await downloads.engine.snapshot().filter { $0.request.fileName == file }
+                    guard items.count == 1, let item = items.first, item.status == .completed,
+                          accounts.isLoggedIn(kind) else { continue }
+                    await accounts.logout(kind)
+                    guard !accounts.isLoggedIn(kind) else { return }
+                    localProof(file + ".login", "ok")
+                    return
+                }
+            }
+            return
+        }
+        if args.contains("-LanFetchBiliCheck") {
+            guard settings.acceptedNotice, !accounts.isLoggedIn(.bilibili) else { return }
+            selectedTab = .resolve
+            pendingInput = "https://www.bilibili.com/video/BV1LF1234567"
+            Task {
+                for _ in 0..<100 {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard let item = await downloads.engine.snapshot().first(where: { $0.request.fileName == "LFDash.mp4" }),
+                          case .dash = item.request.kind, item.status == .completed,
+                          let url = downloads.engine.fileURL(for: item) else { continue }
+                    do {
+                        try await Self.checkMergedFile(url)
+                        localProof("LFDash.mp4.merge", "ok")
+                    } catch { localProof("LFDash.mp4.merge", "invalid") }
+                    return
+                }
+            }
+            return
+        }
+        if args.contains("-LanFetchPauseCheck") || args.contains("-LanFetchRangeCheck") {
+            Task { await checkSystemTransfer(resuming: args.contains("-LanFetchRangeCheck")) }
             return
         }
         if ProcessInfo.processInfo.arguments.contains("-LanFetchSourceCheck") {

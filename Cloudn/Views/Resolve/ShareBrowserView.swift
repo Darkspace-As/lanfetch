@@ -17,6 +17,7 @@ struct ShareBrowserView: View {
     @State private var loginKind: AccountKind?
     /// 弹出登录页前主账号的保存时间：关掉登录页时据此判断是否真的（重新）登录了
     @State private var loginStamp: Date?
+    @State private var loginPath: [Crumb] = []
     @State private var textPreview: TextPreviewItem?
     /// 正在预览的文件取到的直链：可能是临时转存，预览关闭后清理
     @State private var previewLink: DownloadLink?
@@ -104,14 +105,18 @@ struct ShareBrowserView: View {
             // 真的登录了才换登录态重新打开；直接关掉登录页不重开（重开会回到分享根目录）
             guard let kind = model.share.platform.accountKind, app.accounts.isLoggedIn(kind),
                   app.accounts.list(kind).first?.updatedAt != loginStamp else { return }
+            let path = loginPath
             Task {
-                await model.retry(with: model.pwd)
+                guard await model.reopenAfterLogin(path: path) else {
+                    app.show(model.errorMessage ?? "原目录已变化，请重新选择文件", error: true)
+                    return
+                }
                 if let previous, let file = model.files.first(where: {
                     $0.fid == previous.fid && $0.name == previous.name && !$0.isDirectory && $0.size == previous.size
                 }), !model.downloadNeedsLogin, !model.loginExpired {
                     download(file, afterLogin: true)
                 } else if previous != nil { app.show("已重新登录，请确认文件后继续", error: true) }
-                else if model.share.platform == .pan115 && !model.needs115Login { trySingleFile() }
+                else if model.share.platform == .pan115 { trySingleFile(afterLogin: true) }
             }
         }) { LoginSheet(kind: $0) }
     }
@@ -416,14 +421,17 @@ struct ShareBrowserView: View {
         .card()
     }
 
-    private func trySingleFile() {
-        if model.needs115Login, !attemptedAuto, !Task.isCancelled { presentLogin(); return }
+    private func trySingleFile(afterLogin: Bool = false) {
+        if model.needs115Login, !attemptedAuto, !afterLogin, !Task.isCancelled {
+            presentLogin()
+            return
+        }
         guard !Task.isCancelled, !attemptedAuto, model.crumbs.isEmpty,
               model.files.count == 1, let file = model.files.first, !file.isDirectory,
               model.errorMessage == nil, UserDefaults.standard.object(forKey: "resolve.singleShare") as? Bool != false,
               app.downloads.shareFiles[model.share.url]?[file.fid] == nil else { return }
         attemptedAuto = true
-        download(file)
+        download(file, afterLogin: afterLogin)
     }
 
     private func retry() {
@@ -591,6 +599,7 @@ struct ShareBrowserView: View {
 
     private func presentLogin() {
         guard let kind = model.share.platform.accountKind else { return }
+        loginPath = model.crumbs
         loginStamp = app.accounts.list(kind).first?.updatedAt
         loginKind = kind
     }

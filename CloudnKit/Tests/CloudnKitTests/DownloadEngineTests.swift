@@ -151,6 +151,107 @@ final class DownloadEngineTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: engine.downloadsDirectory.appendingPathComponent("bad.bin").path))
     }
 
+    func testAuthenticated115ChallengeToFile() async throws {
+        let credentials = MemoryCredentials()
+        let resolver = Pan115Resolver(credentials: credentials, apiBase: server)
+        let input = try XCTUnwrap(ShareLinkParser.parse("https://115cdn.com/s/sw76543210 接收码 abc1"))
+        let guest = try await resolver.openSession(input, pwd: nil)
+        let files = try await resolver.list(guest, dirId: guest.rootId)
+        let original = try XCTUnwrap(files.first)
+        do {
+            _ = try await resolver.downloadLink(guest, file: original)
+            XCTFail("guest access")
+        } catch let e as CloudnError { XCTAssertEqual(e.code, 990001) }
+        let cookie = "UID=lf-test; CID=lf-test; SEID=lf-test"
+        let name = await resolver.fetchNickname(cookie: cookie)
+        XCTAssertEqual(name, "Test")
+        await credentials.set(.pan115, cookie)
+        let authorized = try await resolver.openSession(input, pwd: nil)
+        let refreshed = try await resolver.list(authorized, dirId: authorized.rootId)
+        let file = try XCTUnwrap(refreshed.first { $0.fid == original.fid && $0.name == original.name && $0.size == original.size })
+        let link = try await resolver.downloadLink(authorized, file: file)
+        XCTAssertEqual(link.headers["Cookie"], "fixture=only")
+        XCTAssertNil(Pan115Resolver.cdnCookie("UID=private; Path=/"))
+        XCTAssertNil(Pan115Resolver.downloadHeaders(for: "https://115.com.invalid/file", login: cookie, cdn: nil, ua: "test")["Cookie"])
+        let engine = makeEngine()
+        let id = await engine.enqueue(DownloadRequest(url: link.url, headers: link.headers,
+                                                    fileName: link.fileName, expectedSize: link.size))
+        let item = try await wait(engine, id, for: .completed)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(engine.fileURL(for: item))), expected(4096))
+    }
+
+    #if DEBUG
+    func testAuthenticatedNotePreservesQueryWithoutSendingCookiesToMedia() async throws {
+        let note = try XCTUnwrap(VideoLinkParser.parse("https://www.xiaohongshu.com/explore/1234567890abcdef12345678?xsec_token=lf%2Bsample"))
+        let short = try XCTUnwrap(VideoLinkParser.parse("https://xhslink.com/o/LocalCheck"))
+        let parser = XiaohongshuParser(testOrigin: server)
+        do {
+            _ = try await parser.parse(note, cookie: "")
+            XCTFail("guest access")
+        } catch let e as VideoParseError {
+            let challenge = VideoParseService.attachExpandedSniffURL(e, original: short, resolved: note)
+            XCTAssertTrue(challenge.requiresLogin)
+            XCTAssertEqual(challenge.sniffURL, note.url)
+        }
+        let result = try await parser.parse(note, cookie: "web_session=lf-test")
+        let selected = try XCTUnwrap(result.automaticMedia(preferRecommended: true))
+        XCTAssertNil(selected.headers["Cookie"])
+        let engine = makeEngine()
+        let id = await engine.enqueue(result.downloadRequest(for: selected))
+        let item = try await wait(engine, id, for: .completed)
+        let data = try Data(contentsOf: XCTUnwrap(engine.fileURL(for: item)))
+        XCTAssertEqual(data, try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Server/silent.mp4")))
+        XCTAssertNoThrow(try XiaohongshuParser.checkAccess(status: 200, url: note.url + "&page=/login", html: ""))
+        XCTAssertThrowsError(try XiaohongshuParser.checkAccess(status: 429, url: note.url, html: "")) {
+            XCTAssertEqual(($0 as? VideoParseError)?.requiresLogin, false)
+        }
+    }
+    #endif
+
+    func testDashRejectsLoginPageAndKeepsVideo() async throws {
+        let engine = makeEngine()
+        let id = await engine.enqueue(DownloadRequest(url: server + "/lf-video.m4s", fileName: "no.mp4",
+                kind: .dash(audioURL: server + "/expired.mp4")))
+        let item = try await wait(engine, id, for: .failed)
+        XCTAssertEqual(item.phase, 1)
+        XCTAssertNil(item.outputPath)
+        XCTAssertTrue(item.errorMessage?.contains("登录页") == true)
+        let folder = base.appendingPathComponent("state/work/\(id.uuidString)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("video.m4s").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("audio.m4s").path))
+    }
+
+    func testDashMergeSuspensionAndMissingAudioAfterRelaunch() async throws {
+        let engine = makeEngine()
+        await engine.configure(merger: { _, _, _ in try await Task.sleep(nanoseconds: 30_000_000_000) }, onFinished: nil)
+        let id = await engine.enqueue(DownloadRequest(url: server + "/lf-video.m4s", fileName: "retry.mp4",
+                kind: .dash(audioURL: server + "/lf-audio.m4s")))
+        _ = try await wait(engine, id, for: .merging)
+        let ids = await engine.pauseForegroundForSuspension()
+        XCTAssertEqual(ids, [id])
+        let folder = base.appendingPathComponent("state/work/\(id.uuidString)")
+        let video = folder.appendingPathComponent("video.m4s")
+        let date = try video.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("audio.m4s"))
+        let reopened = makeEngine()
+        await reopened.configure(merger: { v, a, _ in
+            let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .deletingLastPathComponent().appendingPathComponent("Server")
+            guard try Data(contentsOf: v) == Data(contentsOf: source.appendingPathComponent("lf-video.m4s")),
+                  try Data(contentsOf: a) == Data(contentsOf: source.appendingPathComponent("lf-audio.m4s")) else {
+                throw CloudnError("invalid checkpoint")
+            }
+            throw CloudnError("intentional export failure")
+        }, onFinished: nil)
+        await reopened.resume(id)
+        let failed = try await wait(reopened, id, for: .failed)
+        XCTAssertEqual(failed.phase, 2)
+        XCTAssertTrue(failed.errorMessage?.contains("intentional export failure") == true)
+        XCTAssertNil(failed.outputPath)
+        XCTAssertEqual(try video.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, date)
+    }
+
     func test115SharePasswordListAndDownload() async throws {
         guard case .share(let input) = DetectedInput.detect("https://115cdn.com/s/sw12345678 接收码 abc1") else {
             return XCTFail("115 link")

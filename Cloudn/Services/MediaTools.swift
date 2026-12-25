@@ -7,20 +7,21 @@ import Photos
 enum MediaTools {
     /// B 站 DASH 合轨：两路 fMP4 直接复用（passthrough，不重编码）合成一个 mp4
     static let merger: TrackMerger = { video, audio, output in
-        // AVFoundation 按扩展名判断容器，.m4s 需要换个名字才能打开
+        // AVFoundation relies on file extensions. Keep the durable .m4s
+        // checkpoints in place, even on cancellation or process termination.
         let fm = FileManager.default
-        let v = video.deletingPathExtension().appendingPathExtension("mp4")
-        let a = audio.deletingPathExtension().appendingPathExtension("m4a")
-        for (src, dst) in [(video, v), (audio, a)] where src != dst {
-            try? fm.removeItem(at: dst)
-            try fm.moveItem(at: src, to: dst)
-        }
+        let v = output.deletingPathExtension().appendingPathExtension("video.mp4")
+        let a = output.deletingPathExtension().appendingPathExtension("audio.m4a")
+        var ready = false
         defer {
-            // 合轨失败时保留原始分轨文件名，便于重试
-            if !fm.fileExists(atPath: output.path) {
-                try? fm.moveItem(at: v, to: video)
-                try? fm.moveItem(at: a, to: audio)
-            }
+            try? fm.removeItem(at: v)
+            try? fm.removeItem(at: a)
+            if !ready { try? fm.removeItem(at: output) }
+        }
+        for (src, dst) in [(video, v), (audio, a)] {
+            try Task.checkCancellation()
+            do { try fm.linkItem(at: src, to: dst) }
+            catch { try fm.copyItem(at: src, to: dst) }
         }
 
         let videoAsset = AVURLAsset(url: v)
@@ -32,21 +33,34 @@ enum MediaTools {
         // 按轨道自己的时间范围取：网页中途开始录制的流，时间戳不从 0 开始（如从 2:00 起），
         // 从 0 取会在开头留一段空白、时长也算错
         let videoRange = try await videoTrack.load(.timeRange)
-        let compVideo = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
-        try compVideo?.insertTimeRange(videoRange, of: videoTrack, at: .zero)
-        compVideo?.preferredTransform = try await videoTrack.load(.preferredTransform)
-        if let audioTrack = try await audioAsset.loadTracks(withMediaType: .audio).first {
-            // 两轨按各自的时间戳对齐，只取与画面重叠的部分
-            let audioRange = try await audioTrack.load(.timeRange)
-            let start = CMTimeMaximum(audioRange.start, videoRange.start)
-            let end = CMTimeMinimum(audioRange.end, videoRange.end)
-            if end > start {
-                let compAudio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-                try compAudio?.insertTimeRange(CMTimeRange(start: start, end: end), of: audioTrack,
-                                               at: CMTimeSubtract(start, videoRange.start))
+        guard let audioTrack = try await audioAsset.loadTracks(withMediaType: .audio).first else {
+            throw MergeError("未读取到音轨，已保留原始分轨")
+        }
+        let audioRange = try await audioTrack.load(.timeRange)
+        let start = CMTimeMaximum(audioRange.start, videoRange.start)
+        let end = CMTimeMinimum(audioRange.end, videoRange.end)
+        guard videoRange.duration.isNumeric, audioRange.duration.isNumeric, end > start else {
+            throw MergeError("音视频时间范围不重叠，已保留原始分轨")
+        }
+        guard let compVideo = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+              let compAudio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+            throw MergeError("无法创建音视频轨道")
+        }
+        try compVideo.insertTimeRange(videoRange, of: videoTrack, at: .zero)
+        compVideo.preferredTransform = try await videoTrack.load(.preferredTransform)
+        try compAudio.insertTimeRange(CMTimeRange(start: start, end: end), of: audioTrack,
+                                       at: CMTimeSubtract(start, videoRange.start))
+        try Task.checkCancellation()
+        try await MediaTools.exportPassthrough(composition, to: output, failure: "音视频合并失败")
+        let result = AVURLAsset(url: output)
+        for type in [AVMediaType.video, .audio] {
+            guard let track = try await result.loadTracks(withMediaType: type).first,
+                  try await track.load(.timeRange).duration.seconds > 0 else {
+                throw MergeError("合并结果缺少有效音视频轨道，已保留原始分轨")
             }
         }
-        try await MediaTools.exportPassthrough(composition, to: output, failure: "音视频合并失败")
+        try Task.checkCancellation()
+        ready = true
     }
 
     /// 单个 MP4 的时间戳不从 0 开始时（中途开始录制的网页视频），把所有轨道整体平移到 0 起，
@@ -76,9 +90,16 @@ enum MediaTools {
         export.outputURL = output
         export.outputFileType = .mp4
         export.shouldOptimizeForNetworkUse = true
-        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-            export.exportAsynchronously { cont.resume() }
+        try Task.checkCancellation()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                export.exportAsynchronously { cont.resume() }
+                if Task.isCancelled { export.cancelExport() }
+            }
+        } onCancel: {
+            export.cancelExport()
         }
+        try Task.checkCancellation()
         if export.status != .completed {
             throw MergeError("\(failure)：\(export.error?.localizedDescription ?? "未知错误")")
         }

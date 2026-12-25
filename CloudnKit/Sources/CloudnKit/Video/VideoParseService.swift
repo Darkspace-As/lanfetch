@@ -115,7 +115,7 @@ public final class VideoParseService: Sendable {
     /// 短链展开出终址后，若具体解析器抛出的错误未携带 sniffURL，补上展开后的地址以免网页嗅探重新跳回短链落地页
     static func attachExpandedSniffURL(_ error: VideoParseError, original: DetectedVideoLink, resolved: DetectedVideoLink) -> VideoParseError {
         guard error.sniffURL == nil, resolved.url != original.url else { return error }
-        return VideoParseError(error.kind, error.detail, sniffURL: resolved.url)
+        return VideoParseError(error.kind, error.detail, sniffURL: resolved.url, requiresLogin: error.requiresLogin)
     }
 
     /// 展开短链（最多 5 跳），终址能重新识别就用新的识别结果
@@ -222,6 +222,12 @@ public enum AccountValidator {
             return await BaiduResolver(credentials: NoCredentials()).fetchNickname(cookie: cookie)
         case .pan115:
             guard Pan115Resolver.isValidCookie(cookie) else { return nil }
+            #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-LanFetch115Check") {
+                guard CookieUtil.value(of: "UID", in: cookie) == "lf-test" else { return nil }
+                return await Pan115Resolver(credentials: NoCredentials(), apiBase: "http://127.0.0.1:8765").fetchNickname(cookie: cookie)
+            }
+            #endif
             return await Pan115Resolver(credentials: NoCredentials()).fetchNickname(cookie: cookie)
         case .pan123:
             let token = Pan123Resolver.normalizeToken(cookie)

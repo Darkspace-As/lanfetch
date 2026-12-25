@@ -108,24 +108,39 @@ struct WebLoginView: View {
             case .twitter, .instagram, .threads, .reddit, .facebook: "请用账号密码登录；Google / Apple 账号登录在内嵌网页中无法使用"
             default: nil
             }
-            // 轮询登录态：关键凭据出现即自动校验保存；同一份凭据校验失败过就不再重复请求
+            // A guest web_session may become valid on returning from login
+            // without changing its value. Check once more after navigation.
             var tried = ""
+            var triedPath: String?
+            var rechecked = false
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled else { return }
                 if verifying { continue }
                 let credential = await store.credential(for: kind)
-                guard kind.looksLoggedIn(credential), credential != tried else { continue }
+                guard kind.looksLoggedIn(credential), !verifying else { continue }
+                let path = store.webView?.url?.path
+                if credential == tried {
+                    guard kind == .xiaohongshu, !rechecked, let path, path != triedPath else { continue }
+                    rechecked = true
+                } else {
+                    rechecked = false
+                }
+                triedPath = path
                 tried = credential
-                if await finish(manual: false) { return }
+                if await finish(manual: false, captured: credential) { return }
             }
         }
     }
 
     @discardableResult
-    private func finish(manual: Bool) async -> Bool {
+    private func finish(manual: Bool, captured: String? = nil) async -> Bool {
+        guard !verifying, !Task.isCancelled else { return false }
         verifying = true
         defer { verifying = false }
-        let credential = await store.credential(for: kind)
+        let credential: String
+        if let captured { credential = captured } else { credential = await store.credential(for: kind) }
+        guard !Task.isCancelled else { return false }
         guard kind.looksLoggedIn(credential) else {
             if manual {
                 let msg = "还没有检测到登录状态，请先在页面中完成登录"
@@ -274,7 +289,17 @@ final class WebLoginStore {
         var seen = Set<String>()
         var pairs: [String] = []
         for domain in domains {
-            for c in all {
+            // More specific login-page cookies take priority over stale guest cookies.
+            let host = webView?.url?.host?.lowercased()
+            let scoped = all.filter { c in
+                let d = c.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+                guard c.expiresDate.map({ $0 > Date() }) ?? true else { return false }
+                if domain == "xiaohongshu.com" {
+                    return d == domain || d == "www." + domain
+                }
+                return d == domain || d.hasSuffix("." + domain)
+            }.sorted { $0.domain.lowercased() == host && $1.domain.lowercased() != host }
+            for c in scoped where !c.value.isEmpty {
                 let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
                 guard d == domain || d.hasSuffix("." + domain), seen.insert(c.name).inserted else { continue }
                 pairs.append("\(c.name)=\(c.value)")
@@ -418,14 +443,14 @@ struct LoginWebView: UIViewRepresentable {
         weak var store: WebLoginStore?
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-            Log.info("网页登录：开始打开 \(webView.url?.absoluteString ?? "")")
+            Log.info("网页登录：开始打开 \(webView.url?.host ?? "")")
             Task { @MainActor in store?.loadError = nil }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                      decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
             if navigationResponse.isForMainFrame, let http = navigationResponse.response as? HTTPURLResponse {
-                Log.info("网页登录：HTTP \(http.statusCode) \(http.url?.absoluteString ?? "")")
+                Log.info("网页登录：HTTP \(http.statusCode) \(http.url?.host ?? "")")
                 let status = http.statusCode
                 let host = http.url?.host ?? ""
                 Task { @MainActor in

@@ -290,7 +290,11 @@ public struct VideoParseError: Error, LocalizedError, Sendable {
     /// 建议改用网页嗅探打开的地址（如短链展开后的终址）；nil 表示用原链接
     public let sniffURL: String?
 
-    public init(_ kind: VideoParseErrorKind, _ detail: String, sniffURL: String? = nil) {
+    /// Only an explicit provider login challenge may open sign-in automatically.
+    public let requiresLogin: Bool
+
+    public init(_ kind: VideoParseErrorKind, _ detail: String, sniffURL: String? = nil, requiresLogin: Bool = false) {
+        self.requiresLogin = requiresLogin
         self.kind = kind
         self.detail = detail
         self.sniffURL = sniffURL

@@ -100,24 +100,50 @@ PY
   if grep -aq 'lanfetch-check.bin' "$state"; then exit 1; fi
   echo "Verified protected task archive"
   xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
-  for check in DAV 115; do
-    file="fixture.bin"
-    if [[ "$check" == DAV ]]; then file="test file.bin"; fi
+  for check in DAV 115 XHS Bili Pause Range; do
     xcrun simctl launch "$device" io.github.darkspace-as.lanfetch "-LanFetch${check}Check"
-    python3 - "$container/Documents/$file" "$check" "$container/tmp/dav-logged-out" <<'PY'
+    if python3 - "$container" "$check" <<'PY'
 import pathlib, sys, time
-path, name, proof = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3])
-for _ in range(110):
-    if path.is_file() and (name != "DAV" or proof.is_file()):
-        break
+root, name = pathlib.Path(sys.argv[1]), sys.argv[2]
+tmp = root / "tmp"
+files = {"DAV":"test file.bin", "115":"fixture.bin", "XHS":"LFNote.mp4",
+         "Bili":"LFDash.mp4", "Pause":"LFRange.bin", "Range":"LFRange.bin"}
+proofs = {"DAV":"dav-logged-out", "115":"fixture.bin.login", "XHS":"LFNote.mp4.login",
+          "Bili":"LFDash.mp4.merge", "Pause":"LFRange.paused", "Range":"LFRange.206"}
+proof = tmp / proofs[name]
+path = root / "Documents" / files[name]
+for _ in range(148):
+    if proof.is_file() and (name == "Pause" or path.is_file()): break
     time.sleep(1)
 else:
-    raise SystemExit(name + " home route did not complete")
-if path.read_bytes() != bytes((i * 7 + 3) % 251 for i in range(4096)):
-    raise SystemExit(name + " unexpected file content")
+    raise SystemExit(name + " missing file or in-app verification marker")
+if name == "Pause":
+    assert 0 < int(proof.read_text()) < 9437231 and not path.exists()
+    print("Paused after", proof.read_text(), "bytes")
+elif name == "Range":
+    assert int(proof.read_text()) > 0
+    assert (tmp / "LFRange.restored").read_bytes() == (tmp / "LFRange.paused").read_bytes()
+    assert path.read_bytes() == bytes((i * 7 + 3) % 251 for i in range(9437231))
+    print("Verified background URLSession 206, restart and 9437231 bytes")
+else:
+    assert proof.read_text() == "ok"
+    if name == "Bili":
+        assert b"ftyp" in path.read_bytes()[:24]
+        print("Verified AVFoundation MP4 duration, audio and video samples and rejected absent audio", path.stat().st_size)
+    elif name == "XHS":
+        assert path.read_bytes() == pathlib.Path("CloudnKit/Tests/Server/silent.mp4").read_bytes()
+        print("Verified WKWebView note login, resumed URL, cookie isolation and MP4")
+    else:
+        assert path.read_bytes() == bytes((i * 7 + 3) % 251 for i in range(4096))
+        print("Verified", name, "login and 4096 bytes")
 PY
-    echo "Verified $family $check home route to 4096 bytes on loopback"
-    xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
+    then
+      echo "Verified $family $check via local service"
+    else
+      echo "::error::$family $check failed"
+      missed=1
+    fi
+    xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch || true
   done
   if [[ "${LANFETCH_REGISTRY_TEST:-}" == 1 ]]; then
     xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -LanFetchSourceCheck

@@ -183,7 +183,7 @@ final class AccountStore {
             // 刚在内嵌网页登录完成但校验接口遇到风控/checkpoint/跳页时，保留当前网页会话 Cookie 避免卡死
             nickname = OverseasAccount.fallbackName(kind, cookie: normalized)
         }
-        guard let nickname else { return nil }
+        guard let nickname, !Task.isCancelled else { return nil }
         let account = Account(cookie: normalized, nickname: nickname, updatedAt: Date())
         let adding = adding || pendingAdd == kind
         pendingAdd = nil
@@ -331,6 +331,9 @@ enum LoginCapture {
 
 extension AccountKind {
     var loginURL: URL {
+        #if DEBUG && targetEnvironment(simulator)
+        if let endpoint = localSignIn { return endpoint }
+        #endif
         switch self {
         case .quark: return URL(string: QuarkFamilyConfig.quark.loginURL)!
         case .uc: return URL(string: QuarkFamilyConfig.uc.loginURL)!
@@ -390,7 +393,19 @@ extension AccountKind {
         }
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    private var localSignIn: URL? {
+        let args = ProcessInfo.processInfo.arguments
+        if self == .xiaohongshu && args.contains("-LanFetchXHSCheck") { return URL(string: "http://127.0.0.1:8765/sign-in/note") }
+        if self == .pan115 && args.contains("-LanFetch115Check") { return URL(string: "http://127.0.0.1:8765/sign-in/115") }
+        return nil
+    }
+    #endif
+
     var capture: LoginCapture {
+        #if DEBUG && targetEnvironment(simulator)
+        if localSignIn != nil { return .cookies(["127.0.0.1"]) }
+        #endif
         switch self {
         case .quark: return .cookies([QuarkFamilyConfig.quark.cookieDomain])
         case .uc: return .cookies([QuarkFamilyConfig.uc.cookieDomain])

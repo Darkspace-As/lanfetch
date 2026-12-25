@@ -10,7 +10,20 @@ import Foundation
 struct XiaohongshuParser: VideoParser {
     let platform = VideoPlatform.xiaohongshu
 
-    static let home = "https://www.xiaohongshu.com"
+    static var home: String {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-LanFetchXHSCheck") { return "http://127.0.0.1:8765" }
+        #endif
+        return "https://www.xiaohongshu.com"
+    }
+    private let origin: String
+    init() { origin = Self.home }
+    #if DEBUG
+    init(testOrigin: String) {
+        precondition(URL(string: testOrigin)?.host == "127.0.0.1")
+        origin = testOrigin
+    }
+    #endif
     /// 原图 CDN：按图片 ID 取不带处理规格（无水印、不压 webp）的原图
     static let imageCDN = "https://sns-img-bd.xhscdn.com"
     static let accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"
@@ -22,10 +35,13 @@ struct XiaohongshuParser: VideoParser {
     func parse(_ link: DetectedVideoLink, cookie: String) async throws -> VideoParseResult {
         do {
             return try await parseExplore(link, cookie: cookie)
-        } catch let e as VideoParseError where e.kind == .unsupported {
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let e as VideoParseError where e.kind == .unsupported || e.kind == .blocked {
             // 登录墙对两条路径一样，换路径也过不去
             throw e
         } catch {
+            try Task.checkCancellation()
             return try await parseDiscovery(link, cookie: cookie)
         }
     }
@@ -33,7 +49,7 @@ struct XiaohongshuParser: VideoParser {
     // MARK: 两种页面
 
     private func parseExplore(_ link: DetectedVideoLink, cookie: String) async throws -> VideoParseResult {
-        let html = try await fetchPage("\(Self.home)/explore/\(link.id)\(Self.query(of: link.url))", headers: exploreHeaders(cookie))
+        let html = try await fetchPage("\(origin)/explore/\(link.id)\(Self.query(of: link.url))", headers: exploreHeaders(cookie))
         let state = try Self.initialState(html)
         let note = state["note"]["noteDetailMap"][link.id]["note"]
         guard note.isObject else { throw VideoParseError(.notFound, "小红书页面里没有该笔记数据") }
@@ -41,7 +57,7 @@ struct XiaohongshuParser: VideoParser {
     }
 
     private func parseDiscovery(_ link: DetectedVideoLink, cookie: String) async throws -> VideoParseResult {
-        let html = try await fetchPage("\(Self.home)/discovery/item/\(link.id)\(Self.query(of: link.url))", headers: discoveryHeaders(cookie))
+        let html = try await fetchPage("\(origin)/discovery/item/\(link.id)\(Self.query(of: link.url))", headers: discoveryHeaders(cookie))
         let root = try Self.initialState(html)["noteData"]
         // discovery 比 explore 多嵌一层：noteData.data.noteData
         let note = root["data"]["noteData"]
@@ -52,7 +68,9 @@ struct XiaohongshuParser: VideoParser {
     }
 
     func build(_ link: DetectedVideoLink, note: JSON, author: String, coverCandidates: [String], cookie: String) async throws -> VideoParseResult {
-        let headers = mediaHeaders(cookie)
+        // The website session is scoped to the note page. Neither a media CDN nor
+        // a credential-less download retry should receive the user's web session.
+        let headers = ["User-Agent": VideoHTTP.uaChrome, "Referer": Self.home + "/"]
         let title = note["title"].string
         let base = FileNames.base(title, fallback: "xiaohongshu_\(link.id)")
         let rawImages = note["imageList"].array.map(Self.rawImageURL).filter { !$0.isEmpty }
@@ -89,14 +107,27 @@ struct XiaohongshuParser: VideoParser {
     /// 取页面，并先识别「被登录墙拦住」：此时页面里没有数据，不能报成「内容不存在」
     private func fetchPage(_ url: String, headers: [String: String]) async throws -> String {
         let r = try await VideoHTTP.send(.get(url, headers: headers.sortedPairs))
-        if Self.isLoginWall(r.url) {
-            throw VideoParseError(.unsupported, "小红书要求登录后才能查看笔记内容，请先到「平台」→「视频平台」登录小红书")
-        }
+        try Self.checkAccess(status: r.status, url: r.url, html: r.text)
         try VideoHTTP.requireSuccess(r, "小红书笔记")
         return r.text
     }
 
-    static func isLoginWall(_ url: String) -> Bool { loginWallMarkers.contains { url.contains($0) } }
+    static func isLoginWall(_ url: String) -> Bool {
+        let path = URL(string: url)?.path.lowercased() ?? ""
+        return loginWallMarkers.contains { path.contains($0) }
+    }
+
+    static func checkAccess(status: Int, url: String, html: String) throws {
+        let path = URL(string: url)?.path.lowercased() ?? ""
+        if path.contains("captcha") || status == 429 {
+            throw VideoParseError(.blocked, "请在平台内完成验证后再试")
+        }
+        if status == 401 || isLoginWall(url) ||
+            (status == 200 && !html.contains("noteDetailMap") && !html.contains("noteData") &&
+             (html.contains("登录后查看笔记") || html.contains("请先登录再查看"))) {
+            throw VideoParseError(.unsupported, "小红书要求登录后才能查看笔记内容", requiresLogin: true)
+        }
+    }
 
     private func exploreHeaders(_ cookie: String) -> [String: String] {
         var h = ["User-Agent": VideoHTTP.uaChrome, "Accept": Self.accept, "Referer": Self.home + "/"]
@@ -111,17 +142,14 @@ struct XiaohongshuParser: VideoParser {
         return h
     }
 
-    private func mediaHeaders(_ cookie: String) -> [String: String] {
-        var h = ["User-Agent": VideoHTTP.uaChrome, "Referer": Self.home + "/"]
-        if !cookie.isEmpty { h["Cookie"] = cookie }
-        return h
-    }
-
     /// 校验登录态：带 Cookie 请求首页，未登录会被 302 到登录页（游客也会被种 web_session，不能只看 Cookie 名）
     static func validate(cookie: String) async -> String? {
-        guard !cookie.isEmpty,
+        guard CookieUtil.value(of: "web_session", in: cookie)?.nilIfBlank != nil,
               let r = try? await HTTPClient.shared.send(.get(home + "/explore", headers: [("User-Agent", VideoHTTP.uaChrome), ("Cookie", cookie)])),
-              r.isSuccess, !isLoginWall(r.url) else { return nil }
+              r.isSuccess, URL(string: r.url)?.host == URL(string: home)?.host,
+              (try? checkAccess(status: r.status, url: r.url, html: r.text)) != nil else { return nil }
+        if let state = try? initialState(r.text), state["user"].has("loggedIn"),
+           !state["user"]["loggedIn"].bool { return nil }
         return "小红书用户"
     }
 

@@ -202,6 +202,8 @@ public struct DownloadItem: Codable, Identifiable, Sendable, Hashable {
     public var segmentsTotal: Int
     /// 剩余分片已交给系统后台下载会话（状态仍为 running）
     public var backgrounded: Bool = false
+    /// One generation per handoff. Old archives and system tasks have no generation.
+    public internal(set) var backgroundGeneration: UUID?
     /// 完成后已移动到用户选择的文件夹（展示用的位置描述）；此时 outputPath 为空
     public var exportedTo: String?
     var outputIdentity: OutputIdentity?
@@ -216,7 +218,7 @@ public struct DownloadItem: Codable, Identifiable, Sendable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, request, status, totalBytes, receivedBytes, errorMessage, createdAt, finishedAt, outputPath, chunks, phase, segmentsDone, segmentsTotal
-        case backgrounded, exportedTo, outputIdentity
+        case backgrounded, exportedTo, outputIdentity, backgroundGeneration
     }
 
     /// 兼容旧版任务表：新增字段缺失时取默认值
@@ -236,6 +238,7 @@ public struct DownloadItem: Codable, Identifiable, Sendable, Hashable {
         segmentsDone = try c.decodeIfPresent(Int.self, forKey: .segmentsDone) ?? 0
         segmentsTotal = try c.decodeIfPresent(Int.self, forKey: .segmentsTotal) ?? 0
         backgrounded = try c.decodeIfPresent(Bool.self, forKey: .backgrounded) ?? false
+        backgroundGeneration = try c.decodeIfPresent(UUID.self, forKey: .backgroundGeneration)
         exportedTo = try c.decodeIfPresent(String.self, forKey: .exportedTo)
         outputIdentity = try c.decodeIfPresent(OutputIdentity.self, forKey: .outputIdentity)
     }
@@ -320,8 +323,10 @@ public struct BackgroundChunkJob: Codable, Sendable, Hashable {
     public let headers: [String: String]
     public let offset: Int64
     public let end: Int64
+    public let generation: UUID?
 
-    public init(itemId: UUID, chunkIndex: Int, url: String, headers: [String: String], offset: Int64, end: Int64) {
+    public init(itemId: UUID, chunkIndex: Int, url: String, headers: [String: String], offset: Int64, end: Int64, generation: UUID? = nil) {
+        self.generation = generation
         self.itemId = itemId
         self.chunkIndex = chunkIndex
         self.url = url
@@ -337,14 +342,17 @@ public struct BackgroundChunkJob: Codable, Sendable, Hashable {
     }
 
     /// 写进 URLSessionTask.taskDescription，进程被系统回收后重新启动也能对上号
-    public var taskDescription: String { "\(itemId.uuidString)|\(chunkIndex)|\(offset)|\(end)" }
+    public var taskDescription: String {
+        "\(itemId.uuidString)|\(chunkIndex)|\(offset)|\(end)" + (generation.map { "|" + $0.uuidString } ?? "")
+    }
 
-    public static func parse(taskDescription: String?) -> (itemId: UUID, chunkIndex: Int, offset: Int64, end: Int64)? {
+    public static func parse(taskDescription: String?) -> (itemId: UUID, chunkIndex: Int, offset: Int64, end: Int64, generation: UUID?)? {
         let parts = (taskDescription ?? "").components(separatedBy: "|")
-        guard parts.count == 4, let id = UUID(uuidString: parts[0]), let index = Int(parts[1]),
+        let generation = parts.count == 5 ? UUID(uuidString: parts[4]) : nil
+        guard parts.count == 4 || generation != nil, let id = UUID(uuidString: parts[0]), let index = Int(parts[1]),
               let offset = Int64(parts[2]), let end = Int64(parts[3]),
               // 下标、偏移直接用于数组访问和文件定位：负数会崩溃
-              index >= 0, offset >= 0 else { return nil }
-        return (id, index, offset, end)
+              index >= 0, offset >= 0, end == -1 || end >= offset else { return nil }
+        return (id, index, offset, end, generation)
     }
 }

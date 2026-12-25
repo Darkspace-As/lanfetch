@@ -639,21 +639,37 @@ public actor DownloadEngine {
         case .dash(let audioURL):
             let video = dir.appendingPathComponent("video.m4s")
             let audio = dir.appendingPathComponent("audio.m4s")
-            if item.phase == 0 {
+            // Older builds moved the two checkpoints before export. Also
+            // recover if iOS purged a work file after we persisted its phase.
+            var phase = item.phase
+            if phase > 0 && (Self.size(of: video) ?? 0) <= 0 { phase = 0 }
+            if phase == 2 && (Self.size(of: audio) ?? 0) <= 0 { phase = 1 }
+            if phase != item.phase { try await advancePhase(item.id, run: run, to: phase, box: box) }
+            if phase == 0 {
                 try await RangeTransfer(url: request.url, headers: request.headers, destination: video, progress: box,
                                         connections: connections, retryCount: config.retryCount, streamer: streamer).run()
-                await advancePhase(item.id, to: 1, box: box)
+                try await validateTrack(video, id: item.id, run: run, phase: 0, box: box)
+                try await advancePhase(item.id, run: run, to: 1, box: box)
             }
-            if await currentPhase(item.id) <= 1 {
+            if phase <= 1 {
                 try await RangeTransfer(url: audioURL, headers: request.headers, destination: audio, progress: box,
                                         connections: connections, retryCount: config.retryCount, streamer: streamer).run()
-                await advancePhase(item.id, to: 2, box: box)
+                try await validateTrack(audio, id: item.id, run: run, phase: 1, box: box)
+                try await advancePhase(item.id, run: run, to: 2, box: box)
+            } else {
+                await markMerging(item.id, run: run)
             }
+            try Task.checkCancellation()
             guard let merger = await currentMerger() else { throw TransferError("当前平台不支持音视频合并") }
             // 每一轮用自己的输出文件（暂停后旧一轮的合并可能还没停下）
             let output = dir.appendingPathComponent("merged-\(run.uuidString.prefix(8)).mp4")
-            try await merger(video, audio, output)
-            try Task.checkCancellation()
+            do {
+                try await merger(video, audio, output)
+                try Task.checkCancellation()
+            } catch {
+                try? fm.removeItem(at: output)
+                throw error
+            }
             return output
         case .torrent(let files):
             guard let magnet = MagnetLink.parse(request.url) else { throw TransferError("磁力链接无效") }
@@ -685,10 +701,19 @@ public actor DownloadEngine {
         items[i].speed = 0
         changed(force: true)
     }
-    private func currentPhase(_ id: UUID) -> Int { index(id).map { items[$0].phase } ?? 0 }
+    private func validateTrack(_ file: URL, id: UUID, run: UUID, phase: Int, box: TransferProgress) throws {
+        try Task.checkCancellation()
+        guard runIds[id] == run else { throw CancellationError() }
+        guard (Self.size(of: file) ?? 0) > 0, try !Self.isUnexpectedPage(file, name: file.lastPathComponent) else {
+            try? FileManager.default.removeItem(at: file)
+            try advancePhase(id, run: run, to: phase, box: box)
+            throw TransferError("分轨为空或返回登录页，请刷新链接后继续", permanent: true)
+        }
+    }
 
-    private func advancePhase(_ id: UUID, to phase: Int, box: TransferProgress) {
-        guard let i = index(id) else { return }
+    private func advancePhase(_ id: UUID, run: UUID, to phase: Int, box: TransferProgress) throws {
+        try Task.checkCancellation()
+        guard runIds[id] == run, let i = index(id) else { throw CancellationError() }
         items[i].phase = phase
         if phase == 2 { items[i].status = .merging }
         box.reset(chunks: [], total: -1)
@@ -846,12 +871,12 @@ public actor DownloadEngine {
     }
 
     /// 每个没下完的分片一个后台任务
-    static func backgroundJobs(itemId: UUID, chunks: [DownloadChunk], url: String, headers: [String: String]) -> [BackgroundChunkJob] {
+    static func backgroundJobs(itemId: UUID, chunks: [DownloadChunk], url: String, headers: [String: String], generation: UUID? = nil) -> [BackgroundChunkJob] {
         chunks.indices.filter { !chunks[$0].isDone }.map { index in
             let chunk = chunks[index]
             // 长度未知的流只能整文件重下
             let offset = chunk.end < 0 ? 0 : chunk.start + chunk.received
-            return BackgroundChunkJob(itemId: itemId, chunkIndex: index, url: url, headers: headers, offset: offset, end: chunk.end)
+            return BackgroundChunkJob(itemId: itemId, chunkIndex: index, url: url, headers: headers, offset: offset, end: chunk.end, generation: generation)
         }
     }
 
@@ -870,11 +895,19 @@ public actor DownloadEngine {
         items[i].chunks = chunks
         progress[id] = TransferProgress(chunks: chunks, total: items[i].totalBytes)
         items[i].backgrounded = true
+        items[i].backgroundGeneration = UUID()
         items[i].speed = 0
+        return outstandingJobs(items[i])
+    }
+
+    private func outstandingJobs(_ item: DownloadItem) -> [BackgroundChunkJob] {
+        let request = item.request
+        let chunks = item.chunks
         var headers = request.headers
         headers["Accept-Encoding"] = "identity"
         headers["If-Range"] = chunks.first?.validator
-        return Self.backgroundJobs(itemId: id, chunks: chunks, url: request.url, headers: headers)
+        return Self.backgroundJobs(itemId: item.id, chunks: chunks, url: request.url, headers: headers,
+                                   generation: item.backgroundGeneration)
     }
 
     /// 应用退到后台：把运行中的单文件任务里没下完的分片交给系统后台会话，前台连接随即取消。
@@ -1028,11 +1061,16 @@ public actor DownloadEngine {
     /// end 为这一段的终点（旧版本调用方不传）：用来认出旧一轮交出的、已对不上当前计划的任务。
     /// 返回 false 表示这份数据不可用（状态码不对、长度不足），调用方应按失败处理。
     @discardableResult
-    public func applyBackgroundChunk(itemId: UUID, chunkIndex: Int, offset: Int64, end: Int64? = nil, status: Int, file: URL, etag: String? = nil, contentRange: String? = nil) async -> Bool {
+    public func applyBackgroundChunk(itemId: UUID, chunkIndex: Int, offset: Int64, end: Int64? = nil, status: Int, file: URL, etag: String? = nil, contentRange: String? = nil, taskDescription: String? = nil) async -> Bool {
         defer { try? FileManager.default.removeItem(at: file) }
         // 任务已被删除 / 退回前台（前台连接可能正在写同一段）：这份数据作废，但不算失败。
         // 暂停的任务没有连接在写，暂停前已下完、刚送到的段照样写回，继续时不用重下
         guard let i = index(itemId), chunkIndex >= 0, chunkIndex < items[i].chunks.count else { return true }
+        if let taskDescription {
+            guard let job = BackgroundChunkJob.parse(taskDescription: taskDescription),
+                  job.itemId == itemId, job.chunkIndex == chunkIndex, job.offset == offset, job.end == end,
+                  job.generation == items[i].backgroundGeneration else { return true }
+        }
         let inBackground = items[i].backgrounded && items[i].status == .running
         let pausedIdle = items[i].status == .paused && runners[itemId] == nil
         guard inBackground || pausedIdle else { return true }
@@ -1083,8 +1121,9 @@ public actor DownloadEngine {
     }
 
     /// 后台会话的下载进度（只用于显示；数据写回前不改分片计划，失败时前台才能从正确位置续传）
-    public func backgroundProgress(itemId: UUID, chunkIndex: Int, offset: Int64, written: Int64) {
-        guard let i = index(itemId), items[i].backgrounded, chunkIndex < items[i].chunks.count else { return }
+    public func backgroundProgress(itemId: UUID, chunkIndex: Int, offset: Int64, written: Int64, taskDescription: String? = nil) {
+        guard let i = index(itemId), items[i].backgrounded, chunkIndex >= 0, chunkIndex < items[i].chunks.count else { return }
+        if let taskDescription, !isCurrentBackgroundTask(taskDescription) { return }
         let chunk = items[i].chunks[chunkIndex]
         // 偏移之前已落盘的部分已计入 chunk.received，这里只记新增
         let alreadyOnDisk = chunk.end < 0 ? 0 : offset - chunk.start - chunk.received
@@ -1108,6 +1147,38 @@ public actor DownloadEngine {
         guard let i = index(itemId), items[i].backgrounded else { return }
         Log.error("后台分片失败，退回前台：\(items[i].request.fileName)")
         returnFromBackground(i, block: true)
+    }
+
+    public func isCurrentBackgroundTask(_ description: String) -> Bool {
+        guard let job = BackgroundChunkJob.parse(taskDescription: description),
+              let i = index(job.itemId), items[i].backgrounded,
+              items[i].backgroundGeneration == job.generation,
+              job.chunkIndex < items[i].chunks.count else { return false }
+        let chunk = items[i].chunks[job.chunkIndex]
+        return !chunk.isDone && chunk.end == job.end &&
+            job.offset == (chunk.end < 0 ? 0 : chunk.start + chunk.received)
+    }
+
+    /// At relaunch one surviving task does not imply every range was submitted.
+    /// Keep those still running and recreate only missing ranges of the same plan.
+    public func reconcileSystemTransfers(_ descriptions: Set<String>) -> [BackgroundChunkJob] {
+        guard !stateLocked else { return [] }
+        var active = Set<UUID>()
+        var missing: [BackgroundChunkJob] = []
+        for item in items where item.backgrounded {
+            let jobs = outstandingJobs(item)
+            guard jobs.contains(where: { descriptions.contains($0.taskDescription) }) else { continue }
+            active.insert(item.id)
+            missing += jobs.filter { !descriptions.contains($0.taskDescription) }
+        }
+        reconcileBackground(activeItemIds: active)
+        return missing
+    }
+
+    public func systemTaskFailed(_ description: String) -> Bool {
+        guard isCurrentBackgroundTask(description), let job = BackgroundChunkJob.parse(taskDescription: description) else { return false }
+        backgroundChunkFailed(itemId: job.itemId)
+        return true
     }
 
     /// 启动时核对：标记为后台下载、但系统会话里已没有对应任务的（例如被用户强制退出），退回前台
@@ -1145,7 +1216,7 @@ public actor DownloadEngine {
     public func pauseForegroundForSuspension() -> [UUID] {
         // 先挂起调度，暂停时排队的任务不会顶上来（挂起期间跑不完，下次启动还会变成「暂停」）
         suspended = true
-        let ids = items.filter { $0.status == .running && !$0.backgrounded }.map(\.id)
+        let ids = items.filter { ($0.status == .running || $0.status == .merging) && !$0.backgrounded }.map(\.id)
         pause(ids)
         return ids
     }
@@ -1167,6 +1238,7 @@ public actor DownloadEngine {
         guard items[i].backgrounded else { return }
         let id = items[i].id
         items[i].backgrounded = false
+        items[i].backgroundGeneration = nil
         backgroundBytes[id] = nil
         progress[id] = TransferProgress(chunks: items[i].chunks, total: items[i].totalBytes)
         items[i].receivedBytes = items[i].chunks.reduce(0) { $0 + $1.received }

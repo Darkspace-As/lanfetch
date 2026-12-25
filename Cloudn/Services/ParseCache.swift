@@ -15,8 +15,8 @@ final class ParseCache {
 
     /// 链接 + 该平台当前账号：登录、退出、切换账号后不会拿到旧账号的结果
     static func key(for link: DetectedVideoLink, accounts: AccountStore) -> String {
-        let cookie = link.platform.accountKind.flatMap { accounts.accounts[$0]?.cookie } ?? ""
-        return "\(link.url)|\(cookie.hashValue)"
+        let account = link.platform.accountKind.flatMap { accounts.accounts[$0] }
+        return "\(link.url)|\(account?.cookie.hashValue ?? 0)|\(account?.updatedAt.timeIntervalSinceReferenceDate ?? 0)"
     }
 
     func result(for key: String, now: Date = Date()) -> VideoParseResult? {

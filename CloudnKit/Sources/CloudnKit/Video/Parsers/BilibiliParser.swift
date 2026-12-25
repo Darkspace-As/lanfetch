@@ -7,8 +7,14 @@ import Foundation
 struct BilibiliParser: VideoParser {
     let platform = VideoPlatform.bilibili
 
+    #if DEBUG && targetEnvironment(simulator)
+    private static let localCheck = ProcessInfo.processInfo.arguments.contains("-LanFetchBiliCheck")
+    static let viewURL = localCheck ? "http://127.0.0.1:8765/bili/view" : "https://api.bilibili.com/x/web-interface/view"
+    static let playURL = localCheck ? "http://127.0.0.1:8765/bili/play" : "https://api.bilibili.com/x/player/playurl"
+    #else
     static let viewURL = "https://api.bilibili.com/x/web-interface/view"
     static let playURL = "https://api.bilibili.com/x/player/playurl"
+    #endif
     static let navURL = "https://api.bilibili.com/x/web-interface/nav"
 
     static func headers(_ cookie: String) -> [String: String] {
@@ -33,6 +39,9 @@ struct BilibiliParser: VideoParser {
     private func parseVideo(_ link: DetectedVideoLink, cookie userCookie: String) async throws -> VideoParseResult {
         // 匿名访问（尤其海外 IP）不带 buvid3 时 view 接口会直接 412：补一份匿名指纹，用户自己的 Cookie 原样保留
         var cookie = userCookie
+        #if DEBUG && targetEnvironment(simulator)
+        if Self.localCheck { cookie = "buvid3=lf-test" }
+        #endif
         if (CookieUtil.value(of: "buvid3", in: cookie) ?? "").isEmpty, let ids = await Self.buvid() {
             cookie = CookieUtil.setting("buvid3", ids.b3, in: cookie)
             if !ids.b4.isEmpty && (CookieUtil.value(of: "buvid4", in: cookie) ?? "").isEmpty {

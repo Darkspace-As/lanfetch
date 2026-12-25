@@ -68,12 +68,13 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
     }
 
     /// 批量取消（回到前台收回多个任务时）
-    func cancel(itemIds: Set<UUID>) {
+    func cancel(itemIds: Set<UUID>, generation: UUID? = nil) {
         guard !itemIds.isEmpty else { return }
         session.getAllTasks { [weak self] tasks in
             var cancelled: [String] = []
             for task in tasks {
-                guard let id = BackgroundChunkJob.parse(taskDescription: task.taskDescription)?.itemId, itemIds.contains(id) else { continue }
+                guard let job = BackgroundChunkJob.parse(taskDescription: task.taskDescription), itemIds.contains(job.itemId),
+                      generation == nil || job.generation == generation else { continue }
                 task.cancel()
                 if let d = task.taskDescription { cancelled.append(d) }
             }
@@ -86,9 +87,21 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
 
     /// 启动时核对：标记为后台下载、但会话里已没有对应分片的任务退回前台
     func reconcile() {
-        session.getAllTasks { [engine] tasks in
-            let active = Set(tasks.compactMap { BackgroundChunkJob.parse(taskDescription: $0.taskDescription)?.itemId })
-            Task { await engine.reconcileBackground(activeItemIds: active) }
+        session.getAllTasks { [weak self] tasks in
+            guard let self else { return }
+            guard !self.engine.stateLocked else { return }
+            let descriptions = Set(tasks.filter { $0.state == .running || $0.state == .suspended }.compactMap(\.taskDescription))
+            Task {
+                let missing = await self.engine.reconcileSystemTransfers(descriptions)
+                for task in tasks {
+                    guard let key = task.taskDescription, await self.engine.isCurrentBackgroundTask(key) else {
+                        task.cancel()
+                        continue
+                    }
+                    if task.state == .suspended { task.resume() }
+                }
+                self.submit(missing)
+            }
         }
     }
 
@@ -109,7 +122,7 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let job = BackgroundChunkJob.parse(taskDescription: downloadTask.taskDescription) else { return }
+        guard let key = downloadTask.taskDescription, let job = BackgroundChunkJob.parse(taskDescription: key) else { return }
         let response = downloadTask.response as? HTTPURLResponse
         let status = response?.statusCode ?? 0
         let tag = response?.value(forHTTPHeaderField: "ETag")
@@ -121,7 +134,7 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
         do {
             try FileManager.default.moveItem(at: location, to: file)
         } catch {
-            fail(job.itemId)
+            fail(key)
             return
         }
         beginApply()
@@ -130,15 +143,21 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
         lock.unlock()
         Task { [engine] in
             let ok = await engine.applyBackgroundChunk(itemId: job.itemId, chunkIndex: job.chunkIndex, offset: job.offset, end: job.end,
-                                                       status: status, file: file, etag: tag, contentRange: range)
-            if !ok { self.fail(job.itemId) }
+                                                       status: status, file: file, etag: tag, contentRange: range, taskDescription: key)
+            #if DEBUG && targetEnvironment(simulator)
+            if ok, status == 206, job.offset > 0, ProcessInfo.processInfo.arguments.contains("-LanFetchRangeCheck") {
+                let marker = FileManager.default.temporaryDirectory.appendingPathComponent("LFRange.206")
+                try? Data(String(job.offset).utf8).write(to: marker, options: .atomic)
+            }
+            #endif
+            if !ok { self.fail(key) }
             self.endApply()
         }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard let job = BackgroundChunkJob.parse(taskDescription: downloadTask.taskDescription) else { return }
+        guard let key = downloadTask.taskDescription, let job = BackgroundChunkJob.parse(taskDescription: key) else { return }
         // 进度只用于显示，半秒报一次
         let now = Date()
         lock.lock()
@@ -147,7 +166,7 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
         lock.unlock()
         guard due else { return }
         Task { [engine] in
-            await engine.backgroundProgress(itemId: job.itemId, chunkIndex: job.chunkIndex, offset: job.offset, written: totalBytesWritten)
+            await engine.backgroundProgress(itemId: job.itemId, chunkIndex: job.chunkIndex, offset: job.offset, written: totalBytesWritten, taskDescription: key)
         }
     }
 
@@ -155,13 +174,13 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
         lock.lock()
         lastProgress[task.taskIdentifier] = nil
         lock.unlock()
-        guard let error, let job = BackgroundChunkJob.parse(taskDescription: task.taskDescription) else { return }
+        guard let error, let key = task.taskDescription, BackgroundChunkJob.parse(taskDescription: key) != nil else { return }
         // 我们自己取消的（暂停 / 删除 / 退回前台）不算失败
         if (error as NSError).domain == NSURLErrorDomain && (error as NSError).code == NSURLErrorCancelled { return }
         // 网络问题：这一段从它自己的起点在后台重下，其余段不受影响
         if Self.isTransient(error), retryLater(task, reason: error.localizedDescription) { return }
         Log.error("后台分段失败：\(error.localizedDescription)")
-        fail(job.itemId)
+        fail(key)
     }
 
     /// 这一段按原请求（同一 Range）在后台重新下载；超过次数返回 false，由调用方按失败处理
@@ -174,11 +193,15 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
         lock.unlock()
         guard retry else { return false }
         Log.info("后台分段出错（\(reason)），第 \(attempt) 次重试")
-        let again = session.downloadTask(with: request)
-        again.taskDescription = description
-        // 稍等一会儿再开始，别立刻撞上同一个问题
-        again.earliestBeginDate = Date().addingTimeInterval(Double(attempt) * 5)
-        again.resume()
+        beginApply()
+        Task { [engine] in
+            defer { self.endApply() }
+            guard await engine.isCurrentBackgroundTask(description) else { return }
+            let again = self.session.downloadTask(with: request)
+            again.taskDescription = description
+            again.earliestBeginDate = Date().addingTimeInterval(Double(attempt) * 5)
+            again.resume()
+        }
         return true
     }
 
@@ -205,12 +228,14 @@ final class BackgroundTransfers: NSObject, URLSessionDownloadDelegate, @unchecke
     // MARK: 内部
 
     /// 任何一个分片失败，整个任务退回前台续传，并撤掉它在会话里的其余分片
-    private func fail(_ itemId: UUID) {
-        cancel(itemId: itemId)
+    private func fail(_ description: String) {
         beginApply()
         Task { [engine] in
-            await engine.backgroundChunkFailed(itemId: itemId)
-            self.endApply()
+            defer { self.endApply() }
+            if await engine.systemTaskFailed(description),
+               let job = BackgroundChunkJob.parse(taskDescription: description) {
+                self.cancel(itemIds: [job.itemId], generation: job.generation)
+            }
         }
     }
 

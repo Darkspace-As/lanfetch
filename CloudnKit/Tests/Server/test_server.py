@@ -74,6 +74,45 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "Content-Range": f"bytes {start}-{end}/{len(data)}", "Accept-Ranges": "bytes",
                     "Content-Type": "application/octet-stream"})
             return self.send_bytes(200, data, {"Content-Type": "application/octet-stream"})
+        # Test-only sign-in pages. The metadata endpoints refuse guests,
+        # and the delivery endpoints refuse account cookies.
+        origin = "http://127.0.0.1:%s" % self.server.server_port
+        cookie = self.headers.get("Cookie", "")
+        logged115 = "UID=lf-test" in cookie and "SEID=lf-test" in cookie
+        loggedXHS = "web_session=lf-test" in cookie
+        if path in ("/sign-in/115", "/sign-in/note"):
+            names = ["UID", "CID", "SEID"] if path.endswith("115") else ["web_session"]
+            js = "".join("document.cookie='%s=lf-test; path=/';" % n for n in names)
+            page = "<html><body>LanFetch local sign-in<script>" + js + "</script></body></html>"
+            return self.send_bytes(200, page.encode(), {"Content-Type": "text/html; charset=utf-8"})
+        if path == "/user/info":
+            return self.send_json({"state": logged115, "data": "Test" if logged115 else ""})
+        if path.startswith("/explore"):
+            if not loggedXHS:
+                return self.send_bytes(401, b"sign in")
+            if path == "/explore":
+                return self.send_bytes(200, b'<script>window.__INITIAL_STATE__={"user":{"loggedIn":true}}</script>')
+            if "xsec_token=lf%2Bsample" not in self.path:
+                return self.send_bytes(400, b"lost query")
+            import json
+            video = {"title": "LFNote", "video": {"media": {"stream": {"h264": [
+                {"masterUrl": origin + "/lf-note.mp4", "width": 160, "height": 96}]}}}}
+            state = {"note": {"noteDetailMap": {path.split("/")[-1]: {"note": video}}}}
+            page = "<script>window.__INITIAL_STATE__=" + json.dumps(state) + ";</script>"
+            return self.send_bytes(200, page.encode(), {"Content-Type": "text/html"})
+        if path == "/lf-note.mp4":
+            if cookie:
+                return self.send_bytes(403, b"unexpected session on media origin")
+            path = "/silent.mp4"
+        if path == "/bili/view":
+            return self.send_json({"code": 0, "data": {"title": "LFDash", "cid": 42, "bvid": "BV1LF1234567"}})
+        if path == "/bili/play":
+            return self.send_json({"code": 0, "data": {"dash": {
+                "video": [{"id": 32, "codecid": 7, "baseUrl": origin + "/lf-video.m4s"}],
+                "audio": [{"id": 30280, "bandwidth": 128000, "baseUrl": origin + "/lf-audio.m4s"}]}}})
+        if path in ("/lf-video.m4s", "/lf-audio.m4s"):
+            from pathlib import Path
+            return self.send_bytes(200, Path(__file__).with_name(path[1:]).read_bytes(), {"Content-Type": "video/mp4"})
         if path == "/share/snap":
             from urllib.parse import parse_qs, urlsplit
             fields = parse_qs(urlsplit(self.path).query)
@@ -85,6 +124,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/share/downurl":
             if "file_id=42" not in self.path or "user_id=123" not in self.path or "receive_code=abc1" not in self.path:
                 return self.send_json({"state": False, "errno": 4100008})
+            if "share_code=sw76543210" in self.path and not logged115:
+                return self.send_json({"state": False, "errno": 990001})
             return self.send_json({"state": True, "data": {"fs": "4096",
                 "file_url_302": "http://127.0.0.1:%s/115-file" % self.server.server_port}},
                 {"Set-Cookie": "fixture=only; Path=/115-file"})
