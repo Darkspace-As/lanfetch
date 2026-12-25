@@ -93,7 +93,8 @@ struct RuleLibraryView: View {
                         apply {
                             try app.rules.install(candidate.package, rollback: candidate.rollback)
                             let needsSetup = candidate.rule.loginURL != nil || !candidate.rule.qualityOptions.isEmpty
-                            app.show(needsSetup ? "已安装 · 需要配置或授权" : "安装成功 · 等待首次解析验证")
+                            let status = candidate.rule.format == 1 ? "已安装 · 部分兼容，仅支持单步规则" : "安装成功 · 等待首次解析验证"
+                            app.show(needsSetup ? "已安装 · 需要配置或授权" : status)
                         }
                     }
                 }

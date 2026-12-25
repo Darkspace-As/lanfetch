@@ -72,7 +72,7 @@ struct DownloadsView: View {
                 SelectMark(on: on).transition(.move(edge: .leading).combined(with: .opacity))
             }
             DownloadRow(item: item, refreshing: refreshing.contains(item.id), showsControl: !selecting, save: save, compact: dense,
-                        missing: missing ? (item.exportedTo == nil ? "文件已移动或删除" : "外部文件不可用 · 点按重新授权") : nil)
+                        missing: missing ? (item.exportedTo == nil ? "文件已移动或删除，或内容已更改" : "外部文件不可用 · 点按重新授权") : nil)
         }
         .frame(minHeight: dense ? 44 : 60)
         .contentShape(Rectangle())
@@ -464,7 +464,7 @@ struct DownloadsView: View {
             guard let url = app.downloads.fileURL(item), FileManager.default.fileExists(atPath: url.path) else {
                 fileFacts = FileFactsCache()
                 if item.exportedTo != nil { choosingFolder = true }
-                else { app.show("文件已移动或删除，可仅删除记录", error: true) }
+                else { app.show("文件已移动、删除或更改。请核对原件，或仅删除记录", error: true) }
                 return
             }
             if url.hasDirectoryPath || Self.isDirectory(url) { Self.revealInFiles(url) } else { previewURL = url }

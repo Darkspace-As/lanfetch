@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// 下载页长按 →「调试信息」：单个任务的地址、请求头、分片、错误与相关日志，可整份复制给开发者。
-/// Cookie / 令牌类请求头只显示开头几位，直链查询串照原样保留（复制前会去掉）
+/// 默认隐藏直链查询与认证头。
 struct DownloadDebugView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -169,7 +169,7 @@ struct DownloadDebugView: View {
         }
 
         var progress: [(String, String)] = [
-            ("大小", item.totalBytes > 0 ? "\(ByteFormat.string(item.totalBytes))（\(item.totalBytes) 字节）" : "未知"),
+            ("大小", item.totalBytes > 0 || item.status == .completed ? "\(ByteFormat.string(item.totalBytes))（\(item.totalBytes) 字节）" : "未知"),
             ("已下载", "\(ByteFormat.string(item.receivedBytes))（\(item.receivedBytes) 字节）")
         ]
         if item.status == .running { progress.append(("当前速度", ByteFormat.speed(item.speed))) }
@@ -177,11 +177,17 @@ struct DownloadDebugView: View {
         if item.backgrounded { progress.append(("后台", "已交给系统后台下载")) }
         if case .torrent = r.kind { progress.append(("节点", "已连接 \(item.peers) · 已知 \(item.knownPeers)")) }
         if let note = item.note, !note.isEmpty { progress.append(("说明", note)) }
-        if let error = item.errorMessage, !error.isEmpty { progress.append(("失败原因", error)) }
+        if let error = item.errorMessage, !error.isEmpty { progress.append(("失败原因", Log.redact(error))) }
 
-        var request: [(String, String)] = [("下载地址", r.url)]
-        if case .dash(let audio) = r.kind { request.append(("音轨地址", audio)) }
-        for (i, m) in (r.mirrors ?? []).enumerated() { request.append(("备用源 \(i + 1)", m.url)) }
+        if item.status == .failed {
+            let action = recovery(item)
+            progress.append(("排查阶段", action.stage))
+            progress.append(("恢复操作", action.suggestion))
+        }
+        if let source = r.ruleOrigin { basic.append(("规则 ID", source.id)) }
+        var request: [(String, String)] = [("下载地址", Log.redact(stripQuery(r.url)))]
+        if case .dash(let audio) = r.kind { request.append(("音轨地址", Log.redact(stripQuery(audio)))) }
+        for (i, m) in (r.mirrors ?? []).enumerated() { request.append(("备用源 \(i + 1)", Log.redact(stripQuery(m.url)))) }
         if !r.headers.isEmpty {
             let lines = r.headers.sorted { $0.key.lowercased() < $1.key.lowercased() }.map { "\($0.key): \(maskHeader($0.key, $0.value))" }
             request.append(("请求头", lines.joined(separator: "\n")))
@@ -208,9 +214,27 @@ struct DownloadDebugView: View {
         ["range", "accept", "content-type", "accept-encoding"].contains(key.lowercased()) ? value : "[已隐藏]"
     }
 
+    // The original engine preserves provider messages. Use them only as diagnostic hints.
+    private static func recovery(_ item: DownloadItem) -> (stage: String, suggestion: String) {
+        let error = item.errorMessage ?? ""
+        if error.contains("存档") { return ("创建任务", "解锁设备后重启澜取，保留原存档") }
+        if item.needsFreshLink { return ("获取地址", "在任务列表点按重取。若授权失效，请先在平台重新登录") }
+        if error.contains("登录") || error.hasPrefix("HTTP 401") || error.hasPrefix("HTTP 403") {
+            return ("获取地址", "确认访问权限及链接有效期，必要时登录后从原始来源重新解析")
+        }
+        if item.phase == 2 || error.contains("合并") || error.contains("封装") {
+            return ("合并或封装", "保留任务，检查剩余空间后在前台重试")
+        }
+        if error.contains("校验") { return ("成品校验", "请核对来源版本、大小和摘要，勿使用未通过校验的文件") }
+        if error.contains("空间") || error.contains("目录") || error.contains("同名") || error.contains("保存") {
+            return ("保存文件", "检查剩余空间、保存目录与重名策略，再继续任务")
+        }
+        return ("传输数据", "检查网络和仅 Wi-Fi 设置。点按继续，重复失败时核对原始地址")
+    }
+
     static func statusText(_ item: DownloadItem) -> String {
         switch item.status {
-        case .queued: return "排队中"
+        case .queued: return item.waitingForWiFi ? "等待 Wi-Fi" : "排队中"
         case .running: return "下载中"
         case .paused: return "已暂停"
         case .merging: return "合并中"
@@ -223,7 +247,7 @@ struct DownloadDebugView: View {
         switch kind {
         case .file: return "普通文件"
         case .hls: return "m3u8（HLS）"
-        case .dash: return "音视频分轨（DASH）"
+        case .dash: return "音视频双轨合并"
         case .torrent(let files): return files.map { "BT（选了 \($0.count) 个文件）" } ?? "BT（全部文件）"
         }
     }

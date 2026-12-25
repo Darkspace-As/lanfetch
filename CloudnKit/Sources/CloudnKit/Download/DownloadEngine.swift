@@ -371,11 +371,20 @@ public actor DownloadEngine {
     }
 
     /// 批量删除：只落盘、发布一次
-    public func remove(_ ids: [UUID], deleteFile: Bool) {
+    @discardableResult
+    public func remove(_ ids: [UUID], deleteFile: Bool, externalFolder: URL? = nil) -> Int {
         let targets = Set(ids)
-        guard items.contains(where: { targets.contains($0.id) }) else { return }
+        var retained = Set<UUID>()
         let fm = FileManager.default
         for item in items where targets.contains(item.id) {
+            if deleteFile, item.status == .completed {
+                guard let root = item.outputPath != nil ? downloadsDirectory : externalFolder else {
+                    retained.insert(item.id)
+                    continue
+                }
+                do { try DownloadDestination.removeOriginal(item, in: root) }
+                catch { retained.insert(item.id); continue }
+            }
             runners[item.id]?.cancel()
             runners[item.id] = nil
             runIds[item.id] = nil
@@ -386,13 +395,11 @@ public actor DownloadEngine {
             progress[item.id] = nil
             backgroundBytes[item.id] = nil
             try? fm.removeItem(at: workDir(item.id))
-            if deleteFile, let path = item.outputPath {
-                try? fm.removeItem(at: downloadsDirectory.appendingPathComponent(path))
-            }
         }
-        items.removeAll { targets.contains($0.id) }
+        items.removeAll { targets.contains($0.id) && !retained.contains($0.id) }
         changed(force: true)
         schedule()
+        return retained.count
     }
 
     public func pauseAll() {
@@ -410,7 +417,8 @@ public actor DownloadEngine {
     }
 
     public nonisolated func fileURL(for item: DownloadItem) -> URL? {
-        item.outputPath.map { downloadsDirectory.appendingPathComponent($0) }
+        guard item.outputPath != nil else { return nil }
+        return DownloadDestination.existing(item, in: downloadsDirectory)
     }
 
     // MARK: 调度
@@ -748,6 +756,7 @@ public actor DownloadEngine {
             let isDir = (try? target.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
             let leaf = target.lastPathComponent + (isDir ? "/" : "")
             items[i].outputPath = folder.isEmpty ? leaf : folder + "/" + leaf
+            items[i].outputIdentity = OutputIdentity(target)
             runners[id] = nil
             runIds[id] = nil
             lastRunner[id] = nil
@@ -1118,11 +1127,17 @@ public actor DownloadEngine {
         schedule()
     }
 
-    /// 完成的文件已被移到应用外的文件夹：记录去向，任务不再指向下载目录里的文件
-    public func markExported(_ id: UUID, to location: String) {
-        guard let i = index(id), items[i].status == .completed else { return }
+    /// Confirm the published copy and original in the same actor turn before removing the latter.
+    public func markExported(_ id: UUID, to location: String, file: URL) throws {
+        guard let i = index(id), items[i].status == .completed, items[i].outputPath != nil,
+              let identity = OutputIdentity(file) else {
+            throw CloudnError("副本已导出，但任务或文件已变化。请在「文件」中核对原件")
+        }
+        do { try DownloadDestination.removeOriginal(items[i], in: downloadsDirectory) }
+        catch { throw CloudnError("已导出副本，无法移除原件。请在「文件」中核对") }
         items[i].outputPath = nil
         items[i].exportedTo = location
+        items[i].outputIdentity = identity
         changed(force: true)
     }
 

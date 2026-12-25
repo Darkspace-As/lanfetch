@@ -261,18 +261,6 @@ extension AppSettings {
         exportFolder = url
     }
 
-    /// 已移到外部文件夹的下载文件的位置（exportedTo 记的是「文件夹名/子目录/文件名」）；文件不在了返回 nil。
-    /// 文件夹的安全访问由 resolveExportFolder 统一持有，这里不再开启
-    func exportedFileURL(_ item: DownloadItem) -> URL? {
-        guard let text = item.exportedTo, let folder = exportFolder else { return nil }
-        let parts = text.split(separator: "/")
-        guard parts.first.map(String.init) == folder.lastPathComponent, !parts.contains("..") else { return nil }
-        let relative = parts.dropFirst().joined(separator: "/")
-        guard !relative.isEmpty else { return nil }
-        let url = folder.appendingPathComponent(relative)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
-    }
-
     func setExportFolder(_ url: URL?) {
         if let url {
             let accessing = url.startAccessingSecurityScopedResource()

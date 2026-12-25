@@ -39,6 +39,12 @@ extension RuleLibrary {
         guard let host = URL(string: input)?.host else { return [] }
         return entries.filter { entry in
             guard entry.enabled, let rule = try? RulePlugin(package: entry.current.archive), rule.host == host else { return false }
+            // A JSON endpoint can share a host with the archives it describes.
+            // Never send a final archive or media transfer through the JSON parser.
+            if rule.format == 2, let suffix = URL(string: input)?.pathExtension.lowercased(),
+               ["tgz", "gz", "zip", "whl", "tar", "7z", "ipa", "mp4", "mp3", "m3u8", "mpd", "torrent"].contains(suffix) {
+                return false
+            }
             return (try? rule.resolveURL(input, quality: entry.quality)) != nil
         }.sorted { $0.id < $1.id }
     }

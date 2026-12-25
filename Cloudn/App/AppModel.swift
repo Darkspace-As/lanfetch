@@ -166,15 +166,17 @@ final class AppModel {
         Task { await engine.configure(merger: MediaTools.merger, onFinished: onFinished, onFailed: onFailed) }
         let settings = self.settings
         downloads.rules = rules
-        downloads.exportedURL = { settings.exportedFileURL($0) }
+        downloads.externalFolder = { settings.exportFolder }
+        downloads.onRemovalFailure = { [weak self] count in
+            self?.show("\(count) 项无法核实原文件或删除失败，已保留记录。请在「文件」中核对，或仅删除记录。", error: true)
+        }
         uploads.onMessage = { [weak self] message, isError in self?.show(message, error: isError) }
     }
 
     /// 下载失败：像是直链过期（403 / 404 / 410 / 412）且能重新取链的，自动换链继续一次；仍失败才通知
     private func didFail(_ item: DownloadItem) async {
         let message = item.errorMessage ?? ""
-        let expired = ["HTTP 401", "HTTP 403", "HTTP 404", "HTTP 410", "HTTP 412", "收到 HTML"].contains { message.hasPrefix($0) }
-        if expired, item.request.canRefresh, !autoRefreshed.contains(item.id) {
+        if item.needsFreshLink, !autoRefreshed.contains(item.id) {
             autoRefreshed.insert(item.id)
             do {
                 try await downloads.refreshLink(item)
@@ -281,12 +283,10 @@ final class AppModel {
             let target = try await Task.detached(priority: .utility) { () throws -> URL in
                 let target = try DownloadDestination.exportCopy(file, to: folder, folder: sub,
                                                                 stopOnConflict: item.request.stopOnConflict == true)
-                do { try FileManager.default.removeItem(at: file) }
-                catch { throw CloudnError("已导出副本，原件仍保留在文件页") }
                 return target
             }.value
             let location = folder.lastPathComponent + (sub.isEmpty ? "" : "/" + sub) + "/" + target.lastPathComponent
-            await downloads.engine.markExported(item.id, to: location)
+            try await downloads.engine.markExported(item.id, to: location, file: target)
         } catch {
             show("移动到所选文件夹失败：\(error.localizedDescription)", error: true)
         }

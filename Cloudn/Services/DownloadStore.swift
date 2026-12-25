@@ -38,7 +38,8 @@ final class DownloadStore {
     @ObservationIgnored private let background: BackgroundTransfers
     @ObservationIgnored private let activity = DownloadActivity()
     /// 已移到外部文件夹的文件的位置（由 AppModel 提供，依赖设置里的文件夹书签）
-    @ObservationIgnored var exportedURL: ((DownloadItem) -> URL?)?
+    @ObservationIgnored var externalFolder: (() -> URL?)?
+    @ObservationIgnored var onRemovalFailure: ((Int) -> Void)?
 
     init(engine: DownloadEngine, resolvers: ShareResolvers, videoService: VideoParseService, background: BackgroundTransfers) {
         self.engine = engine
@@ -174,19 +175,21 @@ final class DownloadStore {
     }
     func remove(_ batch: [DownloadItem], deleteFile: Bool) {
         for item in batch where item.backgrounded { background.cancel(itemId: item.id) }
-        // 已移到外部文件夹的文件不在下载目录里，引擎删不到，这里删
-        if deleteFile {
-            for item in batch where item.exportedTo != nil {
-                if let url = exportedURL?(item) { try? FileManager.default.removeItem(at: url) }
-            }
-        }
+        let folder = externalFolder?()
         let ids = batch.map(\.id)
-        Task { await engine.remove(ids, deleteFile: deleteFile) }
+        Task {
+            let retained = await engine.remove(ids, deleteFile: deleteFile, externalFolder: folder)
+            if retained > 0 { onRemovalFailure?(retained) }
+        }
     }
     func resumeAll() { Task { await engine.resumeAll() } }
     func clearFinished() { Task { await engine.clearFinished() } }
     /// 下载完成的文件：在下载目录里，或已移到外部文件夹
-    func fileURL(_ item: DownloadItem) -> URL? { engine.fileURL(for: item) ?? exportedURL?(item) }
+    func fileURL(_ item: DownloadItem) -> URL? {
+        if item.outputPath != nil { return engine.fileURL(for: item) }
+        guard let folder = externalFolder?() else { return nil }
+        return DownloadDestination.existing(item, in: folder)
+    }
 
     /// 直链过期：按来源（分享链接 / 我的网盘 / 作品页）重新取链，保留已下载部分继续
     @ObservationIgnored weak var rules: RuleLibrary?

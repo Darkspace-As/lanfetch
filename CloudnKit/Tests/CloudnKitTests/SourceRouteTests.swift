@@ -52,6 +52,15 @@ final class SourceRouteTests: XCTestCase {
         XCTAssertThrowsError(try RuleArchive.package(json: Data(text.replacingOccurrences(of: "\"engine\": 2", with: "\"engine\": 3").utf8)))
     }
 
+    @MainActor func testDownloadURLIsNotTreatedAsRegistryMetadata() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = RuleLibrary(directory: root)
+        try library.install(RuleLibrary.Package(data: archive("npm-tarball"), filename: "npm"))
+        XCTAssertEqual(library.matches("https://registry.npmjs.org/is-number/7.0.0").count, 1)
+        XCTAssertTrue(library.matches("https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz").isEmpty)
+    }
+
     func testValidateEntireArrayAndCDNScope() throws {
         let plugin = try RulePlugin(package: archive("pypi-release"))
         let digest = String(repeating: "a", count: 64)

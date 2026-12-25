@@ -151,6 +151,7 @@ struct LocalFolder: View {
                             ShareLink(item: entry.url)
                             if let record = app.downloads.items.first(where: { item in
                                 item.status == .completed && item.outputPath != nil &&
+                                (item.outputPath ?? "").hasSuffix(entry.url.lastPathComponent) &&
                                 app.downloads.fileURL(item)?.standardizedFileURL == entry.url.standardizedFileURL
                             }) {
                                 Button("查看关联任务", systemImage: "list.bullet.rectangle") { associated = record }

@@ -204,6 +204,7 @@ public struct DownloadItem: Codable, Identifiable, Sendable, Hashable {
     public var backgrounded: Bool = false
     /// 完成后已移动到用户选择的文件夹（展示用的位置描述）；此时 outputPath 为空
     public var exportedTo: String?
+    var outputIdentity: OutputIdentity?
     /// 瞬时速度（不落盘）
     public var speed: Double = 0
     public internal(set) var waitingForWiFi = false
@@ -215,7 +216,7 @@ public struct DownloadItem: Codable, Identifiable, Sendable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, request, status, totalBytes, receivedBytes, errorMessage, createdAt, finishedAt, outputPath, chunks, phase, segmentsDone, segmentsTotal
-        case backgrounded, exportedTo
+        case backgrounded, exportedTo, outputIdentity
     }
 
     /// 兼容旧版任务表：新增字段缺失时取默认值
@@ -236,6 +237,7 @@ public struct DownloadItem: Codable, Identifiable, Sendable, Hashable {
         segmentsTotal = try c.decodeIfPresent(Int.self, forKey: .segmentsTotal) ?? 0
         backgrounded = try c.decodeIfPresent(Bool.self, forKey: .backgrounded) ?? false
         exportedTo = try c.decodeIfPresent(String.self, forKey: .exportedTo)
+        outputIdentity = try c.decodeIfPresent(OutputIdentity.self, forKey: .outputIdentity)
     }
 
     init(request: DownloadRequest) {

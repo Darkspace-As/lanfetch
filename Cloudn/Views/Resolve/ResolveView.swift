@@ -707,6 +707,10 @@ struct ResolveView: View {
     private func continueNative() { route(ignoreRules: true) }
 
     private func route(ignoreRules: Bool) {
+        guard !app.downloads.engine.stateLocked else {
+            app.show("任务存档暂不可用，请解锁设备后重启澜取。原存档已保留。", error: true)
+            return
+        }
         focused = false
         editingPwd = false
         guard let detected else {

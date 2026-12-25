@@ -1,8 +1,63 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import Foundation
 
+/// A relative path alone cannot distinguish a moved file from its replacement.
+/// No absolute directory or bookmark is copied to the task archive.
+struct OutputIdentity: Codable, Hashable, Sendable {
+    let volume: UInt64
+    let number: UInt64
+    let created: Int64?
+    let modified: Int64
+    let size: UInt64
+
+    init?(_ url: URL) {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let type = attrs[.type] as? FileAttributeType, type == .typeRegular || type == .typeDirectory,
+              let device = attrs[.systemNumber] as? NSNumber,
+              let inode = attrs[.systemFileNumber] as? NSNumber, inode.uint64Value != 0,
+              let date = attrs[.modificationDate] as? Date, let bytes = attrs[.size] as? NSNumber else { return nil }
+        volume = device.uint64Value
+        number = inode.uint64Value
+        created = (attrs[.creationDate] as? Date).map { Int64($0.timeIntervalSince1970 * 1_000_000) }
+        modified = Int64(date.timeIntervalSince1970 * 1_000_000)
+        size = bytes.uint64Value
+    }
+}
+
 /// 文件 App 也可能更改 Documents 的内容。每次发布时检查已有子目录，不跟随目录中的链接。
 public enum DownloadDestination {
+    /// Resolve the recorded result without following a substituted directory or leaf.
+    /// Legacy entries can still be inspected, but are not evidence for a destructive action.
+    public static func existing(_ item: DownloadItem, in root: URL) -> URL? {
+        guard item.status == .completed else { return nil }
+        var parts: [String]
+        if let path = item.outputPath { parts = path.split(separator: "/").map(String.init) }
+        else if let path = item.exportedTo {
+            parts = path.split(separator: "/").map(String.init)
+            guard parts.first == root.lastPathComponent else { return nil }
+            parts.removeFirst()
+        } else { return nil }
+        guard !parts.isEmpty else { return nil }
+        var url = root
+        for (index, part) in parts.enumerated() {
+            guard part != ".", part != "..", !part.contains("\0") else { return nil }
+            url = url.appendingPathComponent(part, isDirectory: false)
+            guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let type = attrs[.type] as? FileAttributeType,
+                  type == .typeDirectory || (type == .typeRegular && index == parts.count - 1) else { return nil }
+            if index == parts.count - 1 && type == .typeDirectory { url = url.appendingPathComponent("", isDirectory: true) }
+        }
+        if let saved = item.outputIdentity, OutputIdentity(url) != saved { return nil }
+        return url
+    }
+
+    static func removeOriginal(_ item: DownloadItem, in root: URL) throws {
+        guard item.outputIdentity != nil, let url = existing(item, in: root) else {
+            throw CloudnError("无法确认原文件，请在「文件」中核对，或仅删除记录")
+        }
+        try FileManager.default.removeItem(at: url)
+    }
+
     static func validFolder(_ path: String) -> Bool {
         path.utf8.count <= 768 && path.split(separator: "/").allSatisfy { $0.utf8.count <= 240 }
             && FileNames.sanitizeRelativePath(path) == path
