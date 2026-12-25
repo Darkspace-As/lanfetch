@@ -1,5 +1,34 @@
 # 测试报告 · 2026-12-25
 
+## 0.4.0 (7) · 真站与文件验证
+
+[核心提交 7285e31](https://github.com/Darkspace-As/lanfetch/commit/7285e31aa5d9e8b91023c04c962e8f826d447b54) 在 Windows 主机的独立 Linux Swift 6.1.2 环境中复测。[最终代码 b494565](https://github.com/Darkspace-As/lanfetch/commit/b494565639ebef6399afe6f5c2f08ba124001c28) 仅调整应用交互、提示、构建号与 XCUITest，CloudnKit 字节未变。授权样例仅交给本机解析器，未把原链接、访问码、文件或账号带入仓库与 CI。结果是当时该样例的观测，不推算平台成功率。
+
+|来源|实际经过的步骤|结果与边界|
+|---|---|---|
+|115 分享|原生识别链接和访问码，打开会话，列出单一 PPTX，尝试获取下载地址。|未登录请求返回 990001，未取得文件。代码在此进入应用内登录，登录返回后核对文件 ID、名称和大小再重试。未验证真实登录后的取址。|
+|抖音|公开短链展开，原生分享页解析，返回两个画质，按推荐项构造 DownloadRequest，DownloadEngine 写入文件。|成品 8,413,772 字节，MP4 文件头及完整解码通过。未测试 iOS WebKit 分支、账号专属内容和主页分页。|
+|哔哩哔哩|短链展开，原生解析出两档双轨资源。下载推荐档视频轨 20,078,918 字节、音轨 4,598,585 字节，合轨后发布。|输出 24,786,072 字节并完整解码。Linux 上通过原有 TrackMerger 回调接入测试用 FFmpeg 7.0.2，不重新编码。iOS 仍使用 AVFoundation，设备实测待补。|
+|小红书|短链识别与访问笔记页。|返回登录要求，无有效媒体地址。需在澜取登录后重试原分享，未下载。未绕过登录。|
+|WebDAV|在本机独立 WsgiDAV 4.3.3 服务上用临时 Basic 账号建目录、PUT、PROPFIND、HEAD、Range GET 与整文件 GET。|含中文和空格的路径能从粘贴地址定位，重取一致。成品与自制 1,684 字节静音 MP4 逐字节相同。用户 NAS 和实际外网未测。|
+
+### 复现与回归
+
+- [核心测试](../CloudnKit/Tests/CloudnKitTests/DownloadEngineTests.swift) 用本地服务测试 115 错误码、目录、带 Cookie 取址和 4,096 字节成品。另用三种本地视频响应跑选择、建任务、成品校验，静音样本 SHA-256 为 `c2835fcfbe25fe7bbacf3a45b0cee20459aaf6377729c5940b8432dfafbe02f1`。这些本地响应不计入真站。
+- 在独立 Python 环境中安装 `WsgiDAV==4.3.3`，从仓库根执行 `python3 CloudnKit/Tests/Server/verify_webdav.py`。只监听本机随机端口，临时目录和认证信息随测试释放。第一次用 wsgiref 时 PUT 读不到 EOF，给测试服务按请求体长度限制流后全流程通过。
+- 本机全量打开[三个联网开关](SOURCE_MIGRATION.md)，682 项中 681 项通过，跳过的独立 WebDAV 用例再由专用脚本运行通过。首次回归中 Nextcloud 样本仍预期空 token，已核对新账号摘要，并补测同一用户换密码与切换用户的差异。GitHub [核心作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51769872530/job/160044399386) 默认 682 项中 4 项按环境跳过，0 失败，固定源联网用例另跑。
+- [源路由测试](../CloudnKit/Tests/CloudnKitTests/SourceRouteTests.swift) 使用应用内三份原包访问 npm、PyPI、GitHub Contents。网络样本和摘要沿用下节。另测直链原始 JSON 摘要、BOM、路径下标、跨域拒绝、停用与卸载、回滚及更新统计。规则订阅与平台登录彼此独立。
+
+### Apple 验证
+
+[构建 7 模拟器](https://github.com/Darkspace-As/lanfetch/actions/runs/51769872530/job/160044399383)通过主应用与扩展编译。iPhone、iPad 各自下载并比对 5,242,919 字节文件，重开后核实完成状态。两台模拟器均用首页入口验证 WebDAV 账号配置与退出、115 单文件分享，各自核对 4,096 字节回环文件。另经首页使用随包 npm 规则联网取得 is-number-7.0.0.tgz，SHA-256 通过。未向模拟器注入外部安装包。截图见[图集](ui-v4/README.md)。
+
+[交互作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51769872530/job/160059376846)在 iPhone 17 Pro 模拟器、iOS 26.2 上运行四项 XCUITest，xcresult 显示 4 项通过、0 项失败。覆盖空输入的粘贴标签与按钮宽度、WebDAV 入口返回、Metalink 子菜单、剪贴板到已下载文件、排序与预览、插件订阅与导入导航、本地工具选择、平台与文件切换和横屏主题。首次作业因未分配到 Mac 取消，仅重试交互作业，设备包未重建。
+
+### iOS 设备产物
+
+[构建 7 设备作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51769872530/job/160044399164)以 Xcode 26.3、Release、iphoneos 构建。对下载产物先核对 GitHub 压缩包摘要，再在本机解密并核对构建日志中的 IPA 摘要。主应用、两个扩展均为 0.4.0 (7)、最低 iOS 17、arm64、设备平台，无签名与描述文件。核对图标文件、SwiftPM 资源及原包字节，排除测试目标。大小 13,299,972 字节，SHA-256 `1d99d2eb34da5fd32d72b05a3076708f1b0a4803774cdadbc7e0d8bf98e817a7`。尚未在签名真机安装。
+
 ## 0.3.0 (5) · 来源与传输
 
 [开发分支](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 从 [2e9d0d6](https://github.com/Darkspace-As/lanfetch/commit/2e9d0d61ae8d5d55edb0178e67cba912cf578ea2) 接续。以下键入、安装、传输和文件证据分开记录。较早版本的截图和测试仅作历史参照。

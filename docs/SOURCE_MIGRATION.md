@@ -1,4 +1,8 @@
-# 下载源迁移与复验 · 0.3.0 (5)
+# 下载源迁移与复验 · 0.4.0 (7)
+
+## 本次迁移
+
+[7285e31](https://github.com/Darkspace-As/lanfetch/commit/7285e31aa5d9e8b91023c04c962e8f826d447b54) 将下方三个已验证的公开文件源与清单一并编入 [SwiftPM 资源](../CloudnKit/Sources/CloudnKit/Plugins/Sources)。保留原始字节和来源。第四项 lanfetch-public 是校验示例，不预装。16 个提取工具独立计数。没有移植新的第三方执行引擎。五个常用平台仍为 Cloudn 原生实现，详细验收和阻塞见[测试报告](TEST_REPORT.md)。
 
 ## 首批公开源
 
@@ -20,9 +24,9 @@
 |---|---|---|
 |[Cloudn 289586c](https://github.com/mengangs/Cloudn/tree/289586c48ada3ddd8656c95d589c84ee331da3fb)|[原生目录](../Cloudn/Views/Resolve/SourceDirectory.swift)、[首页](../Cloudn/Views/Resolve/ResolveView.swift)、[平台](../Cloudn/Views/Accounts/AccountsView.swift)|复用平台枚举、CredentialStore、ShareResolvers 与视频服务。保留已禁用路径。三项不可用视频入口不参与首页网格，具体平台和类目见[能力矩阵](CAPABILITY_MATRIX.md)。账号管理可保留仅登录的平台。|
 |同一 Cloudn 基线 · [GitHub](../CloudnKit/Sources/CloudnKit/GitHub/GitHub.swift)|raw 和公开 Release 附件直接下载，仓库、引用和目录经专用浏览器。|验证项目自有 raw 和 jq 1.7.1 的公开 sha256sum.txt。私有仓库需有权访问的账号及官方地址，未用真实令牌测试。|
-|同一 Cloudn 基线 · 115 与 [WebDAV](../CloudnKit/Sources/CloudnKit/Share/WebDAV.swift)|平台登录或配置地址后，在任务 → 文件 → 网盘操作。|WebDAV 的本机 PROPFIND、取链、带认证头传输、跨端口隔离和内容核对已验证。115 保留原有授权路径，仅验证离线解析样本。需自有账号实测。|
-|同一 Cloudn 基线 · 作品、图集与目录|沿用原生合集、主页翻页、批量与结果页。|分离音视频按原有轨道合并。单结果自动加入，字幕、合集与多文件保留选择。平台在线成功率未知。|
-|[Woodearth 225d661](https://github.com/TinyXit/woodearth-downloader/tree/225d661e0dc5127d991a1378f53377f1457e795e)|[RulePlugin](../CloudnKit/Sources/CloudnKit/Plugins/RulePlugin.swift) 兼容子集与 [RuleArchive](../CloudnKit/Sources/CloudnKit/Plugins/RuleArchive.swift)|保留单 plugin.json、id/name/version、固定 match、permissions、单 GET 与 JSON 点路径。旧 config 单画质枚举和 login 一次码仍按 v1 执行。v2 单独声明 target、prefix、items、size 和 sha256。未知扩展拒绝，不把脚本、网页、图标文件、多步骤或任意旧包当成可执行源。未引入外部插件代码。|
+|同一 Cloudn 基线 · 115 与 [WebDAV](../CloudnKit/Sources/CloudnKit/Share/WebDAV.swift)|115 分享文本或带访问码的链接可从首页打开。WebDAV 先在平台配置服务，再粘贴地址或从任务 → 文件 → 网盘浏览。|WebDAV 的本机 PROPFIND、取链、带认证头传输、跨端口隔离和内容核对已验证。独立 WsgiDAV 上传及下载比对通过。115 分享样例已在线列目录，取址要求在澜取内登录。|
+|同一 Cloudn 基线 · 作品、图集与目录|沿用原生合集、主页翻页、批量与结果页。|分离音视频按原有轨道合并。默认推荐画质允许单作品附带可选字幕时自动加入。需选字幕时设置为每次选择。合集与图集仍需确认。抖音、哔哩哔哩在线样例各一条，小红书需登录。|
+|[Woodearth 225d661](https://github.com/TinyXit/woodearth-downloader/tree/225d661e0dc5127d991a1378f53377f1457e795e)|[RulePlugin](../CloudnKit/Sources/CloudnKit/Plugins/RulePlugin.swift) 兼容子集与 [RuleArchive](../CloudnKit/Sources/CloudnKit/Plugins/RuleArchive.swift)|保留单 plugin.json、id/name/version、固定 match、permissions、单 GET 与 JSON 字段路径。新增可选根标记和有界下标。旧 config 单画质枚举和 login 一次码仍按 v1 执行。v2 单独声明 target、prefix、items、size 和 sha256。未知扩展拒绝，不把脚本、网页、图标文件、多步骤或任意旧包当成可执行源。未引入外部插件代码。|
 
 ## 如何复测
 

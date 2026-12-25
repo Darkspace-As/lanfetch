@@ -1,12 +1,24 @@
 # 能力矩阵
 
-本表按源码入口、调度调用和测试文件核对。目录复核日期 2026-12-25。当前入口以 0.3.0 增量为准，历史版本入口保留供对照。每节的来源、入口和验收条件适用于该节每一行。测试文件链接表示有直接引用的离线用例。各测试类的实测数量见 [核心测试索引](CORE_TESTS.md)，具体运行和例外见 [测试报告](TEST_REPORT.md)。外部站点、账号和真实文件均未做全量回归。
+本表按源码入口、调度调用和测试文件核对。目录复核日期 2026-12-25。当前入口以 0.4.0 增量为准，历史版本入口保留供对照。每节的来源、入口和验收条件适用于该节每一行。测试文件链接表示有直接引用的离线用例。各测试类的实测数量见 [核心测试索引](CORE_TESTS.md)，具体运行和例外见 [测试报告](TEST_REPORT.md)。外部站点、账号和真实文件均未做全量回归。
 
 - **保留 Cloudn** 对应 [289586c48ada3ddd8656c95d589c84ee331da3fb](https://github.com/mengangs/Cloudn/tree/289586c48ada3ddd8656c95d589c84ee331da3fb)。基线快照 0b3bc09，身份及入口 0679322，后续差异见 [引入记录](upstream/IMPORT.md)。
 - **吸收 Woodearth** 对应 [225d661e0dc5127d991a1378f53377f1457e795e](https://github.com/TinyXit/woodearth-downloader/tree/225d661e0dc5127d991a1378f53377f1457e795e)。仅参考特性、数据结构与规则格式。
 - **新增能力** 以本仓库实现提交为依据。固定版本和未采纳项见 [选型](OPEN_SOURCE.md)。
 
 “已实现待测”表示存在调用路径，还缺端到端回归。“实测通过”仅覆盖明列的样例和环境。“外部阻塞”缺少授权或服务配置。“受限”停用相关路径。“系统受限”表示生命周期等受 iOS 控制。“待实现”没有完整路径。各项不折算为覆盖率。
+
+## 0.4.0 · 自动下载与来源
+
+本节来自 [LanFetch 7285e31](https://github.com/Darkspace-As/lanfetch/commit/7285e31aa5d9e8b91023c04c962e8f826d447b54) 与[界面修正 b494565](https://github.com/Darkspace-As/lanfetch/commit/b494565639ebef6399afe6f5c2f08ba124001c28)。Cloudn 原生实现的基线见上。真站测试只覆盖 2026-12-25 提供的四条授权样例。详见[测试报告](TEST_REPORT.md)。
+
+|类别与源码|入口和条件|验收与状态|
+|---|---|---|
+|保留并增强 [115](../CloudnKit/Sources/CloudnKit/Share/Pan115.swift)|首页分享文字，单文件优先。必要时登录或补码。|实测通过分享码和在线列目录。取址返回 990001，外部阻塞。回环取址、Cookie 和成品比对通过。个人盘大文件未验证。|
+|保留并增强 [WebDAV](../CloudnKit/Sources/CloudnKit/Share/WebDAV.swift)|平台配置主账号后粘贴根目录内的地址。文件进入已有队列，目录进入 DriveFolderView。|独立 WsgiDAV 4.3.3 回读、中文和空格、重取、跨端口隔离实测通过。用户 NAS、外网 HTTPS 和真实 CDN 待测。|
+|保留并增强 [三个视频适配器](../CloudnKit/Sources/CloudnKit/Video/Parsers)|首页短链，单作品推荐画质。合集需选，明确分 P 按链接处理。|抖音和 B 站核心实测通过。设备端合轨已实现待测。小红书在笔记页要求登录，外部阻塞。|
+|新增 [预装与更新](../CloudnKit/Sources/CloudnKit/Plugins/RuleLibrary.swift)|插件 → 规则下载源，源与订阅。启动不联网。|三包联网成品、停用重开、卸载保持、版本选择和回滚实测通过。|
+|吸收 Woodearth 子集与 [JSON 规则](../CloudnKit/Sources/CloudnKit/Plugins/RulePlugin.swift)|插件 → 导入插件。声明主机，单步 GET。|文件与直链原始 JSON、下标成功、越界和错误域拒绝实测通过。脚本、多步和任意旧插件仍受限。|
 
 ## 0.3.0 · 来源、入口与恢复增量
 

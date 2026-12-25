@@ -16,4 +16,6 @@
 - 模拟器截图与设备包默认使用 macos-26，重试或在提交说明加入 `[simulator-intel]` 时切换到 macos-15-intel。XCUITest 固定使用 macos-26，避免 Intel 模拟器等待辅助功能初始化超时。只重测交互时用 `[interaction-only]`，只重测模拟器时用 `[simulator-only]`。设备包是独立 iOS arm64 作业。
 - 使用共享 Cloudn scheme 的 LanFetchUITests 做导航回归。只对干净的测试模拟器运行，使用应用提供的临时目录与本地样例。勿将真实凭据、用户数据或签名密钥带入测试。验收清单见 docs/UI_REVIEW.md。
 - 默认先本机验证。得到构建授权后再集中运行远端作业。`[source-check]` 让模拟器显式联网，验证 npm 成品摘要。无文件的警告不算通过。完整复测入口见 docs/SOURCE_MIGRATION.md。
+- 独立 WebDAV 互通测试需在隔离的 Python 环境安装 WsgiDAV==4.3.3，然后运行 `python3 CloudnKit/Tests/Server/verify_webdav.py`。临时服务仅监听回环，不用用户账号。线上样例不得写入测试夹具、CI 参数或公开日志。
+- SwiftPM Sources 目录的 3 个内置下载源与 16 个离线工具分开校验。升级时检查首次装入、已停用、已卸载和跨来源冲突。模拟器需分别比对 115 与 WebDAV 两个回环文件。
 - 原生适配、内置提取工具与外部声明规则分开记录。固定源按「先包、再清单、再校验值」的顺序更新。不能向当前清单写入浮动引用，不能用规则更新替换已批准的在途目标。

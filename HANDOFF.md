@@ -2,7 +2,19 @@
 
 当前从 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 接续。原 [codex/ios-cloudn-foundation](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) 保留在 `f27d0e4`。起点 main `edcea8a9fc0c2f41fffb089bab012c3dbe3c1390`。保留上游 SwiftUI 工程与 CloudnKit，开发仅限 iPhone 和 iPad。没有正式发布、合并或改写历史。
 
-## 0.3.0 (5) · 当前开发
+## 0.4.0 (7) · 当前开发
+
+从 [6d19172](https://github.com/Darkspace-As/lanfetch/commit/6d19172cb189abdadf7e8bcd14af94373f4c5ec3) 接续。[b494565](https://github.com/Darkspace-As/lanfetch/commit/b494565639ebef6399afe6f5c2f08ba124001c28) 是此次 [Xcode 26.3 Release 设备包](https://github.com/Darkspace-As/lanfetch/actions/runs/51769872530/job/160044399164)的准确代码。已核对 iOS 17+、arm64、主应用与分享和实时活动扩展、三项规则源、十六项离线工具和清单。未签名，13,299,972 字节，SHA-256 为 `1d99d2eb34da5fd32d72b05a3076708f1b0a4803774cdadbc7e0d8bf98e817a7`。只上传加密构建产物，不在仓库或日志留私钥。沿用原有签名身份及容器权限侧载。
+
+- [构建 6](https://github.com/Darkspace-As/lanfetch/commit/7285e31aa5d9e8b91023c04c962e8f826d447b54) 的 iPhone 和 SE 截图暴露粘贴标题截断。构建 7 用空输入独立按钮和按宽度换行的操作组修正，增加控件宽度检查。登录弹窗保存原始分享，115 重新登录仍被拒时停止自动弹窗。
+- 首页、分享和手动输入复用 ResolveView。WebDAV 只匹配当前主账号的根目录，dav(s) 可显式进入配置。115 分享缺访问码或登录时可就地处理。B 站的分 P 序号用于刷新与去重，默认优先推荐质量，保留每次选择。
+- 启动时校验随包清单，向已有 RuleLibrary 一次性补入缺少的三个规则。原渠道、停用、卸载和回滚应保持。手动刷新订阅后由用户确认更新。规则 JSON 与 ZIP 统一审阅。详见[源规范](docs/SOURCE_SPEC.md)。
+- [真站与互通结果](docs/TEST_REPORT.md)已区分测试环境。抖音与 B 站公开短链经本地核心取得成品。B 站本机测试合轨使用独立工具。WebDAV 使用临时 WsgiDAV 服务完成上传与下载。115 真实分享在取址时报 990001，小红书需要登录。
+- [模拟器与图集](docs/ui-v4/README.md)已核对 iPhone、iPad、SE 和大字号首页。两台完整模拟器均完成 115 和 WebDAV 回环下载、进程重开及内置 npm 规则联网成品检验。
+- [交互复测](https://github.com/Darkspace-As/lanfetch/actions/runs/51769872530/job/160059376846)在 iPhone 17 Pro 模拟器上四项通过。构建 7 的核心、模拟器、交互与设备包作业均成功。
+- 后续在保留相同签名身份的设备上先测旧版覆盖与任务恢复，再验证 115、小红书在应用内登录并返回原输入、iOS AVFoundation 合轨、外网 WebDAV 和实际后台切换。勿复制个人凭据或将授权样例加入 CI。
+
+## 0.3.0 (5) · 历史开发
 
 - 从 [2e9d0d6](https://github.com/Darkspace-As/lanfetch/commit/2e9d0d61ae8d5d55edb0178e67cba912cf578ea2) 接续。[1b62648](https://github.com/Darkspace-As/lanfetch/commit/1b62648ad9e02ae987cee2ce2d6551abe62de98b) 提交公开规则，[4543a7a](https://github.com/Darkspace-As/lanfetch/commit/4543a7a346883dadb4e204c6411e8950104c9da0) 提交固定清单。[fb82136](https://github.com/Darkspace-As/lanfetch/commit/fb82136f68fc9ee9ed0b8cc797f2abbf0f3c44bf) 包含规则、下载校验和核心回归，[c1fd3a4](https://github.com/Darkspace-As/lanfetch/commit/c1fd3a48379943e15323ecabdd978a219e631d56) 包含首页、五栏目、文件和插件层级。
 - [60a8f24](https://github.com/Darkspace-As/lanfetch/commit/60a8f24d054e229f76c436913b8c20e3704d5cb1) 更新图标、构建号、模拟器和交互检查。因复现 WebDAV 异端口认证头问题，在旧构建排队时取消。随后 [c53d57f](https://github.com/Darkspace-As/lanfetch/commit/c53d57f7fa0268b1fea7efbf844a035ddbef7c1c) 的[核心作业](https://github.com/Darkspace-As/lanfetch/actions/runs/51728411922/job/159911479617)通过。发现同名替换误删后也取消了排队中的 Apple 作业。

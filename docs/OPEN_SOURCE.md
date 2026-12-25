@@ -2,6 +2,10 @@
 
 评估日 2026-12-24。Cloudn 保持主工程，Woodearth 作为功能参考，其版本、许可、差量和导入方式见 [上游快照](upstream/IMPORT.md) 与 [声明](../THIRD_PARTY_NOTICES.md)。以下为对照版本，未把五个项目作为二进制、源码依赖或命令行程序加入产物。回应档位、协议和文件限制以 [能力矩阵](CAPABILITY_MATRIX.md) 为准。
 
+## 0.4.0 验证依赖
+
+独立互通测试使用 [WsgiDAV 4.3.3](https://pypi.org/project/WsgiDAV/4.3.3/) 和 Python 标准库，仅监听本机随机端口，临时目录与口令在测试后释放。自制纯色静音 MP4 由 imageio-ffmpeg 0.6.0 提供的 FFmpeg 7.1 创建。另用同版本 Python 工具提供的 Linux FFmpeg 7.0.2 复核授权视频解码并验证双轨输出。以上工具只用于开发环境，未链接到 iOS 程序，也未分发工具二进制。设备合轨依然是 [AVFoundation](../Cloudn/Services/MediaTools.swift)。
+
 ## 0.3.0 公开来源与媒体选型复核
 
 本轮采用 [JSON 接口的独立声明式映射](SOURCE_MIGRATION.md)。三个包共用 HTTPS、RuleSession、DownloadEngine 与文件发布路径，限长响应、最多 128 个目标，安装后不启动巡检。新增成本是按需读取元数据、少量临时对象和带摘要文件的校验 I/O。规则只在前台运行，无新二进制引擎。未实测耗电与峰值内存。
