@@ -16,6 +16,44 @@ test -d "$app/PlugIns/CloudnWidget.appex"
 python3 CloudnKit/Tests/Server/test_server.py 8765 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
+# A failed launch must not discard the other device's download and screenshot checks.
+# Require the in-app ready marker on every capture, even after a slow cold start.
+missed=0
+capture_screen() {
+  local udid=$1 family=$2 screen=$3 minimum=$4
+  local shot="build/ui/$family-$screen.png" root ready round attempt wait_seconds
+  for round in 1 2; do
+    echo "Launching $family $screen, attempt $round"
+    if ! xcrun simctl launch --terminate-running-process "$udid" io.github.darkspace-as.lanfetch \
+        -CloudnScreenshot "$screen" -LanFetchCaptureCheck -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN; then
+      sleep 3
+      continue
+    fi
+    root=$(xcrun simctl get_app_container "$udid" io.github.darkspace-as.lanfetch data) || continue
+    ready="$root/tmp/lanfetch-ready-$screen"
+    wait_seconds=$((60 * round))
+    for ((attempt=0; attempt<wait_seconds; attempt++)); do
+      if [[ -s "$ready" ]] && [[ "$(cat "$ready")" == "$screen" ]]; then
+        for attempt in {1..5}; do
+          sleep 2
+          if xcrun simctl io "$udid" screenshot "$shot" && [[ $(wc -c < "$shot") -gt "$minimum" ]]; then
+            xcrun simctl terminate "$udid" io.github.darkspace-as.lanfetch || true
+            echo "Verified UI $family $screen"
+            return 0
+          fi
+        done
+        break
+      fi
+      sleep 1
+    done
+    echo "::warning::$family $screen did not produce a verified screenshot on attempt $round"
+    xcrun simctl io "$udid" screenshot "build/timeout-$family-$screen.png" || true
+    xcrun simctl terminate "$udid" io.github.darkspace-as.lanfetch || true
+    sleep 3
+  done
+  echo "::error::Unable to verify $family $screen"
+  missed=$((missed + 1))
+}
 for family in iPhone iPad; do
   device=$(xcrun simctl list devices available -j | python3 -c '
 import sys,json
@@ -96,27 +134,9 @@ PY
     fi
     for screen in resolve-empty task-list completed files platforms plugins imports plugin-link subscription channel installed source-detail tools creator settings large themes faq; do
       if [[ "$screen" == themes ]]; then xcrun simctl ui "$device" appearance dark; fi
-      ready="$container/tmp/lanfetch-ready-$screen"
-      xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -CloudnScreenshot "$screen" -LanFetchCaptureCheck
-      for attempt in {1..150}; do
-        if [[ -s "$ready" ]]; then break; fi
-        sleep 1
-      done
-      test "$(cat "$ready")" = "$screen"
-      shot="build/ui/$family-$screen.png"
-      # Additional guard against an empty launch screen on the two CI device sizes.
       minimum=35000
       if [[ "$family" == iPad ]]; then minimum=55000; fi
-      for attempt in {1..5}; do
-        sleep 2
-        xcrun simctl io "$device" screenshot "$shot"
-        if [[ $(wc -c < "$shot") -gt "$minimum" ]]; then break; fi
-      done
-      if [[ $(wc -c < "$shot") -le "$minimum" ]]; then
-        echo "Screenshot may still show launch screen: $family $screen" >&2
-        exit 1
-      fi
-      xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
+      capture_screen "$device" "$family" "$screen" "$minimum"
     done
   fi
   xcrun simctl shutdown "$device"
@@ -132,19 +152,11 @@ print(next((r["identifier"] for r in reversed(json.load(sys.stdin)["runtimes"])
     xcrun simctl bootstatus "$se" -b
     xcrun simctl install "$se" "$app"
     for screen in resolve-empty task-list; do
-      xcrun simctl launch "$se" io.github.darkspace-as.lanfetch -CloudnScreenshot "$screen" -LanFetchCaptureCheck
-      dir=$(xcrun simctl get_app_container "$se" io.github.darkspace-as.lanfetch data)
-      for attempt in {1..90}; do
-        [[ ! -s "$dir/tmp/lanfetch-ready-$screen" ]] || break
-        sleep 1
-      done
-      test "$(cat "$dir/tmp/lanfetch-ready-$screen")" = "$screen"
-      sleep 2
-      xcrun simctl io "$se" screenshot "build/ui/SE-$screen.png"
-      xcrun simctl terminate "$se" io.github.darkspace-as.lanfetch
+      capture_screen "$se" SE "$screen" 25000
     done
     xcrun simctl shutdown "$se"
   else
     echo "::warning::No supported iPhone SE runtime for the extra small-width capture"
   fi
 fi
+test "$missed" = 0
