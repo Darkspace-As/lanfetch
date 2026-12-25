@@ -64,6 +64,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "Content-Range": f"bytes {start}-{end}/{len(data)}", "Accept-Ranges": "bytes",
                     "Content-Type": "application/octet-stream"})
             return self.send_bytes(200, data, {"Content-Type": "application/octet-stream"})
+        if path == "/expired.mp4":
+            return self.send_bytes(200, b"\xef\xbb\xbf  <!Doctype HTML><html><title>Login</title></html>",
+                                   {"Content-Type": "application/octet-stream"})
         if path == "/redirect":
             return self.send_bytes(302, b"", {"Location": "/file/42"})
         if path == "/hls/master.m3u8":

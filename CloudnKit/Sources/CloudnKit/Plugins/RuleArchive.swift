@@ -8,6 +8,29 @@ import Compression
 public enum RuleArchive {
     public static let limit = 256 * 1024
 
+    /// Store-only ZIP with exactly one JSON entry. Validate through the normal importer.
+    public static func package(json: Data) throws -> Data {
+        guard (1...limit).contains(json.count) else { throw CloudnError("规则大小不符") }
+        var data = Data()
+        func number(_ n: Int, _ width: Int = 2) {
+            for i in 0..<width { data.append(UInt8(truncatingIfNeeded: n >> (8 * i))) }
+        }
+        let crc = Int(Crypto.crc32(Array(json)))
+        func fields() {
+            number(20); number(0); number(0); number(0); number(33)
+            number(crc,4); number(json.count,4); number(json.count,4); number(11); number(0)
+        }
+        let name = Data("plugin.json".utf8)
+        number(0x04034b50,4); fields(); data.append(name); data.append(json)
+        let start = data.count
+        number(0x02014b50,4); number(20); fields()
+        number(0); number(0); number(0); number(0,4); number(0,4); data.append(name)
+        let size = data.count - start
+        number(0x06054b50,4); number(0,4); number(1); number(1); number(size,4); number(start,4); number(0)
+        _ = try RulePlugin(package: data)
+        return data
+    }
+
     public static func unpack(_ data: Data) throws -> Data {
         let error = CloudnError("仅支持单个 plugin.json 的未加密规则包（最多 256 KiB）")
         guard data.count <= limit + 4096, data.count >= 120 else { throw error }

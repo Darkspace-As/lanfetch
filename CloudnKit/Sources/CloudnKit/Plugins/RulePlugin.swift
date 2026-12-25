@@ -14,22 +14,50 @@ public struct RulePlugin: Identifiable, Sendable {
     public let qualityOptions: [String]
     public let loginURL: URL?
     private let suffix: String
-    private let path: [String]
+    public let format: Int
+    public let targetHost: String
+    public let prefix: String
+    public let author: String?
+    public let license: String?
+    private let path: String
+    private let items: String?
+    private let hashField: String?
+    private let sizeField: String?
     private let loginMarker: String?
 
     public init(package: Data) throws {
         let data = try RuleArchive.unpack(package)
         typealias Object = [String: Any]
-        let invalid = CloudnError("未支持该包的字段、格式或权限。仅接受单域名、单步 GET 的 JSON 规则。")
+        let invalid = CloudnError("未支持该包的字段、格式或权限。仅接受声明主机的 JSON GET 规则 v1 或 v2。")
         guard let root = try JSONSerialization.jsonObject(with: data) as? Object,
-              Set(root.keys).isSubset(of: ["id","name","type","author","description","version","permissions","match","steps","login","config"]),
+              Set(root.keys).isSubset(of: ["id","name","type","author","description","version","permissions","match","steps","login","config","format","engine","license","prefix"]),
               root["type"] == nil || root["type"] as? String == "rule",
               let id = root["id"] as? String, id.range(of: #"^[a-z0-9][a-z0-9_-]{0,63}$"#, options: .regularExpression) != nil,
               let name = root["name"] as? String, !name.isEmpty, name.count <= 64,
               let version = root["version"] as? Int, version > 0,
               let permissions = root["permissions"] as? [String],
               let domain = permissions.first(where: { $0.hasPrefix("request:") }) else { throw invalid }
+        let v2 = root["format"] != nil
+        format = v2 ? 2 : 1
+        author = root["author"] as? String
+        license = root["license"] as? String
         let host = String(domain.dropFirst(8))
+        if v2 {
+            guard root["format"] as? Int == 2, root["engine"] as? Int == 2,
+                  let author, let license, [author,license].allSatisfy({ !$0.trimmed.isEmpty && $0.count <= 80 }),
+                  let scope = root["prefix"] as? String, scope.count < 256,
+                  scope.range(of: #"^/[a-zA-Z0-9/_-]*$"#, options: .regularExpression) != nil,
+                  let grant = permissions.first(where: { $0.hasPrefix("target:") }),
+                  root["login"] == nil, root["config"] == nil else { throw invalid }
+            prefix = scope
+            targetHost = String(grant.dropFirst(7))
+            _ = try RuleCatalog.address("https://\(targetHost)/file")
+            _ = try RuleCatalog.address("https://\(host)/file")
+        } else {
+            guard root["engine"] == nil, root["prefix"] == nil, root["license"] == nil else { throw invalid }
+            prefix = "/"
+            targetHost = host
+        }
         guard host.utf8.count <= 253, host.contains("."),
               host.range(of: #"^([a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}$"#, options: .regularExpression) != nil,
               !host.hasSuffix(".local"), !host.hasSuffix(".localhost"),
@@ -37,10 +65,19 @@ public struct RulePlugin: Identifiable, Sendable {
               let steps = root["steps"] as? [Object], steps.count == 1, let step = steps.first,
               Set(step.keys).isSubset(of: ["url","method","extract"]),
               step["method"] == nil || step["method"] as? String == "GET",
-              let extraction = step["extract"] as? Object, Set(extraction.keys) == ["from","path"],
+              let extraction = step["extract"] as? Object, (v2 ? Set(extraction.keys).isSubset(of: ["from","path","items","size","sha256"]) : Set(extraction.keys) == ["from","path"]),
               extraction["from"] as? String == "json", let field = extraction["path"] as? String,
               field.range(of: #"^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+){0,7}$"#, options: .regularExpression) != nil else { throw invalid }
         var grants = Set([domain, "download"])
+        if v2 { grants.insert("target:" + targetHost) }
+        for key in ["items","size","sha256"] where extraction[key] != nil {
+            guard let value = extraction[key] as? String, value.count < 256,
+                  value.range(of: #"^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+){0,7}$"#, options: .regularExpression) != nil else { throw invalid }
+        }
+        items = extraction["items"] as? String
+        sizeField = extraction["size"] as? String
+        hashField = extraction["sha256"] as? String
+        guard hashField == nil || sizeField != nil else { throw invalid }
         if let login = root["login"] as? Object {
             guard Set(login.keys) == ["type","method","url","fields","body","done"],
                   login["type"] as? String == "form", login["method"] as? String == "POST",
@@ -76,7 +113,7 @@ public struct RulePlugin: Identifiable, Sendable {
         self.version = version
         self.host = host
         self.permissions = permissions
-        path = field.components(separatedBy: ".")
+        path = field
     }
 
     static func checked(_ address: String, host: String) throws -> URL {
@@ -90,19 +127,58 @@ public struct RulePlugin: Identifiable, Sendable {
 
     func resolveURL(_ input: String, quality: String) throws -> URL {
         let address = try Self.checked(input.trimmed, host: host)
+        guard address.path.hasPrefix(prefix), format == 1 || !address.path.split(separator: "/").contains("..") else { throw CloudnError("网址路径与规则不匹配") }
         if qualityOptions.isEmpty { return address }
         guard qualityOptions.contains(quality), address.query == nil else { throw CloudnError("请选择画质，输入不含查询参数的链接") }
         return try Self.checked(address.absoluteString + suffix + quality, host: host)
     }
 
     func resource(_ data: Data) throws -> DownloadRequest {
-        var node = JSON(data: data)
-        for key in path { node = node?[key] }
-        let url = try Self.checked(node?.raw as? String ?? "", host: host)
-        let file = FileNames.sanitize(url.lastPathComponent)
-        var task = DownloadRequest(url: url.absoluteString, fileName: file.isEmpty ? "download" : file, source: "插件 · \(id)")
-        task.restrictedURLs = [task.url]
-        return task
+        let results = try resources(data)
+        guard results.count == 1, let first = results.first else { throw CloudnError("请选择一个下载目标") }
+        return first
+    }
+
+    /// Validate the whole response before the first target can enter the queue.
+    public func resources(_ data: Data) throws -> [DownloadRequest] {
+        let invalid = CloudnError("资源信息不匹配，请核对接口、字段和版本")
+        guard data.count <= 1_048_576 else { throw CloudnError("响应超过 1 MiB") }
+        let root = try JSONSerialization.jsonObject(with: data)
+        func read(_ node: Any, _ key: String) throws -> Any {
+            var value = node
+            for part in key.split(separator: ".") {
+                guard let next = (value as? [String: Any])?[String(part)] else { throw invalid }
+                value = next
+            }
+            return value
+        }
+        let rows: [Any]
+        if let items {
+            guard let array = try read(root, items) as? [Any], (1...128).contains(array.count) else {
+                throw CloudnError("结果为空或超过 128 项，请使用更具体的版本地址")
+            }
+            rows = array
+        } else { rows = [root] }
+        var seen = Set<String>()
+        return try rows.map { row in
+            let url = try Self.checked(try read(row, path) as? String ?? "", host: targetHost)
+            let file = FileNames.sanitize(url.lastPathComponent)
+            guard seen.insert(url.absoluteString).inserted, format == 1 || !["mpd","m3u8"].contains(url.pathExtension.lowercased())
+            else { throw CloudnError("存在重复目标或需要专用媒体解析的清单") }
+            var task = DownloadRequest(url: url.absoluteString, fileName: file.isEmpty ? "download" : file, source: "插件 · \(id)")
+            task.restrictedURLs = [task.url]
+            if let sizeField {
+                guard let n = try read(row, sizeField) as? NSNumber, String(cString: n.objCType) != "c",
+                      let bytes = Int64(n.stringValue), bytes >= 0 else { throw invalid }
+                task.expectedSize = bytes
+            }
+            if let hashField {
+                guard let hex = try read(row, hashField) as? String, hex.utf8.count == 64,
+                      hex.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { throw invalid }
+                task.expectedSHA256 = hex.lowercased()
+            }
+            return task
+        }
     }
 
     func accepted(_ body: Data) -> Bool {
@@ -128,6 +204,13 @@ public final class RuleSession: @unchecked Sendable {
     deinit { client.invalidateAndCancel() }
 
     public func resolve(input: String, quality: String, code: String) async throws -> DownloadRequest {
+        let tasks = try await resolveAll(input: input, quality: quality, code: code)
+        guard tasks.count == 1, let first = tasks.first else { throw CloudnError("请选择一个下载目标") }
+        return first
+    }
+
+    public func resolveAll(input: String, quality: String, code: String) async throws -> [DownloadRequest] {
+        try Task.checkCancellation()
         let target = try rule.resolveURL(input, quality: quality)
         var query = URLRequest(url: target)
         if let login = rule.loginURL {
@@ -149,13 +232,19 @@ public final class RuleSession: @unchecked Sendable {
             query.setValue(HTTPCookie.requestHeaderFields(with: cookies)["Cookie"], forHTTPHeaderField: "Cookie")
         }
         let (body, _) = try await fetch(query)
-        return try rule.resource(body)
+        try Task.checkCancellation()
+        return try rule.resources(body)
     }
 
     private func fetch(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         guard let address = request.url?.absoluteString else { throw CloudnError("插件地址无效") }
         _ = try RulePlugin.checked(address, host: rule.host)
-        return try await RuleTransport.load(request, client: client)
+        do {
+            return try await RuleTransport.load(request, client: client)
+        } catch let error as URLError where request.httpMethod == "GET" && [.timedOut, .networkConnectionLost].contains(error.code) {
+            try await Task.sleep(nanoseconds: 400_000_000)
+            return try await RuleTransport.load(request, client: client)
+        }
     }
 }
 

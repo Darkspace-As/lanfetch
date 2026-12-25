@@ -151,6 +151,18 @@ final class DownloadEngineTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: engine.downloadsDirectory.appendingPathComponent("bad.bin").path))
     }
 
+    func testDisguisedLoginNeverPublished() async throws {
+        let engine = makeEngine()
+        let id = await engine.enqueue(DownloadRequest(url: "\(server!)/expired.mp4", fileName: "movie.mp4"))
+        let rejected = try await wait(engine, id, for: .failed, timeout: 5)
+        XCTAssertTrue(rejected.errorMessage?.contains("HTML") == true)
+        XCTAssertNil(engine.fileURL(for: rejected))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: base.appendingPathComponent("dl/movie.mp4").path))
+        await engine.restart(id, with: DownloadRequest(url: "\(server!)/file/321", fileName: "movie.mp4"))
+        let saved = try await wait(engine, id, for: .completed)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(engine.fileURL(for: saved))), expected(321))
+    }
+
     func testRestrictedDownloadRejectsRedirect() async throws {
         let engine = makeEngine()
         var request = DownloadRequest(url: "\(server!)/redirect", fileName: "restricted")

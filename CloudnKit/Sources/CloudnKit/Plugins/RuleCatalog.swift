@@ -8,7 +8,10 @@ import FoundationNetworking
 /// 每个来源用完整清单地址隔离。固定源随构建更新，用户源只能显式添加、刷新和移除。
 @MainActor @Observable public final class RuleCatalog {
     public nonisolated static let official = "https://raw.githubusercontent.com/Darkspace-As/lanfetch/88eee396be351f9898e4aa7c0283517526342901/docs/examples/official.json"
-    nonisolated static let expected = "2cb9cc09d90076de796aeacb7162d4ecd9fee7e488124801aafff52eaca594af"
+    /// Keep the channel identifier stable for previously pinned installs.
+    public nonisolated static let snapshot = "https://raw.githubusercontent.com/Darkspace-As/lanfetch/4543a7a346883dadb4e204c6411e8950104c9da0/docs/examples/official.json"
+    nonisolated static let expected = "da6ab59c582b06e8caef72b082d0223ac1a4e5f79ad1e3d3df4df68c59c8129b"
+    private nonisolated static let legacy = "2cb9cc09d90076de796aeacb7162d4ecd9fee7e488124801aafff52eaca594af"
 
     public struct Offer: Decodable, Identifiable, Sendable, Equatable {
         public let id: String
@@ -86,7 +89,8 @@ import FoundationNetworking
 
     public func refresh(_ source: String) async throws {
         guard records.contains(where: { $0.address == source }) else { throw CloudnError("来源已移除") }
-        let bytes = try await Self.get(source)
+        let bytes = try await Self.get(source == Self.official ? Self.snapshot : source)
+        guard source != Self.official || SHA256Hasher.hex(bytes) == Self.expected else { throw CloudnError("固定清单校验失败") }
         try Task.checkCancellation()
         try cache(bytes, source: source)
     }
@@ -135,7 +139,9 @@ import FoundationNetworking
         guard offers(offer, from: source), data.count <= RuleArchive.limit + 4096,
               SHA256Hasher.hex(data) == offer.sha256 else { throw CloudnError("来源已变更或安装包摘要不匹配") }
         let package = try RuleLibrary.Package(data: data, filename: offer.url, catalogAddress: source)
-        guard package.id == offer.id, package.version == offer.version, package.name == offer.name else {
+        let rule = try RulePlugin(package: data)
+        guard rule.format == 1 || (rule.author == offer.author && rule.license == offer.license),
+              package.id == offer.id, package.version == offer.version, package.name == offer.name else {
             throw CloudnError("安装包标识、版本或名称与清单不一致")
         }
         return package
@@ -176,7 +182,7 @@ import FoundationNetworking
 
     nonisolated static func parse(_ data: Data, source: String) throws -> [Offer] {
         let url = try address(source)
-        guard data.count <= 256 * 1024, source != official || SHA256Hasher.hex(data) == expected,
+        guard data.count <= 256 * 1024, source != official || [expected, legacy].contains(SHA256Hasher.hex(data)),
               let result = try? JSONDecoder().decode(Manifest.self, from: data), result.version == 1,
               result.plugins.count <= 64, Set(result.plugins.map(\.versionID)).count == result.plugins.count else {
             throw CloudnError("清单版本、大小、摘要或条目有误")

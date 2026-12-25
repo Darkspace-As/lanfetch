@@ -287,6 +287,13 @@ public actor DownloadEngine {
     }
 
     /// 用新直链重新开始（直链过期后重新解析得到）
+    public func retryRule(_ id: UUID, original: DownloadRequest, replacement: DownloadRequest) throws {
+        guard !stateLocked, let i = index(id), items[i].status == .failed, items[i].request == original,
+              original.ruleOrigin != nil, replacement.ruleOrigin == original.ruleOrigin,
+              replacement.restrictedURLs == [replacement.url] else { throw CloudnError("任务已变化，已取消换链") }
+        restart(id, with: replacement)
+    }
+
     public func restart(_ id: UUID, with request: DownloadRequest) {
         guard let i = index(id) else { return }
         runners[id]?.cancel()
@@ -546,6 +553,10 @@ public actor DownloadEngine {
                             initialSegments: policy.segments, automatic: policy.automatic, allowRedirect: false,
                             wifiOnly: request.wifiOnly == true)
                         try await transfer.run()
+                        if request.expectedSize >= 0, Self.size(of: target) != request.expectedSize {
+                            box.reset(chunks: [], total: request.expectedSize)
+                            throw TransferError("文件长度或 SHA-256 校验失败，未保存", permanent: true)
+                        }
                         if let digest = request.expectedSHA256 {
                             guard Self.size(of: target) == request.expectedSize,
                                   try Metalink.sha256(of: target) == digest else {
@@ -586,8 +597,10 @@ public actor DownloadEngine {
             if result.video.pathExtension == "ts" {
                 let video = result.video
                 let tsAudio: URL? = result.audio?.pathExtension == "ts" ? result.audio : nil
+                if result.audio != nil && tsAudio == nil { throw TransferError("封装失败，音轨格式不同，已保留工作文件") }
                 let tsSize = (Self.size(of: video) ?? 0) + (tsAudio.flatMap { Self.size(of: $0) } ?? 0)
                 if let message = DiskSpace.shortage(needed: tsSize, available: DiskSpace.available(at: dir)) {
+                    if tsAudio != nil { throw TransferError("合并空间不足，腾出空间后重试") }
                     Log.error("空间不够转封装 MP4，保留原 TS：\(message)")
                     return video
                 }
@@ -602,13 +615,15 @@ public actor DownloadEngine {
                     try? fm.removeItem(at: output)
                     // 暂停 / 删除：不能退回 TS 当成完成
                     if error is CancellationError || Task.isCancelled { throw CancellationError() }
+                    if tsAudio != nil { throw TransferError("合并失败，已保留音视频，请重试") }
                     Log.error("TS 转 MP4 失败，保留原 TS：\(error.localizedDescription)")
                     return video
                 }
             }
             // 独立音轨：两边都是 fMP4 时用 AVFoundation 无损合并
-            guard let audio = result.audio, result.video.pathExtension == "mp4", audio.pathExtension == "mp4",
-                  let merger = await currentMerger() else { return result.video }
+            guard let audio = result.audio else { return result.video }
+            guard result.video.pathExtension == "mp4", audio.pathExtension == "mp4",
+                  let merger = await currentMerger() else { throw TransferError("无法合并独立音轨，已保留工作文件") }
             await markMerging(item.id, run: run)
             try await merger(result.video, audio, output)
             try Task.checkCancellation()
@@ -675,6 +690,19 @@ public actor DownloadEngine {
         changed(force: true)
     }
 
+    /// The server may return 200 application/octet-stream even for a login page.
+    /// Inspect the assembled bytes on both foreground and background paths.
+    static func isUnexpectedPage(_ url: URL, name: String) throws -> Bool {
+        if ["htm","html","xhtml","shtml"].contains((name as NSString).pathExtension.lowercased()) { return false }
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        let data = try file.read(upToCount: 4096) ?? Data()
+        let text = String(decoding: data, as: UTF8.self)
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))).lowercased()
+        return text.range(of: #"^(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html\b|<(?:html|head|body|form|title|script)(?:\s|>))"#,
+                          options: .regularExpression) != nil
+    }
+
     private func finish(_ id: UUID, output: URL, run: UUID? = nil) async {
         // 这一轮已被暂停 / 换链 / 重新开始取代：结果作废
         if let run, runIds[id] != run { return }
@@ -693,6 +721,15 @@ public actor DownloadEngine {
         let folder = FileNames.sanitizeRelativePath(request.folder) ?? ""
         let fm = FileManager.default
         do {
+            if case .file = request.kind, try Self.isUnexpectedPage(output, name: name) {
+                // Do not resume the completed HTML chunks on retry.
+                try? fm.removeItem(at: output)
+                items[i].chunks = []
+                items[i].receivedBytes = 0
+                items[i].totalBytes = request.expectedSize
+                progress[id] = nil
+                throw TransferError("收到 HTML 登录页或错误页，未保存。请重新登录或刷新链接", permanent: true)
+            }
             let dir = try DownloadDestination.directory(in: downloadsDirectory, folder: folder)
             let target = try DownloadDestination.target(in: dir, name: name, stopOnConflict: request.stopOnConflict == true)
             try fm.moveItem(at: output, to: target)

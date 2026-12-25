@@ -135,7 +135,8 @@ public struct DownloadRequest: Codable, Sendable, Hashable {
     public var refresh: RefreshSource?
 
     /// 直链过期后能否重新取链
-    public var canRefresh: Bool { origin != nil || refresh != nil }
+    public internal(set) var ruleOrigin: RuleOrigin?
+    public var canRefresh: Bool { origin != nil || refresh != nil || ruleOrigin != nil }
 
     /// 后台会话自动跟随重定向，不能靠代理回调截断或剥离认证头。
     var permitsSystemBackground: Bool {
