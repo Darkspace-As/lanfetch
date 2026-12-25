@@ -100,11 +100,30 @@ PY
   if grep -aq 'lanfetch-check.bin' "$state"; then exit 1; fi
   echo "Verified protected task archive"
   xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch
-  for check in DAV 115 XHS Bili Pause Range; do
-    xcrun simctl launch "$device" io.github.darkspace-as.lanfetch "-LanFetch${check}Check"
-    if python3 - "$container" "$check" <<'PY'
+  # Give the previous WebKit process a chance to exit before the next login.
+  for check in DAV 115 Bili XHS Pause Range; do
+    for attempt in 1 2; do
+      log="$container/Library/Application Support/Cloudn/logs/cloudn.log"
+      offset=0
+      if [[ -f "$log" ]]; then offset=$(wc -c < "$log"); fi
+      xcrun simctl launch "$device" io.github.darkspace-as.lanfetch "-LanFetch${check}Check"
+      if python3 - "$container" "$check" "$log" "$offset" <<'PY'
 import pathlib, sys, time
 root, name = pathlib.Path(sys.argv[1]), sys.argv[2]
+log, offset = pathlib.Path(sys.argv[3]), int(sys.argv[4])
+
+def login_stages():
+    # Emit only fixed stage names. Never copy raw log lines into Actions.
+    if name not in ("115", "XHS") or not log.exists():
+        return []
+    events = {"网页登录：开始打开": "start", "网页登录：HTTP": "response",
+              "网页登录：加载完成": "loaded", "20 秒没有收到页面": "timeout",
+              "网页登录：页面加载失败": "failed", "网页登录：网页进程意外退出": "terminated"}
+    with log.open("rb") as f:
+        f.seek(offset)
+        lines = f.read().decode(errors="replace").splitlines()
+    return [label for line in lines for key, label in events.items() if key in line]
+
 tmp = root / "tmp"
 files = {"DAV":"test file.bin", "115":"fixture.bin", "XHS":"LFNote.mp4",
          "Bili":"LFDash.mp4", "Pause":"LFRange.bin", "Range":"LFRange.bin"}
@@ -117,8 +136,15 @@ path = root / "Documents" / files[name]
 start = time.monotonic()
 while time.monotonic() - start < 360:
     if proof.is_file() and (name == "Pause" or path.is_file()): break
+    # Once WebLoginStore times out it stops the web view and waits for user
+    # input. Only a pre-response timeout is eligible for one fresh launch.
+    stages = login_stages()
+    if "timeout" in stages and "response" not in stages and "loaded" not in stages and not path.exists() and not proof.exists():
+        print(name, "WebKit stages:", stages)
+        raise SystemExit(75)
     time.sleep(1)
 else:
+    print(name, "WebKit stages:", login_stages())
     restored = (tmp / "LFRange.restored").is_file() if name == "Range" else None
     raise SystemExit(f"{name} output present={path.is_file()}, in-app proof present={proof.is_file()}, range restored={restored}")
 print(name, "launch and verification seconds", round(time.monotonic() - start, 1))
@@ -142,13 +168,22 @@ else:
         assert path.read_bytes() == bytes((i * 7 + 3) % 251 for i in range(4096))
         print("Verified", name, "login and 4096 bytes")
 PY
-    then
-      echo "Verified $family $check via local service"
-    else
+      then
+        echo "Verified $family $check via local service on attempt $attempt"
+        result=0
+      else
+        result=$?
+      fi
+      xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch || true
+      if [[ "$result" == 0 ]]; then break; fi
+      if [[ "$attempt" == 1 && "$result" == 75 ]]; then
+        echo "::warning::$family $check login view timed out before response. Reopening the same input once."
+        continue
+      fi
       echo "::error::$family $check failed"
       missed=1
-    fi
-    xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch || true
+      break
+    done
   done
   if [[ "${LANFETCH_REGISTRY_TEST:-}" == 1 ]]; then
     xcrun simctl launch "$device" io.github.darkspace-as.lanfetch -LanFetchSourceCheck

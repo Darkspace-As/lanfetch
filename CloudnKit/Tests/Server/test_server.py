@@ -83,13 +83,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path in ("/sign-in/115", "/sign-in/note"):
             print("Loopback sign-in page", path, flush=True)
             names = ["UID", "CID", "SEID"] if path.endswith("115") else ["web_session"]
-            js = "".join("document.cookie='%s=lf-test; path=/';" % n for n in names)
-            page = "<html><body>LanFetch local sign-in<script>" + js + "</script></body></html>"
-            return self.send_bytes(200, page.encode(), {"Content-Type": "text/html; charset=utf-8"})
+            # Exercise the actual WKHTTPCookieStore, including cookies that
+            # page scripts cannot read. No login state is injected into the app.
+            page = b"<html><body>LanFetch local sign-in</body></html>"
+            self.send_response(200)
+            for name in names:
+                self.send_header("Set-Cookie", f"{name}=lf-test; Path=/; HttpOnly; SameSite=Lax")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(page)
+            return
         if path == "/user/info":
             print("Loopback 115 account verified", logged115, flush=True)
             return self.send_json({"state": logged115, "data": "Test" if logged115 else ""})
         if path.startswith("/explore"):
+            print("Loopback note", "account" if path == "/explore" else "resource", "signed in", loggedXHS, flush=True)
             if not loggedXHS:
                 return self.send_bytes(401, b"sign in")
             if path == "/explore":
@@ -103,6 +115,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             page = "<script>window.__INITIAL_STATE__=" + json.dumps(state) + ";</script>"
             return self.send_bytes(200, page.encode(), {"Content-Type": "text/html"})
         if path == "/lf-note.mp4":
+            print("Loopback note media, no account", not cookie, flush=True)
             if cookie:
                 return self.send_bytes(403, b"unexpected session on media origin")
             path = "/silent.mp4"
