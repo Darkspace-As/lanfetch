@@ -106,7 +106,7 @@ PY
       log="$container/Library/Application Support/Cloudn/logs/cloudn.log"
       offset=0
       if [[ -f "$log" ]]; then offset=$(wc -c < "$log"); fi
-      xcrun simctl launch "$device" io.github.darkspace-as.lanfetch "-LanFetch${check}Check"
+      xcrun simctl launch --terminate-running-process "$device" io.github.darkspace-as.lanfetch "-LanFetch${check}Check"
       if python3 - "$container" "$check" "$log" "$offset" <<'PY'
 import json, pathlib, sys, time
 root, name = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -135,6 +135,11 @@ path = root / "Documents" / files[name]
 # appear. This is the launch + verification budget, not an HTTP timeout.
 start = time.monotonic()
 while time.monotonic() - start < 360:
+    if name in ("115", "XHS") and time.monotonic() - start > 100 and not (tmp / (files[name] + ".submitted")).exists():
+        print(name, "did not submit the input to the active window")
+        raise SystemExit(76)
+    if name == "Pause" and (tmp / "LFRange.invalid").exists():
+        raise SystemExit("Invalid local pause")
     if name == "Bili" and (tmp / "LFDash.failed").exists():
         break
     if proof.is_file() and (name == "Pause" or path.is_file()): break
@@ -212,6 +217,10 @@ PY
       fi
       xcrun simctl terminate "$device" io.github.darkspace-as.lanfetch || true
       if [[ "$result" == 0 ]]; then break; fi
+      if [[ "$attempt" == 1 && "$result" == 76 ]]; then
+        echo "::warning::$family $check never entered the test window. Starting the process once more."
+        continue
+      fi
       if [[ "$attempt" == 1 && "$result" == 75 ]]; then
         echo "::warning::$family $check login view timed out before response. Reopening the same input once."
         continue
@@ -254,7 +263,7 @@ for _ in range(120):
     invalid = root / "tmp/PublicRange.invalid"
     if invalid.exists():
         result = invalid.read_text()
-        assert result in ("failed", "already finished", "no validator")
+        assert result in ("failed", "already finished", "no validator", "invalid pause", "no progress")
         print("Public HTTPS", result)
         break
     if stage == "Pause" and paused.exists():

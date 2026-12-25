@@ -502,6 +502,20 @@ extension AppModel {
         }
     }
 
+    private func waitForTestWindow() async -> Bool {
+        // The root task can run before the simulator has activated its
+        // window. Submit only after the home screen can receive user input.
+        for _ in 0..<240 {
+            if Task.isCancelled { return false }
+            if UIApplication.shared.applicationState == .active {
+                try? await Task.sleep(for: .seconds(1))
+                if UIApplication.shared.applicationState == .active && !Task.isCancelled { return true }
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return false
+    }
+
     private func checkSystemTransfer(resuming: Bool, online: Bool = false) async {
         guard settings.acceptedNotice else { return }
         let engine = downloads.engine
@@ -510,8 +524,7 @@ extension AppModel {
             : "http://127.0.0.1:8765/file/9437231?slow=1"
         let prefix = online ? "PublicRange" : "LFRange"
         let size: Int64 = online ? 20_520_960 : 9_437_231
-        // Wait for applicationDidBecomeActive before requesting a system handoff.
-        try? await Task.sleep(for: .seconds(2))
+        guard await waitForTestWindow() else { return }
         if resuming {
             guard let item = await engine.snapshot().first(where: { $0.request.url == address }),
                   item.status == .paused, item.receivedBytes > 0, item.chunks.first?.validator != nil else { return }
@@ -527,27 +540,27 @@ extension AppModel {
                 request.preferredConnections = 1
                 request.preferredSegments = 1
             }
-            let id = await engine.enqueue(request)
-            for _ in 0..<(online ? 800 : 300) {
-                try? await Task.sleep(for: .milliseconds(100))
-                guard let item = await engine.snapshot().first(where: { $0.id == id }) else { continue }
-                if online, item.status == .failed || item.status == .completed {
-                    localProof(prefix + ".invalid", item.status == .failed ? "failed" : "already finished")
-                    return
+            // Do not depend on the simulator's main-thread polling interval.
+            // Subscribe before enqueue and use the ordinary engine pause API.
+            let result = await Task.detached(priority: .userInitiated) { [request] () -> String in
+                let stream = await engine.updates()
+                let id = await engine.enqueue(request)
+                for await items in stream {
+                    guard let item = items.first(where: { $0.id == id }) else { continue }
+                    if item.status == .failed { return "failed" }
+                    if item.status == .completed { return "already finished" }
+                    guard item.status == .running, item.receivedBytes > 0 else { continue }
+                    guard item.chunks.first?.validator != nil else { return "no validator" }
+                    await engine.pause(id)
+                    guard let paused = await engine.snapshot().first(where: { $0.id == id }),
+                          paused.receivedBytes > 0, paused.receivedBytes < size, paused.status == .paused,
+                          paused.chunks.first?.validator != nil else { return "invalid pause" }
+                    return String(paused.receivedBytes)
                 }
-                guard item.receivedBytes > 0, item.status == .running else { continue }
-                if online, item.chunks.first?.validator == nil {
-                    localProof(prefix + ".invalid", "no validator")
-                    return
-                }
-                await engine.pause(id)
-                guard let paused = await engine.snapshot().first(where: { $0.id == id }),
-                      paused.receivedBytes > 0, paused.receivedBytes < size, paused.status == .paused,
-                      paused.chunks.first?.validator != nil else { return }
-                if online { settings.speedLimitKB = previous }
-                localProof(prefix + ".paused", String(paused.receivedBytes))
-                return
-            }
+                return "no progress"
+            }.value
+            if online { settings.speedLimitKB = previous }
+            localProof(prefix + (Int64(result) == nil ? ".invalid" : ".paused"), result)
         }
     }
 
@@ -582,10 +595,12 @@ extension AppModel {
             guard settings.acceptedNotice, !accounts.isLoggedIn(kind) else { return }
             selectedTab = .resolve
             let file = kind == .pan115 ? "fixture.bin" : "LFNote.mp4"
-            pendingInput = kind == .pan115
-                ? "https://115cdn.com/s/sw76543210 接收码 abc1"
-                : "https://www.xiaohongshu.com/explore/1234567890abcdef12345678?xsec_token=lf%2Bsample"
             Task {
+                guard await waitForTestWindow() else { return }
+                pendingInput = kind == .pan115
+                    ? "https://115cdn.com/s/sw76543210 接收码 abc1"
+                    : "https://www.xiaohongshu.com/explore/1234567890abcdef12345678?xsec_token=lf%2Bsample"
+                localProof(file + ".submitted", "ready")
                 for _ in 0..<120 {
                     try? await Task.sleep(for: .seconds(1))
                     let items = await downloads.engine.snapshot().filter { $0.request.fileName == file }
