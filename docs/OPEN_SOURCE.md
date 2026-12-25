@@ -2,6 +2,15 @@
 
 评估日 2026-12-24。Cloudn 保持主工程，Woodearth 作为功能参考，其版本、许可、差量和导入方式见 [上游快照](upstream/IMPORT.md) 与 [声明](../THIRD_PARTY_NOTICES.md)。以下为对照版本，未把五个项目作为二进制、源码依赖或命令行程序加入产物。回应档位、协议和文件限制以 [能力矩阵](CAPABILITY_MATRIX.md) 为准。
 
+## 0.5.0 媒体验收样例
+
+[视频轨](../CloudnKit/Tests/Server/lf-video.m4s) 和 [静音轨](../CloudnKit/Tests/Server/lf-audio.m4s) 均为项目自行生成的两秒测试数据。使用下节中已记录的测试工具 FFmpeg 7.0.2，仅用于造样。没有复制站点媒体、第三方音频或编码库。生成参数如下。
+
+```sh
+ffmpeg -f lavfi -i color=c=blue:s=160x96:r=24:d=2 -c:v libx264 -pix_fmt yuv420p -movflags +dash+frag_keyframe+empty_moov -f mp4 lf-video.m4s
+ffmpeg -f lavfi -i anullsrc=r=48000:cl=stereo -t 2 -c:a aac -movflags +dash+frag_keyframe+empty_moov -f mp4 lf-audio.m4s
+```
+
 ## 0.4.0 验证依赖
 
 独立互通测试使用 [WsgiDAV 4.3.3](https://pypi.org/project/WsgiDAV/4.3.3/) 和 Python 标准库，仅监听本机随机端口，临时目录与口令在测试后释放。自制纯色静音 MP4 由 imageio-ffmpeg 0.6.0 提供的 FFmpeg 7.1 创建。另用同版本 Python 工具提供的 Linux FFmpeg 7.0.2 复核授权视频解码并验证双轨输出。以上工具只用于开发环境，未链接到 iOS 程序，也未分发工具二进制。设备合轨依然是 [AVFoundation](../Cloudn/Services/MediaTools.swift)。

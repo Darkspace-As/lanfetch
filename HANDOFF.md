@@ -2,7 +2,16 @@
 
 当前从 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 接续。原 [codex/ios-cloudn-foundation](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) 保留在 `f27d0e4`。起点 main `edcea8a9fc0c2f41fffb089bab012c3dbe3c1390`。保留上游 SwiftUI 工程与 CloudnKit，开发仅限 iPhone 和 iPad。没有正式发布、合并或改写历史。
 
-## 0.4.0 (7) · 当前开发
+## 0.5.0 (9) · 当前开发
+
+从 [0544545](https://github.com/Darkspace-As/lanfetch/commit/05445458429925612e9a2e10d74f6caa6fc4b6c4) 接续。[d9557f8](https://github.com/Darkspace-As/lanfetch/commit/d9557f87de2cf48e4c848940b9c369f835dc8511) 加入 115 与小红书授权重试、分轨恢复和后台交接标识。[bd36f45](https://github.com/Darkspace-As/lanfetch/commit/bd36f456904cd0e2d62676352bf06972a02e2009) 将单文件 115 登录留在首页，是[设备 IPA](https://github.com/Darkspace-As/lanfetch/actions/runs/51792134723/job/160115707320)的代码。之后 [872e1fd](https://github.com/Darkspace-As/lanfetch/commit/872e1fd592a3ee6faed1b0f697e9cb1201f7e4a4) 调整等待时间，[efe1f77](https://github.com/Darkspace-As/lanfetch/commit/efe1f773af7c7be909d65aaaef4f518afa236210) 增加 HttpOnly 测试登录和分阶段诊断。两次只修改测试和工作流，未改变设备包代码。
+
+- 分发给开发者的是未签名的 arm64 Release，iOS 17+，13,339,624 字节，SHA-256 `d40de94fa1f91dc7ff307ac6b46f319185940e9a0b4bd32103309ae595ef5dfc`。使用上版实际签名身份、应用标识、钥匙串及应用组，重新签署主应用和两个扩展。先备份重要文件与账号，避免卸载。
+- [最终双设备复测](https://github.com/Darkspace-As/lanfetch/actions/runs/51811935612/job/160178728490)中，两台模拟器均首次通过 115 和小红书的本地 HttpOnly 登录与成品校验、B 站自制双轨合并和重启续传。前几轮存在登录不稳定现象，尚未验证真实站点登录后的成品。
+- 分次结果和复测命令见[测试报告](docs/TEST_REPORT.md)。外部站点授权与模拟器本地授权分别记录。重复测试时保留每次文件验证和失败证据，避免只引用最终状态。
+- 后续优先在设备上通过澜取的正常网页登录验证 115 和小红书、实际视频合并、覆盖安装及锁屏传输。关注导航时序、断网、系统回收、手动强退和外部目录变化。不得转用其他应用的登录状态或把用户链接、票据带入 CI。
+
+## 0.4.0 (7) · 历史开发
 
 从 [6d19172](https://github.com/Darkspace-As/lanfetch/commit/6d19172cb189abdadf7e8bcd14af94373f4c5ec3) 接续。[b494565](https://github.com/Darkspace-As/lanfetch/commit/b494565639ebef6399afe6f5c2f08ba124001c28) 是此次 [Xcode 26.3 Release 设备包](https://github.com/Darkspace-As/lanfetch/actions/runs/51769872530/job/160044399164)的准确代码。已核对 iOS 17+、arm64、主应用与分享和实时活动扩展、三项规则源、十六项离线工具和清单。未签名，13,299,972 字节，SHA-256 为 `1d99d2eb34da5fd32d72b05a3076708f1b0a4803774cdadbc7e0d8bf98e817a7`。只上传加密构建产物，不在仓库或日志留私钥。沿用原有签名身份及容器权限侧载。
 

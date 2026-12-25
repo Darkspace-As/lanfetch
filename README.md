@@ -2,16 +2,18 @@
 
 LanFetch — 原生多来源下载、网盘管理与插件扩展工具
 
-当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.4.0 (7)，尚未签名发行。开发分支 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 保留原工程与 scheme 名称 Cloudn。
+当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.5.0 (9)，尚未签名发行。开发分支 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 保留原工程与 scheme 名称 Cloudn。
 
-从 [6d19172](https://github.com/Darkspace-As/lanfetch/commit/6d19172cb189abdadf7e8bcd14af94373f4c5ec3) 继续，沿用账号、主题、任务存档和插件位置。[本轮构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51769872530) 对应 [b494565](https://github.com/Darkspace-As/lanfetch/commit/b494565639ebef6399afe6f5c2f08ba124001c28)。设备包需自行签名。详见[更新日志](CHANGELOG.md)、[测试报告](docs/TEST_REPORT.md)和[交接](HANDOFF.md)。
+从 [0544545](https://github.com/Darkspace-As/lanfetch/commit/05445458429925612e9a2e10d74f6caa6fc4b6c4) 继续，沿用账号、主题、任务存档和插件位置。[本轮构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51792134723) 对应 [bd36f45](https://github.com/Darkspace-As/lanfetch/commit/bd36f456904cd0e2d62676352bf06972a02e2009)。设备包需自行签名。[双设备测试](https://github.com/Darkspace-As/lanfetch/actions/runs/51811935612/job/160178728490)使用本地登录和自制媒体样例，115 与小红书的真站账号下载还需验证。详见[更新日志](CHANGELOG.md)、[测试报告](docs/TEST_REPORT.md)和[交接](HANDOFF.md)。
 
 ## 从粘贴开始
 
 - 首页点「粘贴链接」读取本次内容。单个作品默认用推荐画质。要选择字幕或每次比较画质，进入「设置 → 解析偏好」将视频画质改为「每次选择」。旧版明确保存的偏好优先。合集、多图和需要确认的结果仍进入选择页。
-- 115 可以粘贴整段分享文字。遇到访问码提示可就地补填。若服务端要求登录，登录后重新核对原文件。个人盘也可从「任务 → 文件 → 网盘」打开。
+- 115 可以粘贴整段分享文字。遇到访问码提示可就地补填。服务端要求登录时，登录后回到原分享并重新核对目录、文件 ID、名称和大小。个人盘也可从「任务 → 文件 → 网盘」打开。
 - WebDAV 先在「平台」配置地址与账号，再贴服务目录内的完整 HTTP(S) 文件或文件夹地址。还可单独粘贴 `dav://` 或 `davs://` 地址。目录进入浏览，文件核对目录后下载。仅按当前主账号匹配，查询字符串不作为 WebDAV 路径。
-- 抖音与 B 站各有一个授权短链通过本地核心传输及解码测试。B 站在测试主机上使用单独的合轨工具。115 取址、小红书读取笔记仍需应用内登录。实际成功与授权、地区、资源和服务器响应有关。
+- 小红书请粘贴完整分享，保留查询参数。收到明确登录要求时在澜取内登录，成功后自动重试一次。需要验证或无访问权限时，请按平台提示处理。多图笔记进入选择页。
+- B 站分离音视频由 AVFoundation 合并。合轨前确认两个输入有效，合轨后核对音视频轨道。导出失败可重试。该功能不解析任意 MPD。
+- 支持强 ETag 的普通 HTTP 任务可分段续传。应用重开时核对系统后台会话，保留已写入的有效分片。携带受限凭据、插件白名单和仅 Wi-Fi 的任务仍由前台引擎执行。
 
 ## 试用一个内置源
 
