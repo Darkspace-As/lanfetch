@@ -87,8 +87,39 @@ final class BatchJob: Identifiable {
     }
 
     private func parse(_ url: String, app: AppModel, folder: String) async -> State {
-        guard let link = VideoLinkParser.parse(url) else { return .failed("链接无法识别") }
+        guard let detected = DetectedInput.detect(url) else { return .failed("输入未识别，请单独打开") }
+        let disabled = (UserDefaults.standard.string(forKey: "sources.disabled") ?? "").split(separator: ",")
+        let source = NativeSource.forInput(detected)
         do {
+            if case .direct(let address) = detected {
+                let matches = app.rules.matches(address)
+                if let entry = matches.first {
+                    guard matches.count == 1, let plugin = try? RulePlugin(package: entry.current.archive), plugin.loginURL == nil
+                    else { return .failed("需登录或选择来源，请单独打开") }
+                    let plans = try await app.rules.plans(entry, input: address)
+                    guard plans.count == 1, var task = plans.first?.request else { return .failed("多项资源，请单独打开选择") }
+                    task.folder = folder
+                    task.group = group
+                    app.downloads.enqueue(task)
+                    return .added(1)
+                }
+            }
+            guard !disabled.contains(Substring(source.id)) else { return .failed("来源已停用") }
+            switch detected {
+            case .direct(let address):
+                var task = try DownloadPlan.direct(address).request
+                task.folder = folder
+                task.group = group
+                app.downloads.enqueue(task)
+                return .added(1)
+            case .github(.file(let address, let name)):
+                guard app.rules.matches(address).isEmpty else { return .failed("有多个匹配来源，请单独打开选择") }
+                app.downloadGitHubFile(url: address, name: name, folder: folder, group: group)
+                return .added(1)
+            case .video: break
+            default: return .failed("需单独打开选择资源")
+            }
+            guard case .video(let link) = detected else { return .failed("未匹配视频来源") }
             let result = try await app.videoService.parse(link)
             if Task.isCancelled { return .waiting }
             let medias = result.defaultDownloads

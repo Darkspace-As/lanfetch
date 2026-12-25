@@ -4,6 +4,7 @@ import CloudnKit
 
 struct RuleSourcesView: View {
     @Environment(AppModel.self) private var app
+    var sourceID: String? = nil
     let review: (RuleLibrary.Package) -> Void
     @State private var address = ""
     @State private var message: String?
@@ -16,8 +17,24 @@ struct RuleSourcesView: View {
             if let error = app.ruleCatalog.loadError {
                 Text(error).foregroundStyle(.red)
                 Button("重置来源缓存", role: .destructive) { reset = true }
+            } else if let sourceID {
+                if let source = app.ruleCatalog.feeds.first(where: { $0.id == sourceID }) {
+                    Section { feed(source) }.paperRow()
+                } else { Text("订阅已移除，已安装的版本仍保留。") }
             } else {
-                Section {
+                Section("订阅") {
+                    ForEach(app.ruleCatalog.feeds) { source in
+                        NavigationLink {
+                            RuleLibraryView(page: .feed(source.id))
+                        } label: {
+                            let count = Set(source.offers.map(\.id)).count
+                            let status = source.date.map { "\(count) 个候选源 · \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "尚未刷新"
+                            HubRow(source.isOfficial ? "checkmark.seal" : "globe",
+                                   source.isOfficial ? "澜取固定源" : (URL(string: source.id)?.host ?? "用户订阅"), status)
+                        }.accessibilityIdentifier(source.isOfficial ? "sources.official" : "sources.custom")
+                    }
+                }.paperRow()
+                Section("添加订阅") {
                     TextField("自定义 HTTPS 清单地址", text: $address, axis: .vertical)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("添加自定义订阅") {
@@ -26,11 +43,6 @@ struct RuleSourcesView: View {
                 } footer: {
                     Text("只在手动刷新时请求清单。选择版本后获取安装包，更新前会再次审阅权限。移除订阅会保留已安装的插件。")
                 }.paperRow()
-                ForEach(app.ruleCatalog.feeds) { source in
-                    Section { feed(source) } header: {
-                        Text(source.isOfficial ? "澜取固定源" : "用户订阅")
-                    }.paperRow()
-                }
             }
             if let progress {
                 HStack {
@@ -51,8 +63,8 @@ struct RuleSourcesView: View {
 
     @ViewBuilder private func feed(_ source: RuleCatalog.Feed) -> some View {
         Group {
-            DisclosureGroup("来源地址") {
-                Text(verbatim: source.id).font(.footnote).textSelection(.enabled)
+            DisclosureGroup("技术信息") {
+                Text(verbatim: source.isOfficial ? RuleCatalog.snapshot : source.id).font(.footnote).textSelection(.enabled)
             }
             if let date = source.date {
                 Text("缓存于 \(date.formatted()) · \(source.offers.count) 个版本")
@@ -82,9 +94,11 @@ struct RuleSourcesView: View {
         let installed = app.rules.entries.first { $0.id == item.id }
         return VStack(alignment: .leading, spacing: 5) {
             Text("\(item.author) · \(item.license)").font(.caption)
-            Text(verbatim: item.id).font(.caption.monospaced()).textSelection(.enabled)
-            Text(verbatim: item.url).font(.caption).textSelection(.enabled)
-            Text(verbatim: item.sha256).font(.caption.monospaced()).textSelection(.enabled)
+            DisclosureGroup("技术信息") {
+                Text(verbatim: item.id).font(.caption.monospaced()).textSelection(.enabled)
+                Text(verbatim: item.url).font(.caption).textSelection(.enabled)
+                Text(verbatim: item.sha256).font(.caption.monospaced()).textSelection(.enabled)
+            }
             if let installed, installed.current.catalogAddress != source.id {
                 Text("同名规则已从其他来源安装，不允许跨来源更新。").font(.footnote)
             } else if let installed, installed.current.version >= item.version {

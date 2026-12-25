@@ -6,9 +6,7 @@ import SwiftUI
 import UIKit
 
 enum AppTab: String, CaseIterable, Hashable {
-    case resolve = "首页", downloads = "任务", platforms = "平台", plugins = "插件", files = "文件", settings = "设置"
-    // Compact-width navigation container, never a seventh keyboard destination.
-    case more = "更多"
+    case resolve = "首页", downloads = "任务", platforms = "平台", plugins = "插件", settings = "设置"
 
     var symbol: String {
         switch self {
@@ -16,11 +14,13 @@ enum AppTab: String, CaseIterable, Hashable {
         case .downloads: "arrow.down.circle"
         case .platforms: "square.grid.2x2"
         case .plugins: "puzzlepiece.extension"
-        case .files: "folder"
         case .settings: "gearshape"
-        case .more: "ellipsis"
         }
     }
+}
+
+enum TransferSection: String, CaseIterable {
+    case active = "下载任务", completed = "已下载", files = "文件"
 }
 
 struct Toast: Identifiable, Equatable {
@@ -50,16 +50,20 @@ final class AppModel {
 
     var selectedTab: AppTab = .resolve
     var homeDraft = ""
+    var homeRouteID = UUID()
     var platformGroup: PlatformLayout.Group = .drives
     var fileLocation: FileLocation = .local
     var filePath: [LibraryRoute] = []
-    var showCompleted = false
+    var transferSection = TransferSection.active
+    var showCompleted: Bool { transferSection == .completed }
+    var locatedFile: URL?
     var taskFilter = TaskFilter(rawValue: UserDefaults.standard.string(forKey: "tasks.filter") ?? "") ?? .all {
         didSet { UserDefaults.standard.set(taskFilter.rawValue, forKey: "tasks.filter") }
     }
 
     func showTransfers(completed: Bool = false) {
-        showCompleted = completed
+        filePath.removeAll()
+        transferSection = completed ? .completed : .active
         taskFilter = .all
         selectedTab = .downloads
     }
@@ -71,9 +75,11 @@ final class AppModel {
 
     func showFiles(_ location: FileLocation, drive: SharePlatform? = nil) {
         filePath.removeAll()
+        transferSection = .files
+        locatedFile = nil
         fileLocation = location
         if let drive { filePath.append(.drive(drive)) }
-        selectedTab = .files
+        selectedTab = .downloads
     }
     var toast: Toast?
     /// 当前页面底部浮动操作条的高度（按页面登记，取最高的）：轻提示抬到它上方，不盖住主按钮
@@ -159,6 +165,7 @@ final class AppModel {
         }
         Task { await engine.configure(merger: MediaTools.merger, onFinished: onFinished, onFailed: onFailed) }
         let settings = self.settings
+        downloads.rules = rules
         downloads.exportedURL = { settings.exportedFileURL($0) }
         uploads.onMessage = { [weak self] message, isError in self?.show(message, error: isError) }
     }
@@ -166,7 +173,7 @@ final class AppModel {
     /// 下载失败：像是直链过期（403 / 404 / 410 / 412）且能重新取链的，自动换链继续一次；仍失败才通知
     private func didFail(_ item: DownloadItem) async {
         let message = item.errorMessage ?? ""
-        let expired = ["HTTP 403", "HTTP 404", "HTTP 410", "HTTP 412"].contains { message.hasPrefix($0) }
+        let expired = ["HTTP 401", "HTTP 403", "HTTP 404", "HTTP 410", "HTTP 412", "收到 HTML"].contains { message.hasPrefix($0) }
         if expired, item.request.canRefresh, !autoRefreshed.contains(item.id) {
             autoRefreshed.insert(item.id)
             do {
@@ -429,8 +436,20 @@ final class AppModel {
 
 #if DEBUG && targetEnvironment(simulator)
 extension AppModel {
-    /// CI 只使用回环地址和测试服务器生成的确定性字节，不接收外部 URL 参数。
+    /// 默认只使用回环。独立的显式源测试仅使用审核过的固定包与公开样例，不接收外部 URL 参数。
     func runLocalDownloadCheckIfRequested() {
+        if ProcessInfo.processInfo.arguments.contains("-LanFetchSourceCheck") {
+            // Only the reviewed package from this checkout is allowed in a clean CI simulator.
+            guard rules.entries.isEmpty, settings.acceptedNotice else { return }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("lf-npm.wdplugin")
+            guard let data = try? Data(contentsOf: url),
+                  let package = try? RuleLibrary.Package(data: data, filename: "npm-tarball.wdplugin"),
+                  package.checksum == "b2994b0ebbadfe4c7bf318e6a3c7eed64a262b98590574d7574a22e6fdc74061" else { return }
+            do { try rules.install(package) } catch { return }
+            selectedTab = .resolve
+            pendingInput = "https://registry.npmjs.org/is-number/7.0.0"
+            return
+        }
         let fixture = "http://127.0.0.1:8765/file/5242919"
         if ProcessInfo.processInfo.arguments.contains("-LanFetchReopenCheck") {
             guard bookmarks.isBookmarked(fixture), bookmarks.history.first?.text == fixture,
@@ -487,7 +506,7 @@ extension AppModel {
         settings.accentHex = "324EAD"
         settings.appearance = .dark
         for (path, tab) in [("me", AppTab.settings), ("drives", .platforms), ("platforms/videos", .platforms),
-                            ("files/cloud", .files), ("files", .files), ("plugins", .plugins),
+                            ("files/cloud", .downloads), ("files", .downloads), ("plugins", .plugins),
                             ("settings", .settings), ("home", .resolve), ("tasks/completed", .downloads),
                             ("downloads", .downloads)] {
             guard let route = URL(string: "lanfetch://" + path) else { return }
@@ -495,7 +514,9 @@ extension AppModel {
             guard selectedTab == tab else { return }
             if tab == .downloads && showCompleted != path.hasSuffix("/completed") { return }
             if tab == .platforms && platformGroup != (path.hasSuffix("/videos") ? .videos : .drives) { return }
-            if tab == .files && fileLocation != (path.hasSuffix("/cloud") ? .cloud : .local) { return }
+            if path.hasPrefix("files") {
+                guard transferSection == .files, fileLocation == (path.hasSuffix("/cloud") ? .cloud : .local) else { return }
+            }
         }
         downloads.enqueue(DownloadRequest(url: fixture,
                                           fileName: "lanfetch-check.bin", source: "本机测试"))

@@ -12,6 +12,8 @@ struct ShareBrowserView: View {
     @FocusState private var retryPwdFocused: Bool
     @State private var saveItems: SaveItems?
     /// 就地弹出的登录页；登录成功回来后重新打开分享（换成登录态）
+    @State private var attemptedAuto = false
+    @State private var pendingFile: ShareFile?
     @State private var loginKind: AccountKind?
     /// 弹出登录页前主账号的保存时间：关掉登录页时据此判断是否真的（重新）登录了
     @State private var loginStamp: Date?
@@ -76,7 +78,15 @@ struct ShareBrowserView: View {
             }
             .liftsToast(72)
             .refreshable { await model.reloadCurrent(force: true) }
-            .task { await model.open() }
+            .task {
+                await model.open()
+                guard !Task.isCancelled, !attemptedAuto, model.crumbs.isEmpty,
+                      model.files.count == 1, let file = model.files.first, !file.isDirectory,
+                      model.errorMessage == nil, UserDefaults.standard.object(forKey: "resolve.singleShare") as? Bool != false,
+                      app.downloads.shareFiles[model.share.url]?[file.fid] == nil else { return }
+                attemptedAuto = true
+                download(file)
+            }
             // 离开分享页（返回、切到别的标签页）：预览 / 复制直链留下的临时转存一并清理；全屏预览盖住时不算离开
             .onDisappear { if preview == nil && textPreview == nil && filePreview == nil { model.releaseAllTemporary() } }
             .sensoryFeedback(.selection, trigger: model.selection)
@@ -94,10 +104,19 @@ struct ShareBrowserView: View {
             SaveToDriveView(model: model, files: items.files)
         }
         .sheet(item: $loginKind, onDismiss: {
+            let previous = pendingFile
+            pendingFile = nil
             // 真的登录了才换登录态重新打开；直接关掉登录页不重开（重开会回到分享根目录）
             guard let kind = model.share.platform.accountKind, app.accounts.isLoggedIn(kind),
                   app.accounts.list(kind).first?.updatedAt != loginStamp else { return }
-            Task { await model.retry(with: model.pwd) }
+            Task {
+                await model.retry(with: model.pwd)
+                if let previous, let file = model.files.first(where: {
+                    $0.fid == previous.fid && $0.name == previous.name && !$0.isDirectory && $0.size == previous.size
+                }), !model.downloadNeedsLogin, !model.loginExpired {
+                    download(file)
+                } else if previous != nil { app.show("已重新登录，请确认文件后继续", error: true) }
+            }
         }) { LoginSheet(kind: $0) }
     }
 
@@ -667,7 +686,7 @@ struct ShareBrowserView: View {
     }
 
     private func download(_ file: ShareFile) {
-        guard !model.downloadNeedsLogin else { presentLogin(); return }
+        guard !model.downloadNeedsLogin, !model.loginExpired else { pendingFile = file; presentLogin(); return }
         guard !model.busyFileIds.contains(file.fid) else { return }
         run {
             // 两次点按都排进来时，第二个在这里看到第一个已占住（取链开始前同步记下）

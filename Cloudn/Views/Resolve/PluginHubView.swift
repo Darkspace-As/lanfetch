@@ -5,37 +5,90 @@ import UniformTypeIdentifiers
 
 struct PluginHubView: View {
     @Environment(AppModel.self) private var app
+    #if DEBUG
+    @State private var capture = false
+    #endif
+    @State private var creating = false
+    @State private var ordering = false
+    @AppStorage("sources.order") private var order = ""
+    @AppStorage("sources.disabled") private var disabled = ""
     var body: some View {
         List {
             Section {
                 NavigationLink { RuleLibraryView(page: .imports) } label: {
-                    HubRow("square.and.arrow.down", "导入插件", "从文件或 HTTPS 链接导入")
+                    HubRow("square.and.arrow.down", "导入插件")
                 }.accessibilityIdentifier("plugins.import")
-            }.paperRow()
-            Section {
+                NavigationLink { RuleLibraryView(page: .sources) } label: {
+                    HubRow("dot.radiowaves.left.and.right", "源与订阅")
+                }.accessibilityIdentifier("plugins.sources")
                 NavigationLink { BuiltInCatalogView() } label: {
-                    HubRow("shippingbox", "内置插件", "搜索和运行本地解析规则")
+                    HubRow("shippingbox", "内置工具", "文本与文件提取")
                 }.accessibilityIdentifier("plugins.builtin")
             }.paperRow()
-            Section {
-                NavigationLink { RuleLibraryView(page: .sources) } label: {
-                    HubRow("dot.radiowaves.left.and.right", "插件源与订阅", "管理来源、检查更新和选择版本")
-                }.accessibilityIdentifier("plugins.sources")
-            }.paperRow()
-            Section("已安装插件") {
-                if let error = app.rules.loadError {
-                    Text(error).foregroundStyle(.red)
-                } else if app.rules.entries.isEmpty {
-                    Text("还没有安装外部插件").foregroundStyle(.secondary)
-                }
-                ForEach(app.rules.entries) { entry in
-                    NavigationLink { RuleLibraryView(page: .installed(entry.id)) } label: {
-                        HubRow("puzzlepiece.extension", entry.current.name,
-                               "v\(entry.current.version) · \(entry.enabled ? "已启用" : "已停用")")
+            if let error = app.rules.loadError { Text(error).foregroundStyle(.red) }
+            if !app.rules.entries.isEmpty {
+                Section("下载源 · 外部安装") {
+                    ForEach(app.rules.entries) { entry in
+                        NavigationLink { RuleLibraryView(page: .installed(entry.id)) } label: {
+                            HubRow("puzzlepiece.extension", entry.current.name,
+                                   "v\(entry.current.version) · \(state(entry))")
+                        }
+                    }
+                }.paperRow()
+            }
+            Section("下载源 · 随应用提供") {
+                ForEach(NativeSource.ordered(order)) { source in
+                    NavigationLink { SourceDetail(source: source) } label: {
+                        HStack(spacing: 12) {
+                            source.icon(36)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(source.name)
+                                Text(source.summary).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(disabled.split(separator: ",").contains(Substring(source.id)) ? "已停用" : source.health(app))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }.frame(minHeight: 44)
                     }
                 }
             }.paperRow()
-        }.nativePage("插件")
+        }
+        .nativePage("插件")
+        #if DEBUG
+        .navigationDestination(isPresented: $capture) {
+            switch ScreenshotMode.screen {
+            case .installed: RuleLibraryView(page: .installed("npm-tarball"))
+            case .imports: RuleLibraryView(page: .imports)
+            case .pluginLink: RuleLibraryView(page: .link)
+            case .subscription: RuleLibraryView(page: .sources)
+            case .channel: RuleLibraryView(page: .feed(RuleCatalog.official))
+            case .creator: SourceCreator()
+            case .tools: BuiltInCatalogView()
+            case .sourceDetail: SourceDetail(source: .drive(.pan115))
+            default: EmptyView()
+            }
+        }
+        .task {
+            if let screen = ScreenshotMode.screen, [.imports, .pluginLink, .subscription, .channel, .installed, .creator, .tools, .sourceDetail].contains(screen) {
+                capture = true
+            }
+        }
+        #endif
+        .navigationDestination(isPresented: $creating) { SourceCreator() }
+        .navigationDestination(isPresented: $ordering) { SourceDirectory() }
+        .toolbar {
+            Menu("高级", systemImage: "ellipsis.circle") {
+                Button("创建源") { creating = true }
+                Button("显示与排序") { ordering = true }
+            }
+        }
+    }
+
+    private func state(_ entry: RuleLibrary.Entry) -> String {
+        guard entry.enabled else { return "已停用" }
+        guard let rule = try? RulePlugin(package: entry.current.archive) else { return "暂不可用" }
+        if rule.loginURL != nil { return "需要登录" }
+        return "\(rule.host) · 已启用"
     }
 }
 
@@ -59,8 +112,8 @@ struct BuiltInCatalogView: View {
                 }
             }
         }
-        .nativePage("内置插件", inline: true)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索内置插件")
+        .nativePage("内置工具", inline: true)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索文本与文件提取工具")
     }
 }
 

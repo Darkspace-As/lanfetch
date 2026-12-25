@@ -8,6 +8,14 @@ import UniformTypeIdentifiers
 struct ResolveView: View {
     @Environment(AppModel.self) private var app
     @State private var input = ""
+    @AppStorage("sources.order") private var sourceOrder = ""
+    @AppStorage("sources.disabled") private var disabledSources = ""
+    @AppStorage("resolve.videoPreference") private var videoPreference = "单个结果自动下载"
+    @State private var conflict: RuleConflict?
+    @State private var ruleRun: RuleRun?
+    @State private var choices: RuleSelection?
+    @State private var added: UUID?
+    @State private var showDirectory = false
     @State private var pwd = ""
     @State private var editingPwd = false
     @FocusState private var pwdFocused: Bool
@@ -48,8 +56,6 @@ struct ResolveView: View {
     @AppStorage(Clipboard.handledChangeKey) private var handledChange = -1
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// 收藏卡片宽度随字号放大（最宽 260），大字号下标题不会只剩一个字
-    @ScaledMetric(relativeTo: .subheadline) private var bookmarkWidth: CGFloat = 124
 
     init() {}
 
@@ -97,16 +103,27 @@ struct ResolveView: View {
                 Section {
                     composer
                 }.paperRow()
-                Section {
-                    shortcutGrid
-                }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 if !app.batchJobs.isEmpty { batchSection.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
-                if !app.bookmarks.bookmarks.isEmpty { bookmarkSection.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
-                if !app.bookmarks.history.isEmpty { historySection.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
-                Section("常用下载来源") {
+                Section {
                     sourceGrid
-                }.paperRow()
+                } header: {
+                    HStack {
+                        Text("下载来源").font(.headline).foregroundStyle(.primary)
+                        Spacer()
+                        Button("全部来源") { showDirectory = true }.font(.subheadline)
+                    }.textCase(nil)
+                }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
+            .listSectionSpacing(16)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("收藏", systemImage: "star") { showBookmarks = true }
+                    Button("历史记录", systemImage: "clock") { showHistory = true }
+                }
+            }
+            .navigationDestination(isPresented: $showDirectory) { SourceDirectory() }
+            .modifier(RulePresentation(conflict: $conflict, run: $ruleRun, choices: $choices,
+                resolve: resolveRule, native: continueNative, submit: addPlans))
             .scrollDismissesKeyboard(.immediately)
             .nativePage("首页")
             .navigationDestination(isPresented: $showMetalink) { MetalinkView() }
@@ -124,6 +141,19 @@ struct ResolveView: View {
                 open(text: text)
             }) { allHistory }
             .safeAreaInset(edge: .top) { ShareInboxBanner() }
+            .safeAreaInset(edge: .bottom) {
+                if let added {
+                    Button { app.showTransfers(); self.added = nil } label: {
+                        Label("已加入下载 · 查看任务", systemImage: "arrow.down.circle.fill")
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                    .task(id: added) {
+                        try? await Task.sleep(for: .seconds(5))
+                        if !Task.isCancelled, self.added == added { self.added = nil }
+                    }
+                }
+            }
             .navigationDestination(item: $shareModel) { ShareBrowserView(model: $0) }
             // 离开分享页（返回或换了一个分享）：清掉预览 / 复制直链留下的临时转存
             .onChange(of: shareModel) { old, new in
@@ -254,14 +284,13 @@ struct ResolveView: View {
                     Spacer()
                     Button("忽略") { markClipboardHandled() }.buttonStyle(.borderless)
                 }
-            } else {
-                Text(exampleHint.isEmpty ? "自动识别网盘分享、视频、GitHub、磁力和文件直链" : exampleHint)
+            } else if !exampleHint.isEmpty {
+                Text(exampleHint)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
-            Divider()
             AdaptiveStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    composerPasteButton.labelStyle(.titleOnly).disabled(working)
+                    composerPasteButton.labelStyle(PasteLinkLabel()).disabled(working)
                     trailingControl.disabled(working)
                 }
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 2) }
@@ -280,9 +309,11 @@ struct ResolveView: View {
         Menu {
             Button("手动输入", systemImage: "pencil") { exampleHint = ""; focused = true }
             Button("打开种子文件", systemImage: "doc") { importingTorrent = true }
-            Button("从收藏打开", systemImage: "star") { showBookmarks = true }
-            Button("批量导入", systemImage: "square.stack") { showBatchImport = true }
-            Button("导入 Metalink 清单", systemImage: "doc.badge.plus") { showMetalink = true }
+            Button("从收藏添加", systemImage: "star") { showBookmarks = true }
+            Button("批量链接", systemImage: "square.stack") { showBatchImport = true }
+            Menu("导入清单", systemImage: "doc.badge.plus") {
+                Button("导入 Metalink 清单") { showMetalink = true }
+            }
         } label: {
             Image(systemName: "plus.circle").font(.title2).frame(width: 44, height: 44)
         }
@@ -291,13 +322,14 @@ struct ResolveView: View {
 
     private var composerPasteButton: some View {
         PasteButton(payloadType: String.self) { strings in
-            guard let text = strings.first else { return }
+            guard !strings.isEmpty else { return }
+            let text = strings.joined(separator: "\n")
             Task { @MainActor in
                 markClipboardHandled()
                 open(text: text)
             }
         }
-        .accessibilityIdentifier("home.paste")
+        .accessibilityLabel("粘贴链接").accessibilityIdentifier("home.paste")
         .buttonBorderShape(.capsule)
         .tint(Self.pasteTint)
         .controlSize(.regular)
@@ -434,10 +466,13 @@ struct ResolveView: View {
         case .github(.file): return "GitHub 文件 · 直接下载"
         case .github(.account(let owner)): return "GitHub · \(owner) 的仓库"
         case .github: return "GitHub 仓库"
-        case .direct: return "链接 · 直接下载或网页嗅探"
+        case .direct(let url):
+            let matches = app.rules.matches(url)
+            if matches.count == 1 { return "下载源 · " + matches[0].current.name }
+            return matches.isEmpty ? "文件直链或网页" : "有 \(matches.count) 个匹配来源"
         case .magnet(let m): return m.displayName.isEmpty ? "磁力链接" : "磁力链接 · " + m.displayName
         case nil:
-            guard isKouling else { return "没有识别到链接" }
+            guard isKouling else { return "未匹配 · 检查链接或在插件中添加来源" }
             if QuarkKouling.mentionsQuarkOrUC(input) || !isXunleiKouling { return "夸克 / UC 口令" }
             return isQuarkKouling ? "迅雷 / 夸克口令" : "迅雷口令"
         }
@@ -445,43 +480,31 @@ struct ResolveView: View {
 
     private var showsClipboardCard: Bool { clipboardOffer && trimmed.isEmpty && app.settings.clipboardHint }
 
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4)
-    }
-
-    private func shortcut(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 7) {
-                Image(systemName: symbol).font(.title3.weight(.medium))
-                    .foregroundStyle(.tint).frame(width: 36, height: 32)
-                Text(title).font(.subheadline).foregroundStyle(Color.ink).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }.frame(maxWidth: .infinity, minHeight: 64, alignment: .top).contentShape(Rectangle())
-        }.buttonStyle(.plain)
-    }
-
-    private var shortcutGrid: some View {
-        LazyVGrid(columns: columns, spacing: 12) {
-            shortcut("批量", "square.stack") { showBatchImport = true }
-            shortcut("收藏", "star") { showBookmarks = true }
-            shortcut("历史", "clock") { showHistory = true }
-            shortcut("种子", "doc.badge.plus") { importingTorrent = true }
-        }.padding(.horizontal, 16).padding(.vertical, 4)
-    }
-
     private var sourceGrid: some View {
-        LazyVGrid(columns: columns, spacing: 14) {
-            shortcut("网盘", "icloud") { app.showPlatforms(.drives) }
-            shortcut("视频", "play.rectangle") { app.showPlatforms(.videos) }
-            shortcut("GitHub", "chevron.left.forwardslash.chevron.right") {
-                exampleHint = "输入 GitHub 仓库、目录、Release 或文件链接"
-                focused = true
+        let hidden = Set(disabledSources.split(separator: ",").map(String.init))
+        let sources = NativeSource.ordered(sourceOrder).filter { !hidden.contains($0.id) }
+        let minimum: CGFloat = typeSize.isAccessibilitySize ? 132 : (typeSize >= .xxLarge ? 94 : 72)
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .top)], spacing: 16) {
+            ForEach(Array(sources.prefix(12))) { source in
+                NavigationLink { SourceDetail(source: source) } label: {
+                    VStack(spacing: 8) {
+                        source.icon(48)
+                        Text(source.name).font(.footnote).lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
+                            .multilineTextAlignment(.center).foregroundStyle(Color.ink)
+                    }.frame(maxWidth: .infinity, alignment: .top).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("source." + source.id)
             }
-            shortcut("磁力", "link") {
-                exampleHint = "输入 magnet:? 开头的链接，读取元数据后选择文件"
-                focused = true
+            ForEach(Array(app.rules.entries.filter(\.enabled).prefix(4))) { entry in
+                NavigationLink {
+                    RuleLibraryView(page: .installed(entry.id))
+                } label: {
+                    VStack(spacing: 8) {
+                        Image(systemName: "puzzlepiece.extension").font(.title2).foregroundStyle(.tint).frame(width: 48, height: 48)
+                        Text(entry.current.name).font(.footnote).lineLimit(2).multilineTextAlignment(.center)
+                    }.frame(maxWidth: .infinity, alignment: .top)
+                }.buttonStyle(.plain)
             }
-        }.padding(.vertical, 4)
+        }.padding(.vertical, 8)
     }
 
     private var allHistory: some View {
@@ -491,18 +514,32 @@ struct ResolveView: View {
                     ContentUnavailableView("暂无历史记录", systemImage: "clock")
                 }
                 ForEach(app.bookmarks.history) { item in
-                    Button {
+                    HistoryRow(item: item, progress: downloadProgress(for: item.text)) {
                         historySelection = item.text
                         showHistory = false
-                    } label: {
-                        HubRow("clock", item.title, item.source)
-                    }.swipeActions {
+                    }
+                    .contextMenu {
+                        Button("复制链接", systemImage: "link") { Clipboard.copy(item.text) }
+                        Button("收藏", systemImage: "star") {
+                            app.bookmarks.add(title: item.title, text: item.text, source: item.source)
+                            app.show("已收藏")
+                        }
+                    }
+                    .swipeActions {
                         Button("删除", role: .destructive) { app.bookmarks.removeHistory(item.id) }
                     }
                 }.paperRow()
             }
             .nativePage("历史记录", inline: true)
-            .toolbar { Button("完成") { showHistory = false } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("清空", role: .destructive) { confirmClearHistory = true }.disabled(app.bookmarks.history.isEmpty)
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { showHistory = false } }
+            }
+            .confirmationDialog("清空历史记录？收藏不受影响", isPresented: $confirmClearHistory, titleVisibility: .visible) {
+                Button("清空", role: .destructive) { app.bookmarks.clearHistory() }
+            }
         }
     }
 
@@ -563,85 +600,6 @@ struct ResolveView: View {
     }
 
     // MARK: 收藏与最近
-
-    private var bookmarkSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                SectionLabel(title: "收藏")
-                Button("全部") { showBookmarks = true }.font(.subheadline).buttonStyle(TextLinkButtonStyle())
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(app.bookmarks.bookmarks.prefix(12)) { b in
-                        Button { open(text: b.text) } label: {
-                            VStack(alignment: .leading, spacing: 14) {
-                                markView(for: b.text, size: 22)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(b.title).font(.subheadline.weight(.medium)).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                                        .foregroundStyle(Color.ink)
-                                    Text(b.source).font(.caption).foregroundStyle(Color.ink2).lineLimit(1)
-                                }
-                            }
-                            .frame(width: min(bookmarkWidth, 260), alignment: .leading)
-                            .padding(12)
-                            .card()
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button(role: .destructive) { app.bookmarks.remove([b.id]) } label: {
-                                Label { Text("取消收藏") } icon: { Image(icon: .trash) }
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-            .padding(.horizontal, -16)
-        }
-    }
-
-    private var historySection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                SectionLabel(title: "最近")
-                Button("清空") { confirmClearHistory = true }
-                    .font(.subheadline)
-                    .buttonStyle(TextLinkButtonStyle())
-                    .rowDialog("清空最近记录？", isPresented: $confirmClearHistory, message: "收藏不受影响") {
-                        Button("清空", role: .destructive) { withAnimation { app.bookmarks.clearHistory() } }
-                    }
-            }
-            VStack(spacing: 0) {
-                let items = Array(app.bookmarks.history.prefix(10))
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, h in
-                    HistoryRow(item: h, progress: downloadProgress(for: h.text)) { open(text: h.text) }
-                        .contextMenu {
-                            Button { Clipboard.copy(h.text) } label: { Label { Text("复制链接") } icon: { Image(icon: .link) } }
-                            Button {
-                                app.bookmarks.add(title: h.title, text: h.text, source: h.source)
-                                app.show("已收藏")
-                            } label: {
-                                Label { Text("收藏") } icon: { Image(icon: .star) }
-                            }
-                            Button(role: .destructive) { withAnimation { app.bookmarks.removeHistory(h.id) } } label: {
-                                Label { Text("删除这条记录") } icon: { Image(icon: .trash) }
-                            }
-                        }
-                    if index < items.count - 1 { RowDivider() }
-                }
-            }
-            .card()
-        }
-    }
-
-    @ViewBuilder
-    private func markView(for text: String, size: CGFloat) -> some View {
-        if let mark = Self.mark(for: text) {
-            PlatformGlyph(mark: mark, size: size).foregroundStyle(mark.isVideo ? Color.clayInk : Color.ink)
-        } else {
-            IconView(.link, size: size).foregroundStyle(Color.ink)
-        }
-    }
 
     /// 链接识别要跑几十条正则：按文本缓存，最近记录与收藏重绘时不再重复识别
     @MainActor private static var markCache: [String: PlatformMark?] = [:]
@@ -715,21 +673,74 @@ struct ResolveView: View {
         return mentionsLogin || !app.accounts.isLoggedIn(kind) || app.accounts.isExpired(kind) ? kind : nil
     }
 
-    private func submit() {
+    private func resolveRule(_ entry: RuleLibrary.Entry, _ address: String) {
+        guard let plugin = try? RulePlugin(package: entry.current.archive) else {
+            app.show("匹配失败，请重新导入规则", error: true); return
+        }
+        if plugin.loginURL != nil {
+            ruleRun = RuleRun(entry: entry, plugin: plugin, url: address)
+            return
+        }
+        run {
+            let plans = try await app.rules.plans(entry, input: address)
+            try Task.checkCancellation()
+            if plans.count == 1 { addPlans(entry, plans) }
+            else { choices = RuleSelection(entry: entry, plans: plans) }
+        }
+    }
+
+    private func addPlans(_ entry: RuleLibrary.Entry, _ plans: [DownloadPlan]) {
+        guard app.rules.current(entry), !plans.isEmpty else {
+            app.show("创建任务失败，来源已变化，请重新解析", error: true); return
+        }
+        let group = plans.count > 1 ? DownloadGroup(title: entry.current.name) : nil
+        for plan in plans {
+            var request = plan.request
+            request.group = group
+            app.downloads.enqueue(request)
+        }
+        added = UUID()
+        input = ""
+    }
+
+    private func submit() { route(ignoreRules: false) }
+    private func continueNative() { route(ignoreRules: true) }
+
+    private func route(ignoreRules: Bool) {
         focused = false
         editingPwd = false
         guard let detected else {
-            if isKouling { resolveKouling() }
+            if isKouling { resolveKouling() } else { app.show("未识别到链接，请检查输入或在插件中添加来源", error: true) }
             return
         }
         // 新的一次解析顶掉还没完成的上一次：免得旧结果晚到，又推出一页
         cancelWork()
-        let links = batchLinks
-        if case .video = detected, links.count > 1 {
+        let links = Self.batchURLs(input)
+        if links.count > 1 {
+            if links.contains(where: { VideoLinkParser.parse($0) == nil }) {
+                showBatchImport = true
+                return
+            }
             batchJob = app.startBatch(title: "批量下载 \(links.count) 个", entries: links.map { (title: "", url: $0) })
             input = ""
             return
         }
+        let source = NativeSource.forInput(detected)
+        let disabled = disabledSources.split(separator: ",").contains(Substring(source.id))
+        if !ignoreRules, let address = ShareLinkParser.firstURL(in: trimmed) {
+            let entries = app.rules.matches(address)
+            if !entries.isEmpty {
+                switch detected {
+                case .direct where entries.count == 1:
+                    resolveRule(entries[0], address); return
+                case .direct, .github(.file):
+                    conflict = RuleConflict(address: address, entries: entries, nativeName: disabled ? nil : source.name)
+                    return
+                default: break
+                }
+            }
+        }
+        guard !disabled else { app.show("来源已停用，请在「全部来源」启用\(source.name)", error: true); return }
         switch detected {
         case .share(let share):
             guard share.platform.isResolvable else {
@@ -769,7 +780,14 @@ struct ResolveView: View {
                     guard !result.medias.isEmpty || !result.entries.isEmpty else { throw CloudnError("没有解析到可下载的媒体") }
                     app.bookmarks.record(title: result.title.isEmpty ? result.platform.displayName : result.title,
                                          text: text, source: result.platform.displayName)
-                    videoResult = result
+                    let preferred = result.defaultDownloads
+                    if result.entries.isEmpty, result.subtitles.isEmpty, result.notice.isEmpty,
+                       preferred.count == 1, let media = preferred.first,
+                       videoPreference != "每次选择", (result.medias.count == 1 || videoPreference == "优先推荐画质") {
+                        app.downloads.enqueue(media: media, result: result)
+                        input = ""
+                        added = UUID()
+                    } else { videoResult = result }
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
@@ -785,6 +803,7 @@ struct ResolveView: View {
         case .github(let link):
             if case .file(let url, let name) = link {
                 app.downloadGitHubFile(url: url, name: name)
+                added = UUID()
                 input = ""
             } else {
                 app.bookmarks.record(title: trimmed, text: input, source: "GitHub")
@@ -793,9 +812,15 @@ struct ResolveView: View {
         case .magnet(let magnet):
             torrentTarget = TorrentTarget(magnet: magnet)
         case .direct(let url):
+            guard (try? DownloadPlan.direct(url)) != nil else {
+                app.show("地址含凭据、格式无效或为不支持的 MPD 清单，请选择文件直链", error: true)
+                return
+            }
             if Self.mayBeWebPage(url) {
                 run {
-                    if try await Self.isWebPage(url) {
+                    let web = try await Self.isWebPage(url)
+                    try Task.checkCancellation()
+                    if web {
                         sniffTarget = SniffTarget(url: url)
                     } else {
                         enqueueDirect(url)
@@ -838,16 +863,23 @@ struct ResolveView: View {
     }
 
     private func enqueueDirect(_ url: String) {
-        let name = URL(string: url).map { u -> String in
-            let last = u.lastPathComponent.removingPercentEncoding ?? u.lastPathComponent
-            return last.isEmpty || last == "/" ? (u.host ?? "download") : last
-        } ?? "download"
-        let kind: DownloadKind = url.lowercased().contains(".m3u8") ? .hls : .file
-        app.downloads.enqueue(DownloadRequest(url: url, headers: ["User-Agent": VideoHTTP.uaChrome],
-                                              fileName: kind == .hls ? (name as NSString).deletingPathExtension + ".mp4" : name,
-                                              kind: kind, source: "直链"))
-        app.show("已加入下载")
-        input = ""
+        do {
+            app.downloads.enqueue(try DownloadPlan.direct(url).request)
+            added = UUID()
+            input = ""
+        } catch { app.show(error.localizedDescription, error: true) }
+    }
+
+    /// Batch input keeps supported ordinary links instead of dropping everything except videos.
+    static func batchURLs(_ text: String) -> [String] {
+        guard text.count < 200_000,
+              let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
+        var seen = Set<String>()
+        return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            guard let url = match.url?.absoluteString, url.hasPrefix("http") else { return nil }
+            let key = VideoLinkParser.parse(url).map { VideoLinkParser.dedupeKey($0) } ?? url
+            return seen.insert(key).inserted ? url : nil
+        }
     }
 
     /// 后台执行一次解析；发送键变成可取消的进度环
@@ -869,7 +901,7 @@ struct ResolveView: View {
                 try await operation()
             } catch is CancellationError {
             } catch {
-                if !Task.isCancelled { app.show(error.localizedDescription, error: true) }
+                if !Task.isCancelled { app.show("获取资源失败 · " + error.localizedDescription, error: true) }
             }
         }
     }
@@ -1062,19 +1094,19 @@ private struct BatchImportView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("每行粘贴一个视频作品链接", text: $text, axis: .vertical)
+                    TextField("每行粘贴一个链接", text: $text, axis: .vertical)
                         .lineLimit(5...10).autocorrectionDisabled().textInputAutocapitalization(.never)
                 } footer: {
-                    Text("支持可识别的视频链接，按作品去重。网盘文件请在分享目录中多选。")
+                    Text("支持直链、GitHub 文件、视频与单目标规则。需登录或选择文件的链接请单独打开。")
                 }
-                Section("已识别 \(links.count) 个作品") {
+                Section("已识别 \(links.count) 个链接") {
                     ForEach(links, id: \.self) { url in
                         Text(verbatim: url).font(.footnote).privacySensitive().lineLimit(2)
                     }
                 }
             }
             .nativePage("批量导入", inline: true)
-            .onChange(of: text, initial: true) { _, value in links = ResolveView.videoLinks(in: value) }
+            .onChange(of: text, initial: true) { _, value in links = ResolveView.batchURLs(value) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

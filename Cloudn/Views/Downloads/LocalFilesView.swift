@@ -40,78 +40,15 @@ private struct FileLocationPicker: View {
     }
 }
 
-/// In compact layouts the first path element represents the destination under More.
-/// Subfolders use the same typed path in both horizontal size classes.
 enum LibraryRoute: Hashable {
-    case files, settings, folder(URL), drive(SharePlatform)
-}
-
-struct LibraryNavigation<Settings: View>: View {
-    @Environment(AppModel.self) private var app
-    let compact: Bool
-    @ViewBuilder var settings: Settings
-
-    private var path: Binding<[LibraryRoute]> {
-        if !compact { return Bindable(app).filePath }
-        return Binding {
-            switch app.selectedTab {
-            case .settings: return [.settings]
-            case .files: return [.files] + app.filePath
-            default: return []
-            }
-        } set: { next in
-            // An inactive tab can receive a late pop while the system is changing layouts.
-            guard [AppTab.more, .files, .settings].contains(app.selectedTab) else { return }
-            switch next.first {
-            case .files:
-                app.filePath = Array(next.dropFirst())
-                app.selectedTab = .files
-            case .settings:
-                app.selectedTab = .settings
-            case nil:
-                if app.selectedTab == .files { app.filePath.removeAll() }
-                app.selectedTab = .more
-            default: break
-            }
-        }
-    }
-
-    var body: some View {
-        NavigationStack(path: path) {
-            Group {
-                if compact {
-                    List {
-                        NavigationLink(value: LibraryRoute.files) {
-                            HubRow(AppTab.files.symbol, AppTab.files.rawValue, "本机与个人网盘")
-                        }.accessibilityIdentifier("more.files")
-                        NavigationLink(value: LibraryRoute.settings) {
-                            HubRow(AppTab.settings.symbol, AppTab.settings.rawValue, "偏好、主题与账号备份")
-                        }.accessibilityIdentifier("more.settings")
-                    }.nativePage("更多")
-                } else {
-                    LocalFilesView()
-                }
-            }
-            .navigationDestination(for: LibraryRoute.self) { route in
-                switch route {
-                case .files: LocalFilesView()
-                case .settings: settings
-                case .folder(let folder): LocalFolder(directory: folder, title: folder.lastPathComponent)
-                case .drive(let platform): MyDriveView(platform: platform)
-                }
-            }
-        }
-        .onChange(of: app.accounts.driveSession) { _, _ in
-            if app.fileLocation == .cloud { app.filePath.removeAll() }
-        }
-    }
+    case folder(URL), drive(SharePlatform)
 }
 
 struct LocalFilesView: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         if app.fileLocation == .local {
-            LocalFolder(directory: app.downloads.engine.downloadsDirectory, title: "文件", root: true)
+            LocalFolder(directory: app.downloads.engine.downloadsDirectory, title: "任务", root: true)
         } else {
             CloudLocations()
         }
@@ -155,7 +92,7 @@ private struct CloudLocations: View {
                 Button("管理平台账号", systemImage: "person.crop.circle") { app.showPlatforms(.drives) }
             }.paperRow()
         }
-        .nativePage("文件")
+        .nativePage("任务")
     }
 }
 
@@ -177,7 +114,7 @@ private struct LocalEntry: Identifiable, Sendable {
     }
 }
 
-private struct LocalFolder: View {
+struct LocalFolder: View {
     let directory: URL
     let title: String
     var root = false
@@ -187,6 +124,7 @@ private struct LocalFolder: View {
     @Environment(\.scenePhase) private var phase
     @State private var entries: [LocalEntry] = []
     @State private var preview: LocalEntry?
+    @State private var associated: DownloadItem?
     @State private var exporting: [URL] = []
     @State private var query = ""
     @State private var errorText: String?
@@ -211,6 +149,12 @@ private struct LocalFolder: View {
                         .contextMenu {
                             Button("导出副本", systemImage: "square.and.arrow.up") { exporting = [entry.url] }
                             ShareLink(item: entry.url)
+                            if let record = app.downloads.items.first(where: { item in
+                                item.status == .completed && item.outputPath != nil &&
+                                app.downloads.fileURL(item)?.standardizedFileURL == entry.url.standardizedFileURL
+                            }) {
+                                Button("查看关联任务", systemImage: "list.bullet.rectangle") { associated = record }
+                            }
                         }
                         .draggable(entry.url)
                         .accessibilityAction(named: "导出副本") { exporting = [entry.url] }
@@ -237,9 +181,16 @@ private struct LocalFolder: View {
                 .keyboardShortcut("r", modifiers: .command)
         }
         .refreshable { await refresh() }
-        .task(id: revision) { await refresh() }
+        .task(id: revision) {
+            await refresh()
+            if let target = app.locatedFile, let entry = entries.first(where: { $0.url.standardizedFileURL == target.standardizedFileURL }) {
+                query = entry.url.lastPathComponent
+                app.locatedFile = nil
+            }
+        }
         .onChange(of: phase) { _, value in if value == .active { revision = UUID() } }
         .onChange(of: app.downloads.items.filter { $0.status == .completed }.map(\.id)) { _, _ in revision = UUID() }
+        .sheet(item: $associated) { DownloadDebugView(itemId: $0.id) }
         .fullScreenCover(item: $preview) { file in FilePreviewView(url: file.url) }
         .exportPicker(urls: $exporting) { done in if done { app.show("已导出副本") } }
     }

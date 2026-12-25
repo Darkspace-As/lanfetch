@@ -80,7 +80,7 @@ extension DownloadItem {
     /// 重试要换一条直链，用旧地址再试还会失败
     var needsFreshLink: Bool {
         guard status == .failed, request.canRefresh, let message = errorMessage else { return false }
-        return ["HTTP 403", "HTTP 404", "HTTP 410", "HTTP 412"].contains { message.hasPrefix($0) }
+        return ["HTTP 401", "HTTP 403", "HTTP 404", "HTTP 410", "HTTP 412", "收到 HTML"].contains { message.hasPrefix($0) }
     }
 }
 

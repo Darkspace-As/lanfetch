@@ -189,7 +189,15 @@ final class DownloadStore {
     func fileURL(_ item: DownloadItem) -> URL? { engine.fileURL(for: item) ?? exportedURL?(item) }
 
     /// 直链过期：按来源（分享链接 / 我的网盘 / 作品页）重新取链，保留已下载部分继续
+    @ObservationIgnored weak var rules: RuleLibrary?
+
     func refreshLink(_ item: DownloadItem) async throws {
+        if item.request.ruleOrigin != nil, let rules {
+            let renewed = try await rules.renewed(item.request)
+            try Task.checkCancellation()
+            try await engine.retryRule(item.id, original: item.request, replacement: renewed)
+            return
+        }
         if let origin = item.request.origin {
             guard let resolver = resolvers.resolver(for: origin.platform), let share = ShareLinkParser.parse(origin.shareURL) else {
                 throw CloudnError("该任务没有可重新解析的来源，请回到解析页重新下载")

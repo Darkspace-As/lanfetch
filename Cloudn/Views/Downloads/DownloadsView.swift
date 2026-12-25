@@ -2,6 +2,7 @@
 import CloudnKit
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct DownloadsView: View {
     @Environment(AppModel.self) private var app
@@ -28,6 +29,8 @@ struct DownloadsView: View {
     @State private var tuning: DownloadItem?
     /// 已完成任务的文件信息（长按菜单用），按任务缓存，列表刷新时不查磁盘
     @State private var fileFacts = FileFactsCache()
+    @State private var choosingFolder = false
+    @Environment(\.scenePhase) private var phase
 
     private var items: [DownloadItem] {
         let order = app.showCompleted ? historyOrder : sortOrder
@@ -62,12 +65,14 @@ struct DownloadsView: View {
     /// 任务行：点按打开文件 / 暂停 / 继续，左滑删除，右滑暂停 / 继续，长按是全部操作；多选模式下点按勾选。
     private func row(_ item: DownloadItem, inset: CGFloat = 0) -> some View {
         let on = selection.contains(item.id)
-        let save = selecting ? nil : saveAction(item)
+        let missing = item.status == .completed && fileFacts.facts(for: item, resolve: { app.downloads.fileURL(item) }) == nil
+        let save = selecting || missing ? nil : saveAction(item)
         return HStack(spacing: 12) {
             if selecting {
                 SelectMark(on: on).transition(.move(edge: .leading).combined(with: .opacity))
             }
-            DownloadRow(item: item, refreshing: refreshing.contains(item.id), showsControl: !selecting, save: save, compact: dense)
+            DownloadRow(item: item, refreshing: refreshing.contains(item.id), showsControl: !selecting, save: save, compact: dense,
+                        missing: missing ? (item.exportedTo == nil ? "文件已移动或删除" : "外部文件不可用 · 点按重新授权") : nil)
         }
         .frame(minHeight: dense ? 44 : 60)
         .contentShape(Rectangle())
@@ -94,6 +99,8 @@ struct DownloadsView: View {
         }))
         .modifier(SwipeAction(edge: .leading, action: selecting ? nil : leadingAction(item)))
         .listRowInsets(EdgeInsets(top: dense ? 2 : 7, leading: 16 + inset, bottom: dense ? 2 : 7, trailing: 16))
+        .listRowSeparator(app.showCompleted ? .hidden : .automatic)
+        .listSectionSeparator(.hidden)
         .listRowBackground(on ? Color.claySoft : Color.surface)
         .accessibilityIdentifier("task." + item.displayName)
     }
@@ -177,17 +184,44 @@ struct DownloadsView: View {
     var body: some View {
         @Bindable var model = app
         let rows = items
-        NavigationStack {
-            List {
-                Picker("任务分类", selection: $model.showCompleted) {
-                    Text("下载任务").tag(false)
-                    Text("已下载").tag(true)
+        NavigationStack(path: $model.filePath) {
+            VStack(spacing: 0) {
+                VStack(spacing: 8) {
+                    Picker("任务分类", selection: $model.transferSection) {
+                        ForEach(TransferSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented).accessibilityIdentifier("tasks.mode")
+                    .disabled(selecting)
+                    if app.transferSection == .active { taskOverview(count: rows.count) }
+                }.padding(.horizontal, 16).padding(.vertical, 8).readableWidth(840)
+                if app.transferSection == .files {
+                    LocalFilesView()
+                } else {
+                    transferList(rows)
                 }
-                .pickerStyle(.segmented).accessibilityIdentifier("tasks.mode")
-                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                .disabled(selecting)
+            }
+            .background(Color.paper)
+            .navigationDestination(for: LibraryRoute.self) { route in
+                switch route {
+                case .folder(let folder): LocalFolder(directory: folder, title: folder.lastPathComponent)
+                case .drive(let drive): MyDriveView(platform: drive)
+                }
+            }
+            .onChange(of: app.accounts.driveSession) { _, _ in
+                if app.fileLocation == .cloud { app.filePath.removeAll() }
+            }
+            .onChange(of: app.transferSection) { _, _ in resetSelection(); fileFacts = FileFactsCache() }
+            .onChange(of: phase) { _, value in if value == .active { fileFacts = FileFactsCache() } }
+            .onChange(of: app.settings.exportFolder) { _, _ in fileFacts = FileFactsCache() }
+            .documentPicker(isPresented: $choosingFolder, types: [.folder], asCopy: false) { urls in
+                if let folder = urls.first { app.settings.setExportFolder(folder); fileFacts = FileFactsCache() }
+            }
+        }
+    }
+
+    private func transferList(_ rows: [DownloadItem]) -> some View {
+            List {
                 if !app.showCompleted {
-                    taskOverview(count: rows.count)
                     if !app.uploads.items.isEmpty {
                         Section {
                             DisclosureGroup("上传 · \(app.uploads.activeCount) 个进行中") {
@@ -196,7 +230,7 @@ struct DownloadsView: View {
                         }.paperRow()
                     }
                 }
-                if rows.isEmpty { emptyState.listRowBackground(Color.clear) }
+                if rows.isEmpty { emptyState.listRowBackground(Color.clear).listRowSeparator(.hidden).listSectionSeparator(.hidden) }
                 ForEach(groupedEntries(rows)) { entry in
                     switch entry {
                     case .single(let item):
@@ -209,6 +243,10 @@ struct DownloadsView: View {
                     }
                 }
             }
+            .listSectionSpacing(8)
+            .contentMargins(.top, 0, for: .scrollContent)
+            .refreshable { fileFacts = FileFactsCache() }
+            .onAppear { fileFacts = FileFactsCache() }
             .nativePage("任务")
             .onChange(of: app.showCompleted) { _, _ in resetSelection() }
             .onChange(of: app.taskFilter) { _, _ in resetSelection() }
@@ -279,7 +317,6 @@ struct DownloadsView: View {
             .sheet(item: $debugging) { item in
                 DownloadDebugView(itemId: item.id)
             }
-        }
     }
 
     /// 多选时底部的浮动操作条
@@ -295,7 +332,7 @@ struct DownloadsView: View {
                 if size > 0 { Text(ByteFormat.string(size)).font(.figuresSmall).foregroundStyle(Color.ink3) }
             }
             Spacer(minLength: 0)
-            let files = chosen.filter { $0.status == .completed }.compactMap { app.downloads.fileURL($0) }
+            let files = chosen.filter { $0.status == .completed }.compactMap { app.downloads.fileURL($0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
             if !files.isEmpty {
                 Button { exportURLs = files } label: { IconView(.folder, size: 16) }
                     .buttonStyle(CircleIconButtonStyle(size: 40))
@@ -358,7 +395,7 @@ struct DownloadsView: View {
     }
 
     private func taskOverview(count: Int) -> some View {
-        Section {
+        VStack(spacing: 8) {
             AdaptiveStack(spacing: 8) {
                 Menu {
                     Picker("筛选", selection: Bindable(app).taskFilter) {
@@ -378,7 +415,7 @@ struct DownloadsView: View {
                 }
             }
             if showingSummary { SummaryCard(items: app.downloads.items, sampler: speed) }
-        }.paperRow()
+        }
     }
 
     private var orderMenu: some View {
@@ -425,7 +462,9 @@ struct DownloadsView: View {
         case .completed:
             // 文件被「文件」App 删掉或挪走时，给个说明而不是打开一个空预览
             guard let url = app.downloads.fileURL(item), FileManager.default.fileExists(atPath: url.path) else {
-                app.show("找不到文件，可能已被移动或删除", error: true)
+                fileFacts = FileFactsCache()
+                if item.exportedTo != nil { choosingFolder = true }
+                else { app.show("文件已移动或删除，可仅删除记录", error: true) }
                 return
             }
             if url.hasDirectoryPath || Self.isDirectory(url) { Self.revealInFiles(url) } else { previewURL = url }
@@ -446,6 +485,18 @@ struct DownloadsView: View {
             } else {
                 Button { previewURL = url } label: { Label("打开", glyph: .eye) }
             }
+            if item.outputPath != nil {
+                Button("定位到文件", systemImage: "folder") {
+                    app.showFiles(.local)
+                    let parent = url.deletingLastPathComponent()
+                    if parent.standardizedFileURL != app.downloads.engine.downloadsDirectory.standardizedFileURL {
+                        app.filePath = [.folder(parent)]
+                    }
+                    app.locatedFile = url
+                }
+            } else {
+                Button("在「文件」中查看", systemImage: "folder") { Self.revealInFiles(url) }
+            }
             ShareLink(item: url) { Label("分享 / 保存到「文件」", glyph: .share) }
             if facts.canSaveToPhotos {
                 Button {
@@ -454,6 +505,8 @@ struct DownloadsView: View {
                     }
                 } label: { Label(facts.isLivePhoto ? "保存为实况照片" : "保存到相册", glyph: .image) }
             }
+        } else if item.status == .completed {
+            if item.exportedTo != nil { Button("重新选择原保存目录") { choosingFolder = true } }
         } else {
             if item.status.isActive {
                 Button { app.downloads.pause(item) } label: { Label("暂停", glyph: .pause) }
@@ -528,7 +581,8 @@ final class FileFactsCache {
     func facts(for item: DownloadItem, resolve: () -> URL?) -> Facts? {
         let location = item.outputPath ?? item.exportedTo
         if let entry = entries[item.id], entry.location == location { return entry.facts }
-        let facts = resolve().map { url in
+        let facts = resolve().flatMap { url -> Facts? in
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
             let canSave = MediaTools.canSaveToPhotos(url)
             return Facts(url: url, isDirectory: DownloadsView.isDirectory(url), canSaveToPhotos: canSave,
                          isLivePhoto: canSave && LivePhoto.pair(for: url) != nil)
@@ -743,6 +797,7 @@ struct DownloadRow: View {
     var showsControl = true
     var save: Save?
     var compact = false
+    var missing: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -763,7 +818,7 @@ struct DownloadRow: View {
                 }
                 // 辅助字号下状态、来源、大小各占一行
                 AdaptiveStack(spacing: typeSize.isAccessibilitySize ? 2 : 6) {
-                    Text(statusText).foregroundStyle(statusColor)
+                    Text(missing ?? statusText).foregroundStyle(missing == nil ? statusColor : Color.clayInk)
                         .fontWeight(isTransferring ? .medium : nil)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                         .minimumScaleFactor(0.85)
@@ -781,15 +836,17 @@ struct DownloadRow: View {
                 .foregroundStyle(Color.ink2)
                 if item.status == .failed, let message = item.errorMessage {
                     // 直链失效的：说清点重试会自动换链（平台原文让人「重新解析」，其实不必）
-                    Text(item.needsFreshLink ? "\(message.prefix(8)) · 直链已失效，点重试会重新获取" : message)
+                    Text(item.needsFreshLink ? "地址已失效 · 点按重新获取" : message)
                         .font(.caption2).foregroundStyle(Color.clayInk).lineLimit(compact ? 1 : 3)
                 }
-                if let exported = item.exportedTo {
+                if missing == nil, let exported = item.exportedTo {
                     Label("已移到：\(exported)", glyph: .folder).font(.caption2).foregroundStyle(Color.ink3).lineLimit(2)
                 }
             }
             if showsControl {
-                if let save {
+                if missing != nil {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary)
+                } else if let save {
                     // 下载完成后最常做的一步放在行尾，不用长按找菜单
                     Button(action: save.action) {
                         Image(systemName: save.toPhotos ? "photo.badge.arrow.down" : "square.and.arrow.down")
@@ -832,7 +889,12 @@ struct DownloadRow: View {
             return ByteFormat.speed(item.speed) + eta
         case .paused: return "已暂停"
         case .merging: return "合并中"
-        case .failed: return "失败"
+        case .failed:
+            let reason = item.errorMessage ?? ""
+            if reason.contains("合并") || reason.contains("封装") { return "合并失败" }
+            if reason.contains("空间") || reason.contains("目录") || reason.contains("同名") { return "保存失败" }
+            if item.needsFreshLink { return "地址失效" }
+            return "传输失败"
         case .completed: return item.finishedAt.map { $0.formatted(.relative(presentation: .named)) } ?? "已完成"
         }
     }
@@ -847,6 +909,7 @@ struct DownloadRow: View {
     }
 
     private var sizeText: String {
+        if item.status == .completed && item.receivedBytes == 0 { return "0 B" }
         if item.status == .completed || item.totalBytes <= 0 {
             return item.receivedBytes > 0 ? ByteFormat.string(item.receivedBytes) : ""
         }

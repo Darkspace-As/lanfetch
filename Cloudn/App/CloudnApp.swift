@@ -68,64 +68,40 @@ struct RootView: View {
     }
 }
 
-/// Keep native tab animations. Compact Files and Settings share a single stack under More,
-/// avoiding the second navigation bar created when UITabBarController wraps overflow tabs.
+/// Five native destinations at every size class. Files share the task stack.
 struct AppTabView<Resolve: View, Settings: View>: View {
     @ViewBuilder var resolve: Resolve
     @ViewBuilder var settings: Settings
     @Environment(AppModel.self) private var model
 
-    @Environment(\.horizontalSizeClass) private var width
-    private var compact: Bool { UIDevice.current.userInterfaceIdiom == .phone || width == .compact }
-
-    private var selection: Binding<AppTab> {
-        Binding {
-            if compact && [AppTab.files, .settings].contains(model.selectedTab) { return .more }
-            if !compact && model.selectedTab == .more { return .files }
-            return model.selectedTab
-        } set: { model.selectedTab = $0 }
-    }
+    private var selection: Binding<AppTab> { Bindable(model).selectedTab }
 
     var body: some View {
         Group {
             if #available(iOS 18.0, *) {
                 TabView(selection: selection) {
-                    Tab("首页", systemImage: AppTab.resolve.symbol, value: AppTab.resolve) { resolve }
+                    Tab("首页", systemImage: AppTab.resolve.symbol, value: AppTab.resolve) { resolve.id(model.homeRouteID) }
                     Tab("任务", systemImage: AppTab.downloads.symbol, value: AppTab.downloads) { DownloadsView() }
                         .badge(model.downloads.activeCount + model.uploads.activeCount)
                     Tab("平台", systemImage: AppTab.platforms.symbol, value: AppTab.platforms) { AccountsView() }
                     Tab("插件", systemImage: AppTab.plugins.symbol, value: AppTab.plugins) { NavigationStack { PluginHubView() } }
-                    if compact {
-                        Tab("更多", systemImage: AppTab.more.symbol, value: AppTab.more) {
-                            LibraryNavigation(compact: true) { settings }
-                        }
-                    } else {
-                        Tab("文件", systemImage: AppTab.files.symbol, value: AppTab.files) {
-                            LibraryNavigation(compact: false) { settings }
-                        }
-                        Tab("设置", systemImage: AppTab.settings.symbol, value: AppTab.settings) {
-                            NavigationStack { settings }
-                        }
+                    Tab("设置", systemImage: AppTab.settings.symbol, value: AppTab.settings) {
+                        NavigationStack { settings }
                     }
                 }
                 .tabViewStyle(.sidebarAdaptable)
             } else {
                 TabView(selection: selection) {
-                    resolve.destinationTab(.resolve)
+                    resolve.id(model.homeRouteID).destinationTab(.resolve)
                     DownloadsView().destinationTab(.downloads).badge(model.downloads.activeCount + model.uploads.activeCount)
                     AccountsView().destinationTab(.platforms)
                     NavigationStack { PluginHubView() }.destinationTab(.plugins)
-                    if compact {
-                        LibraryNavigation(compact: true) { settings }.destinationTab(.more)
-                    } else {
-                        LibraryNavigation(compact: false) { settings }.destinationTab(.files)
-                        NavigationStack { settings }.destinationTab(.settings)
-                    }
+                    NavigationStack { settings }.destinationTab(.settings)
                 }
             }
         }
         .background {
-            ForEach(Array(AppTab.allCases.filter { $0 != .more }.enumerated()), id: \.offset) { index, tab in
+            ForEach(Array(AppTab.allCases.enumerated()), id: \.offset) { index, tab in
                 Button(tab.rawValue) { model.selectedTab = tab }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
                     .hidden().accessibilityHidden(true)

@@ -16,23 +16,25 @@ struct SettingsView: View {
             }.paperRow()
             Section("个性化") {
                 NavigationLink { ThemeView() } label: {
-                    HubRow("paintpalette", "主题", "\(app.settings.palette.name) · \(app.settings.appearance.title)")
+                    HubRow("paintpalette", "主题与外观", "\(app.settings.palette.name) · \(app.settings.appearance.title)")
                 }.accessibilityIdentifier("settings.theme")
                 link(.platforms, "square.grid.2x2", "图标样式、排序与显示")
             }.paperRow()
-            Section("账号") {
+            Section("账号与授权") {
+                Button { app.showPlatforms(.drives) } label: { HubRow("person.2", "管理平台账号") }
                 NavigationLink { AccountBackupView() } label: {
-                    HubRow("person.badge.key", "账号与备份", "导入、加密导出与账号安全")
+                    HubRow("person.badge.key", "备份与恢复", "导入、加密导出与账号安全")
                 }.accessibilityIdentifier("settings.backup")
             }.paperRow()
             Section("应用") {
+                NavigationLink { RuleLibraryView(page: .sources) } label: { HubRow("arrow.triangle.2.circlepath", "插件更新与订阅") }
                 link(.maintenance, "externaldrive", "下载目录、缓存与诊断日志")
                 link(.about, "info.circle", "澜取 \(AppModel.currentVersion)")
                 NavigationLink { LicenseView() } label: { HubRow("doc.text", "开源许可") }
                 Link(destination: URL(string: "https://github.com/Darkspace-As/lanfetch/blob/feat/lanfetch-ui-rebuild/PRIVACY.md")!) {
                     HubRow("hand.raised", "隐私信息")
                 }
-                NavigationLink { AccountFAQView() } label: { HubRow("questionmark.circle", "相关问题") }
+                NavigationLink { AccountFAQView() } label: { HubRow("questionmark.circle", "帮助与相关问题") }
             }.paperRow()
         }
         .nativePage("设置")
@@ -44,13 +46,15 @@ struct SettingsView: View {
 }
 
 private enum PreferencePage: String {
-    case transfer = "下载与保存", parsing = "解析偏好", network = "网络与 BT"
-    case platforms = "平台布局", maintenance = "存储与诊断", about = "更新与关于"
+    case transfer = "下载与保存", parsing = "解析与默认偏好", network = "网络与后台"
+    case platforms = "平台显示", maintenance = "存储、缓存与诊断", about = "更新与关于"
 }
 
 private struct PreferencesView: View {
     let page: PreferencePage
     @Environment(AppModel.self) private var app
+    @AppStorage("resolve.singleShare") private var singleShare = true
+    @AppStorage("resolve.videoPreference") private var videoPreference = "单个结果自动下载"
     @State private var cacheCleared = false
     @State private var pickingFolder = false
     @State private var logCleared = false
@@ -80,7 +84,7 @@ private struct PreferencesView: View {
                     } header: {
                         Text("下载")
                     } footer: {
-                        Text("普通文件可交给系统后台传输，完成时间由系统决定。m3u8 与分轨视频请回到前台继续。下载结果可在「文件」页查看。")
+                        Text("普通文件可交给系统后台传输，完成时间由系统决定。m3u8 与分轨视频请回到前台继续。下载结果可在「任务 → 文件」查看。")
                     }
                     Section {
                         LabeledContent("完成后保存到", value: app.settings.exportFolder?.lastPathComponent ?? "应用下载目录")
@@ -94,6 +98,12 @@ private struct PreferencesView: View {
                         Text("选择「文件」App 中的文件夹（如 iCloud 云盘）后，下载完成的文件会移过去并保留目录层级。\n\n若选好后点「打开」没反应，是当前签名方式不允许访问外部文件夹：可在下载页多选文件，用文件夹按钮保存到「文件」。")
                     }
                 case .parsing:
+                    Section("自动加入队列") {
+                        Picker("视频画质", selection: $videoPreference) {
+                            ForEach(["单个结果自动下载", "优先推荐画质", "每次选择"], id: \.self) { Text($0).tag($0) }
+                        }
+                        Toggle("分享仅有一个文件时直接下载", isOn: $singleShare)
+                    }
                     Section {
                         Toggle("回到应用时提示剪贴板链接", isOn: $settings.clipboardHint)
                         Toggle("夸克免转存下载", isOn: $settings.directFirst)
@@ -109,6 +119,9 @@ private struct PreferencesView: View {
                         Text("夸克免转存：先直接取链，失败再临时转存；关闭则总是先转存，下载后自动删除。多账号下载：同一网盘登录多个账号时，批量下载按文件轮换账号；多源分片会让大文件同时用各账号的直链下载。夸克 / UC 口令需发给第三方「\(QuarkKouling.serviceName)」换取分享 ID（只发口令文字），关闭后每次使用前询问。")
                     }
                 case .network:
+                    Section("后台传输") {
+                        Text("普通文件可交给系统继续。仅 Wi-Fi、受限来源和合并任务需回到前台。强制退出可能中断传输。")
+                    }
                     Section {
                         NavigationLink("GitHub Token 与下载镜像") { GitHubSettingsView() }
                         NavigationLink {
@@ -132,6 +145,7 @@ private struct PreferencesView: View {
                         Text("磁力链接自带的 Tracker 常已失效，附加公共 Tracker 能更快找到节点。BT 只下载不上传，切到后台约半分钟后暂停。")
                     }
                 case .platforms:
+                    NavigationLink("首页下载来源与顺序") { SourceDirectory() }
                     Section("外观") {
                         PlatformIconStylePicker()
                         Button { showingLayout = true } label: {

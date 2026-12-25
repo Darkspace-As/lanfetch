@@ -265,7 +265,9 @@ extension AppSettings {
     /// 文件夹的安全访问由 resolveExportFolder 统一持有，这里不再开启
     func exportedFileURL(_ item: DownloadItem) -> URL? {
         guard let text = item.exportedTo, let folder = exportFolder else { return nil }
-        let relative = text.split(separator: "/").dropFirst().joined(separator: "/")
+        let parts = text.split(separator: "/")
+        guard parts.first.map(String.init) == folder.lastPathComponent, !parts.contains("..") else { return nil }
+        let relative = parts.dropFirst().joined(separator: "/")
         guard !relative.isEmpty else { return nil }
         let url = folder.appendingPathComponent(relative)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil

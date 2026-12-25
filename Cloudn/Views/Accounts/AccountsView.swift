@@ -27,8 +27,8 @@ struct AccountsView: View {
 
     private func hasAccount(_ kind: AccountKind) -> Bool { app.accounts.accounts[kind] != nil }
 
-    private var allDrives: [AccountKind] { PlatformLayout.ordered(AccountKind.allCases.filter(\.isDrive), by: driveOrder) }
-    private var videoKinds: [AccountKind] { PlatformLayout.ordered(AccountKind.allCases.filter { !$0.isDrive }, by: videoOrder) }
+    private var allDrives: [AccountKind] { PlatformLayout.ordered(NativeSource.accounts(drives: true), by: driveOrder) }
+    private var videoKinds: [AccountKind] { PlatformLayout.ordered(NativeSource.accounts(drives: false), by: videoOrder) }
 
     private var shownDrives: [AccountKind] {
         drivePinnedSet ? allDrives.filter { PlatformLayout.split(drivePinned).contains($0.rawValue) }
