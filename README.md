@@ -1,35 +1,51 @@
 # 澜取 LanFetch
 
-LanFetch — 原生多来源下载、网盘管理与插件扩展工具
+**iPhone 与 iPad 原生下载工具 · iOS / iPadOS 17+**
 
-当前开发 **iPhone 与 iPad，iOS / iPadOS 17+**。本项目沿用 Cloudn 的 SwiftUI 主应用、CloudnKit、分享扩展和实时活动。开发版 0.5.1 (11)，尚未签名发行。开发分支 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 保留原工程与 scheme 名称 Cloudn。
+> **暂时冻结（Frozen / Development Paused）** · 2026-12-26
+>
+> 开发版 **0.5.1（11）** 已生成未签名的 Release 设备包，处于真机验收前。项目保留，暂停开发、自动推进和发布。仅在项目负责人明确要求恢复后继续。
 
-从 [998a24a](https://github.com/Darkspace-As/lanfetch/commit/998a24abc75d0fa3328354a865654563f0d927fe) 继续，沿用账号、主题、任务存档和插件位置。[本轮构建](https://github.com/Darkspace-As/lanfetch/actions/runs/51835297240) 对应 [1fa09fd](https://github.com/Darkspace-As/lanfetch/commit/1fa09fd8b133a0f198e22a3c66875274896e1cdf)。设备包需自行签名。真实 115、小红书的登录后下载及锁屏传输尚需设备验证。详见[更新日志](CHANGELOG.md)、[测试报告](docs/TEST_REPORT.md)和[交接](HANDOFF.md)。
+[开发状态与成果记录](docs/DEVELOPMENT_STATUS.md) · [未来开发路线图](docs/ROADMAP.md) · [测试报告](docs/TEST_REPORT.md) · [能力矩阵](docs/CAPABILITY_MATRIX.md) · [更新日志](CHANGELOG.md)
 
-## 从粘贴开始
+澜取将链接、分享文字、网盘、媒体和文件下载放进同一条工作流。目标是让用户从粘贴到打开成品尽量少做选择，同时看得清资源、授权范围、下载进度和失败原因。普通下载在本机运行，无需自建服务。
 
-- 首页点「粘贴链接」读取本次内容。单个作品默认用推荐画质。要选择字幕或每次比较画质，进入「设置 → 解析偏好」将视频画质改为「每次选择」。旧版明确保存的偏好优先。合集、多图和需要确认的结果仍进入选择页。
-- 115 可以粘贴整段分享文字。遇到访问码提示可就地补填。服务端要求登录时，登录后回到原分享并重新核对目录、文件 ID、名称和大小。个人盘也可从「任务 → 文件 → 网盘」打开。
-- WebDAV 先在「平台」配置地址与账号，再贴服务目录内的完整 HTTP(S) 文件或文件夹地址。还可单独粘贴 `dav://` 或 `davs://` 地址。目录进入浏览，文件核对目录后下载。仅按当前主账号匹配，查询字符串不作为 WebDAV 路径。
-- 小红书请粘贴完整分享，保留查询参数。收到明确登录要求时在澜取内登录，成功后自动重试一次。需要验证或无访问权限时，请按平台提示处理。多图笔记进入选择页。
-- B 站分离音视频由 AVFoundation 合并。合轨前确认两个输入有效，合轨后核对音视频轨道。导出失败可重试。该功能不解析任意 MPD。
-- 支持强 ETag 的普通 HTTP 任务可分段续传。应用重开时核对系统后台会话，保留已写入的有效分片。携带受限凭据、插件白名单和仅 Wi-Fi 的任务仍由前台引擎执行。
+## 使用入口
 
-## 在 iPhone 上验证下载
+|栏目|已经接入的操作|
+|---|---|
+|首页|主动粘贴、手动输入、分享收件箱、收藏、历史、批量与下载来源。单个明确目标按偏好入队，合集、目录和多档位按需选择。加号收纳种子与「导入清单 → Metalink」。|
+|任务|「下载任务」筛选、排序、多选、暂停和重试，也可查看上传。「已下载」核对实际成品。「文件」统一浏览本机与网盘，支持搜索、预览、分享和导出。清理记录与删除文件分开。|
+|平台|管理网盘与视频账号，切换账号、检查会话、进入个人盘。浏览、上传、转存、容量、分享权限及云端离线能力按服务和账号区分。|
+|插件|导入规则、管理订阅与版本，查看权限、测试和导出来源。内置 npm 版本归档、PyPI 发行文件、GitHub 公开单文件 API 三条规则。另有 16 个本地文本提取工具。|
+|设置|下载与保存、解析偏好、网络与 BT、八套主题与自选色、平台布局、账号与备份、诊断、帮助和许可。|
 
-在「设置 → 存储、缓存与诊断 → 下载验证」开始记录，分别粘贴原分享。需要登录时在应用内完成登录。原账号可用时直接解析。多图笔记需要选择文件。B 站分轨视频请保持前台至合并结束，再预览检查声音与画面同步。
+原生路径还包括 GitHub 仓库与 Release、磁链与种子选文件、浏览器下载接管、HLS、双轨合并、部分容器转封装、字幕和照片保存。具体资源类型、账号条件及证据见[逐项矩阵](docs/CAPABILITY_MATRIX.md)。**已有入口不代表对应平台的全部资源都已通过真站测试。**
 
-锁屏测试另用允许下载、支持 Range 且有强 ETag 的 HTTPS 大文件。先暂停并继续，再在下载过程中锁屏，等一两分钟后解锁。请勿划掉应用。返回验证页关闭记录，点「分享脱敏结果」即可查看或发送。普通诊断日志包含更多信息，请勿公开。记录和系统限制见[测试报告](docs/TEST_REPORT.md)。
+### 从分享到文件
 
-## 试用一个内置源
+- 粘贴完整分享，保留访问码和原始查询参数。115 和小红书在需要时引导登录，成功后重试原请求。多图按需选择。WebDAV 先在「平台」配置主账号，再粘贴服务目录内的完整文件或目录地址。
+- 视频默认使用推荐画质，可在「设置 → 解析与默认偏好」调整。双轨任务请保持前台至合并完成。在「任务 → 已下载」打开成品，或从「文件」管理本机和网盘内容。
+- 规则示例、兼容范围和安装步骤见[来源使用指南](Examples/README.md)、[来源规范](docs/SOURCE_SPEC.md)与[迁移记录](docs/SOURCE_MIGRATION.md)。
 
-1. 「插件 → 规则下载源」可查看 npm 版本归档、PyPI 发行文件和 GitHub 公开单文件 API。三者随包提供，无需再次安装。用法与复装见[指南](Examples/README.md)。
-2. 首页点「粘贴链接」输入 `https://registry.npmjs.org/is-number/7.0.0`。安装且启用该规则时，单个目标自动加入任务。保持前台，完成后在「任务 → 已下载」打开或导出 `is-number-7.0.0.tgz`。
-3. 该公开样本为 3730 字节，SHA-256 见[测试报告](docs/TEST_REPORT.md)。两个发行文件的选择可用 PyPI 规则复测。规则接收接口地址，不能直接输入软件商店或项目介绍网页。公开直链、原生 GitHub 和已配置的网盘不需要安装这些规则。
+## 架构与目录
 
-## 在模拟器运行
+项目沿用 [Cloudn 的原生工程](docs/upstream/IMPORT.md)，保留原目录、目标名和共享 scheme。SwiftUI 负责界面，SwiftPM 的 CloudnKit 负责解析、传输和恢复。账号、WebKit 会话、系统后台 URLSession、AVFoundation 和存储授权由应用层协调。任务归档使用 Codable、CryptoKit 与 Keychain。详见[架构决策](docs/ARCHITECTURE.md)。
 
-在有 Xcode 26 和 iOS 模拟器的 Mac 上执行以下命令。真机须先配置自己的开发团队、应用组和标识。构建无需接入网盘或第三方账号。
+|路径|职责|
+|---|---|
+|[Cloudn.xcodeproj](Cloudn.xcodeproj) · [Config](Config)|工程、构建设置、Info.plist、应用与扩展权限|
+|[Cloudn](Cloudn)|App、Services、Views、图标与字体|
+|[CloudnKit](CloudnKit)|核心库、规则资源、单元测试与回环服务|
+|[CloudnShare](CloudnShare) · [CloudnWidget](CloudnWidget)|系统分享收件箱、实时活动|
+|[LanFetchUITests](LanFetchUITests) · [scripts](scripts) · [工作流](.github/workflows/ios.yml)|交互验证、核心测试、模拟器检查及设备包构建|
+|[Examples](Examples) · [docs](docs)|规则样例、测试证据、上游记录和交接文档|
+
+## 安装、构建与运行
+
+**已有设备包**　构建 11 支持 iOS / iPadOS 17+ 的 arm64 设备，未签名，不能直接点击安装。先备份重要文件和可导出的账号数据，沿用已有签名身份、实际应用标识、应用组及钥匙串访问组，签名主应用、分享与实时活动扩展后覆盖安装。更换身份或删除旧应用可能使原任务、文件或凭据不可用。没有正式发布的安装渠道。
+
+**源码运行**　已验证的 Apple 工具链为 Xcode 26.3。以下命令供获准恢复后在新目录检出，已有工作树请直接核对分支和本地修改。
 
 ```sh
 git clone --branch feat/lanfetch-ui-rebuild https://github.com/Darkspace-As/lanfetch.git
@@ -37,37 +53,18 @@ cd lanfetch
 open Cloudn.xcodeproj
 ```
 
-选择 Cloudn scheme 和 iPhone 或 iPad。首次启动确认使用须知。在仓库根运行 `python3 CloudnKit/Tests/Server/test_server.py 8765`，将 `http://127.0.0.1:8765/file/5242919` 粘贴到模拟器首页，点粘贴后查看「任务 → 下载任务」和「任务 → 文件」中的实际结果。回环地址只用于同机模拟器。请只使用自有或获授权的样例。
+选择 `Cloudn` scheme 和 iPhone 或 iPad 模拟器，执行 Run，首次启动确认使用须知。真机开发需配置自己的 Team、三个 App ID 和相应能力。只有使用特定服务时才配置其 OAuth 客户端与回调。参见[身份与授权](docs/ARCHITECTURE.md)和[隐私说明](PRIVACY.md)。
 
-## 使用入口
+**本地验证**　恢复后可用 Python 3 启动 `python3 CloudnKit/Tests/Server/test_server.py 8765`，在同机模拟器首页粘贴 `http://127.0.0.1:8765/file/5242919`，核对 5,242,919 字节的成品和重启记录。停止该服务后再运行 `bash scripts/test-core.sh`。完整模拟器检查使用 `bash scripts/simulator.sh`，仅用于干净的测试模拟器。设备打包脚本 `bash scripts/package-ipa.sh` 生成未签名包。冻结期间不启动这些流程。
 
-[42 张模拟器原图](docs/ui-v4/README.md) · [界面验收](docs/UI_REVIEW.md) · [制作自己的源](docs/SOURCE_SPEC.md) · [迁移与复验](docs/SOURCE_MIGRATION.md) · [能力与限制](docs/CAPABILITY_MATRIX.md)
+## 当前边界与恢复
 
-|入口|常用操作|
-|---|---|
-|首页|系统粘贴、手动输入、收藏与历史。加号收纳种子、批量链接及「导入清单 → [Metalink](docs/examples/LanFetch.meta4)」。在「全部来源」搜索、调整原生来源顺序或按来源试用。|
-|任务|「下载任务」筛选、排序、多选、批次管理和上传。「已下载」检查成品、预览、导出、仅删除记录或连同文件删除。「文件」切换本机和网盘，浏览文件夹、搜索、排序与管理文件。|
-|平台|管理网盘与视频账号。点已登录的个人盘进入「任务 → 文件 → 网盘」。按具体平台能力和授权操作。|
-|插件|文件和 HTTPS 导入、订阅、安装来源和版本。16 个内置文本提取工具与在线来源分开管理。高级菜单可创建、测试并导出规则。|
-|设置|下载与保存、自动解析、网络与后台、平台显示、主题与自选颜色、账号授权、备份与恢复、更新订阅、缓存、诊断、帮助及许可。|
+- 真实 115 与小红书链接均到达登录环节。真实账号登录后的成品、原 B 站视频在 iPhone 上的合轨播放、锁屏和系统回收仍待确认。模拟器后台写回与真机锁屏分开验收。
+- 需要敏感请求头、规则域名限制或仅 Wi-Fi 的任务保留前台策略。合轨、BT、上传、录制受生命周期约束。双轨合并不覆盖通用 MPD，转封装不提供任意编码转换。
+- `.wdplugin` 支持明确子集，外部网页与脚本执行尚未开放。受限平台保持停用。请仅使用自有或获授权的资源。
 
-iOS 26 使用系统 TabView 和滚动边缘效果，旧系统使用兼容控件。iPadOS 18 起支持自适应侧栏。Command + 1 至 5 切换栏目。`lanfetch://files` 保留，定位到「任务 → 文件」。
+**恢复入口**　收到明确恢复指令后，从 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 最新提交接续。先读[开发状态](docs/DEVELOPMENT_STATUS.md)、[路线图](docs/ROADMAP.md)、[开发约定](AGENTS.md)与[交接记录](HANDOFF.md)。首项任务是核对构建 11 真机脱敏结果。保留主分支和原基础分支，勿重新导入工程。
 
-## 开发与验证
+## 许可与来源
 
-```sh
-bash scripts/test-core.sh
-bash scripts/simulator.sh
-```
-
-核心脚本使用本地回环服务器，模拟器脚本需 macOS、Xcode 26、可用的 iPhone 和 iPad 模拟器。请先停止手动启动的 8765 测试服务。测试脚本会向所选模拟器安装调试构建并写入测试文件，请使用干净测试环境。[CI](.github/workflows/ios.yml) 只读检出开发分支，按提交尾注选择是否生成加密交付的未签名设备包，不会自动发布。版本检查指向本仓库 Releases。
-
-|资料|内容|
-|---|---|
-|[测试报告](docs/TEST_REPORT.md) · [交接](HANDOFF.md)|已推送阶段、CI 证据、已知缺口、设备验收|
-|[能力矩阵](docs/CAPABILITY_MATRIX.md)|逐平台和操作的源码、入口、条件与测试|
-|[架构与配置](docs/ARCHITECTURE.md)|身份、OAuth、后台、迁移与扩展权限|
-|[上游快照](docs/upstream/IMPORT.md) · [选型记录](docs/OPEN_SOURCE.md)|固定版本、过滤记录与扩展清单|
-|[开发约定](AGENTS.md) · [数据说明](PRIVACY.md)|协作范围和敏感数据处理|
-
-保留 [AGPL v3](LICENSE)、[第三方声明](THIRD_PARTY_NOTICES.md) 与 [上游原文](docs/upstream/Cloudn-notices.md)。Cloudn README 的非商业表述尚需权利人澄清。分发前需完成资源和服务授权核查。
+保留 [GNU AGPL v3 许可文本](LICENSE)、[第三方声明](THIRD_PARTY_NOTICES.md)和[上游原文](docs/upstream/Cloudn-notices.md)。Cloudn README 的非商业表述与许可关系仍待权利人澄清。分发前须核对修改记录、对应源码、资源、服务授权与分发条款。

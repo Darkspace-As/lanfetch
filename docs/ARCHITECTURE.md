@@ -12,11 +12,11 @@
 |任务与存储|DownloadStore → DownloadEngine → RangeTransfer、HLSTransfer、TorrentTransfer|一个任务列表，每个任务独立工作目录和运行标识。后台传输经 BackgroundTransfers 交回同一引擎。上传复用 UploadStore|
 |后处理与本地文件|MediaTools、LivePhoto、FilePreview、LocalFilesView|原生合轨、转封装和导出路径保留。文件页读取 Documents，跳过隐藏项和符号链接。外部文件夹从系统授权书签访问|
 |扩展|RuleLibraryView、RuleLibrary、RulePlugin、RuleSession|外部包只开放单步 JSON 规则，内置规则读取 SwiftPM 资源，均向原队列提交受限直链|
-|界面|AppTabView 与原 SwiftUI 页面|首页、任务、平台、插件、文件、设置使用系统 TabView，iPadOS 18 起宽屏可适配侧边栏。系统导航和材质随系统渲染。保留深浅色、大字布局和减少动画处理，待 VoiceOver 实机检查|
+|界面|AppTabView 与原 SwiftUI 页面|首页、任务、平台、插件、设置使用系统 TabView。文件已并入任务，见第 07 节。iPadOS 18 起宽屏可适配侧边栏。系统导航和材质随系统渲染。保留深浅色、大字布局和减少动画处理，待 VoiceOver 实机检查|
 
 ## 02 · 身份与授权
 
-当前开发版本 0.2.0 (4)，显示“澜取”。主应用、分享和实时活动使用自动签名，团队留空。需要开发团队注册标识和相应能力，确认目标前缀可用。
+冻结基线 0.5.1 (11)，显示“澜取”。主应用、分享和实时活动使用自动签名设置，团队留空。设备打包脚本关闭签名。需要开发团队注册标识和相应能力，确认目标前缀可用。
 
 |用途|标识或构建设置|
 |---|---|

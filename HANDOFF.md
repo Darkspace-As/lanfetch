@@ -1,8 +1,10 @@
 # 澜取交接 · 2026-12-26
 
+> **暂时冻结**　只在项目负责人明确恢复后从 [开发状态](docs/DEVELOPMENT_STATUS.md) 和 [路线图](docs/ROADMAP.md) 接续。以下保留阶段历史，“下一步”仅供恢复后参考。最后设备构建为 0.5.1（11），不要重新安装构建 10 验证合轨。
+
 当前从 [feat/lanfetch-ui-rebuild](https://github.com/Darkspace-As/lanfetch/tree/feat/lanfetch-ui-rebuild) 接续。原 [codex/ios-cloudn-foundation](https://github.com/Darkspace-As/lanfetch/tree/codex/ios-cloudn-foundation) 保留在 `f27d0e4`。起点 main `edcea8a9fc0c2f41fffb089bab012c3dbe3c1390`。保留上游 SwiftUI 工程与 CloudnKit，开发仅限 iPhone 和 iPad。没有正式发布、合并或改写历史。
 
-## 0.5.1 (11) · 当前开发
+## 0.5.1 (11) · 冻结基线
 
 [构建 11 应用代码](https://github.com/Darkspace-As/lanfetch/commit/1fa09fd8b133a0f198e22a3c66875274896e1cdf)修复了构建 10 合轨检查过早拒绝首个空缓冲区的问题。请使用构建 11 验证原始 B 站短链。记录中同时核对版本和构建号。未更改界面、数据格式和登录方式。
 
@@ -98,7 +100,7 @@
 - [3681563 全工作流](https://github.com/Darkspace-As/lanfetch/actions/runs/51582584770) 通过。Xcode 26.3、两个扩展、iPhone 与 iPad 模拟器回环下载、重启和归档保护检查通过。
 - [e7cb24f Swift 核心](https://github.com/Darkspace-As/lanfetch/actions/runs/51586569978/job/159441337553) 通过 655 个离线用例与 1 个独立联网用例。自有样本清单与规则包在 docs/examples 目录。
 
-## 下轮顺序
+## 恢复后参考顺序
 
 1. 进入 feat/lanfetch-ui-rebuild 后检查 `git status -sb`、`git remote -v` 和最新 Actions。文档提交不触发代码 CI。按测试报告区分代码 SHA 与文档 SHA。
 2. 对照矩阵，用自有资源逐项补齐入口到落盘的设备回归。优先分享扩展、系统后台交接与重启、外部目录撤权、任务切网、账号过期与副本身份校验。留存失败类型和脱敏证据。
